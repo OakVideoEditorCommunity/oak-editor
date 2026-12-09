@@ -1,11 +1,12 @@
-# Oak Video Editor [![CI](https://github.com/OakVideoEditorCommunity/oak/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/OakVideoEditorCommunity/oak/actions/workflows/ci.yml)
+# Oak Video Editor [![CI](https://github.com/OakVideoEditorCommunity/oak-editor/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/OakVideoEditorCommunity/oak-editor/actions/workflows/ci.yml)
+
  [中文](docs/zh/README.md)
 
 Oak Video Editor is based on Olive, aiming to deliver a more complete and user-friendly editing experience.
 
 ## Note: For Chinese docs
 
-Some of the docs are written in Chinese.You can translate them by this tool: 
+Some of the docs are written in Chinese.You can translate them by this tool:
 
 [Translator CLI](https://github.com/TUST-Open-Source-Club/translator)
 
@@ -14,7 +15,6 @@ which maintained by TUST OpenAtom Open Source Club.
 ## Screenshots
 
 ![screenshot](docs/imgs/screenshot.png)
-
 
 ## Features
 
@@ -47,7 +47,7 @@ See the [Build Guide](docs/build.md) and the
 ## Roadmap
 
 | Version | Theme | Core Deliverables |
-|:--|:--|:--|
+| :-- | :-- | :-- |
 | **0.5 (current)** | **Rust Rewrite** | Oak rewritten in Rust |
 | **0.6** | **Color, Audio & Performance** | AI video editing, scopes (waveform/vectorscope/histogram), three-way color wheel panel, multicam editing support, BWF timecode sync, audio meters (LUFS/VU), batch render queue |
 | **0.7** | **Animation, Tracking & Collaboration** | Bézier keyframe curve editor, basic point tracking, image stabilizer |
