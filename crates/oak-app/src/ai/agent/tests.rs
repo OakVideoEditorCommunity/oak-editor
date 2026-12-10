@@ -1622,3 +1622,537 @@ fn strict_confirm_gate_still_lets_reads_through() {
 		report.tools[0].detail
 	);
 }
+
+// ----------------------------------------------------- P1/P2/P0 regressions
+
+/// A backend whose structure snapshot is blind (ProjectInfo only — no
+/// tracks/clips): the real-engine shape before `structure_snapshot`
+/// merged the timeline in. Delegates everything else to `MockBackend`.
+struct BlindBackend(MockBackend);
+
+impl EngineBackend for BlindBackend {
+	fn time_rate(
+		&self,
+		ctx: oak_ai_tools::timecode::TimeContext,
+	) -> Result<oak_ai_tools::timecode::Rat, oak_ai_tools::error::ToolError> {
+		self.0.time_rate(ctx)
+	}
+	fn project_open(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.project_open(args)
+	}
+	fn project_save(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.project_save(args)
+	}
+	fn project_get_overview(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.project_get_overview(args)
+	}
+	fn media_probe(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.media_probe(args)
+	}
+	fn media_import_footage(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.media_import_footage(args)
+	}
+	fn media_list_footage(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.media_list_footage(args)
+	}
+	fn timeline_add_track(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_add_track(args)
+	}
+	fn timeline_place_clip(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_place_clip(args)
+	}
+	fn timeline_split_clip(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_split_clip(args)
+	}
+	fn timeline_trim_clip(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_trim_clip(args)
+	}
+	fn timeline_move_clip(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_move_clip(args)
+	}
+	fn timeline_ripple_delete(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_ripple_delete(args)
+	}
+	fn timeline_add_transition(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_add_transition(args)
+	}
+	fn timeline_add_marker(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.timeline_add_marker(args)
+	}
+	fn node_add_effect(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.node_add_effect(args)
+	}
+	fn node_set_param(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.node_set_param(args)
+	}
+	fn node_list_types(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.node_list_types(args)
+	}
+	fn render_get_frame(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.render_get_frame(args)
+	}
+	fn render_get_thumbnails(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.render_get_thumbnails(args)
+	}
+	fn render_get_audio_levels(
+		&mut self,
+		args: &Value,
+	) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.render_get_audio_levels(args)
+	}
+	fn export_start(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.export_start(args)
+	}
+	fn edit_undo(&mut self, args: &Value) -> Result<Value, oak_ai_tools::error::ToolError> {
+		self.0.edit_undo(args)
+	}
+}
+
+impl oak_ai_tools::txn::TxnOps for BlindBackend {
+	fn txn_begin(&mut self, label: &str) -> Result<(), oak_ai_tools::error::ToolError> {
+		self.0.txn_begin(label)
+	}
+	fn txn_commit(&mut self) -> Result<(), oak_ai_tools::error::ToolError> {
+		self.0.txn_commit()
+	}
+	fn txn_abort(&mut self) -> Result<(), oak_ai_tools::error::ToolError> {
+		self.0.txn_abort()
+	}
+}
+
+impl EngineExt for BlindBackend {
+	/// The blind probe: `ProjectInfo` only — no tracks/clips — exactly
+	/// the shape a real engine had before `structure_snapshot` merged
+	/// the timeline in. Every before/after compare through it is blind.
+	fn structure_snapshot(&mut self) -> Result<Value, oak_ai_tools::error::ToolError> {
+		Ok(json!({ "name": "blind", "sequences": [], "dirty": false }))
+	}
+}
+
+/// P1: three tool_calls in one round, cost-stop at the second — the
+/// history must stay closed: every tool_call gets a tool message, and
+/// the un-executed third is coded, so the next request is not a 400.
+#[test]
+fn a_cost_stop_closes_the_history_for_every_remaining_tool_call() {
+	let three_calls = ChatResponse {
+		content: None,
+		tool_calls: vec![
+			ToolCall {
+				id: "call_a".into(),
+				name: "timeline.add_track".into(),
+				arguments: json!({"type": "video"}),
+			},
+			ToolCall {
+				id: "call_b".into(),
+				name: "timeline.add_track".into(),
+				arguments: json!({"type": "audio"}),
+			},
+			ToolCall {
+				id: "call_c".into(),
+				name: "timeline.add_marker".into(),
+				arguments: json!({"frame": 10}),
+			},
+		],
+		finish_reason: Some("tool_calls".into()),
+	};
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![three_calls, ScriptedLlm::say("never reached")]),
+		seeded_for_plan(),
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	)
+	.with_cost_guard(CostGuard {
+		max_tool_calls: Some(1),
+		..CostGuard::default()
+	});
+	let baseline_tracks = timeline_track_count(agent.backend());
+
+	let report = agent.run("add all three").expect("the loop reports");
+	// Every tool_call id in the assistant message has a tool message.
+	let wire: Vec<Value> = agent.messages().iter().map(|m| m.to_wire()).collect();
+	for id in ["call_a", "call_b", "call_c"] {
+		let has_tool_msg = wire
+			.iter()
+			.any(|m| m["role"] == "tool" && m["tool_call_id"].as_str() == Some(id));
+		assert!(
+			has_tool_msg,
+			"tool_call {id} must have a tool message: {wire:?}"
+		);
+	}
+	// The third was never executed and is coded, not silently dropped.
+	let third = report
+		.tools
+		.iter()
+		.find(|t| t.tool == "timeline.add_marker")
+		.expect("the third call is logged");
+	assert_eq!(third.outcome, "not-executed", "{}", third.detail);
+	assert!(
+		third.detail.contains("NOT_EXECUTED") || third.detail.contains("COST_LIMIT"),
+		"{}",
+		third.detail
+	);
+	// Only the funded call touched the engine.
+	assert_eq!(
+		timeline_track_count(agent.backend()),
+		baseline_tracks + 1,
+		"only the first call ran"
+	);
+}
+
+/// P2: `edit.undo` is Edit-class but `transactional: false` — it never
+/// opens an undo group, so it must not consume rollback budget. A plan
+/// with real writes plus an `edit.undo`, ending in a failure, must roll
+/// back only its own committed groups and never walk into the user's
+/// pre-existing history.
+#[test]
+fn edit_undo_does_not_consume_the_rollback_budget() {
+	let mut agent = plan_agent(seeded_for_plan());
+	// Two user edits made *before* the plan (one committed group each).
+	oak_ai_tools::dispatch::execute(
+		agent.backend_mut(),
+		"timeline.add_track",
+		json!({"type": "video"}),
+	)
+	.expect("user track 1");
+	oak_ai_tools::dispatch::execute(
+		agent.backend_mut(),
+		"timeline.add_track",
+		json!({"type": "audio"}),
+	)
+	.expect("user track 2");
+	let user_depth = agent.backend().undo_depth();
+
+	// The plan writes, undoes its own write, writes again, then fails.
+	// `edit.undo` (transactional:false) must not inflate the budget: the
+	// rollback may spend only the committed write groups, never the
+	// user's two groups underneath.
+	let plan = Plan::new("write, undo, write, then fail")
+		.push(PlanStep::new(
+			"track",
+			"timeline.add_track",
+			json!({"type": "video"}),
+		))
+		.push(PlanStep::new("undo", "edit.undo", json!({})))
+		.push(PlanStep::new(
+			"track2",
+			"timeline.add_track",
+			json!({"type": "audio"}),
+		))
+		.push(PlanStep::new(
+			"place",
+			"timeline.place_clip",
+			json!({"track": "no-such-track", "footage": "no-such-footage", "in": 0}),
+		));
+	let report = agent.run_plan(plan).expect("the plan reports, not errors");
+
+	let rollback = report
+		.rollback
+		.as_ref()
+		.expect("the failing step rolls back");
+	// The rollback spends only the plan's own still-committed group
+	// (the second write; the first was already undone in-plan) — never
+	// the user's two groups. `edit.undo` is not a pushed group.
+	assert!(
+		rollback.undone <= 2,
+		"rollback must not spend more than the plan's committed groups: {rollback:?}"
+	);
+	// The user's history is intact: depth is back to exactly the
+	// pre-plan value, not one group lower (which would mean the budget
+	// over-counted `edit.undo` and walked into user history).
+	assert_eq!(
+		agent.backend().undo_depth(),
+		user_depth,
+		"user history must be untouched: {rollback:?}"
+	);
+}
+
+/// P0: on a blind backend (structure snapshot has no tracks/clips), two
+/// consecutive writes must not be misjudged as `readback-failed` — they
+/// are `readback_skipped` (UNVERIFIED), same rule as plan.rs.
+#[test]
+fn blind_backend_writes_are_unverified_not_readback_failed() {
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![
+			ScriptedLlm::tool_call("timeline.add_track", json!({"type": "video"})),
+			ScriptedLlm::tool_call("timeline.add_track", json!({"type": "audio"})),
+			ScriptedLlm::say("done"),
+		]),
+		BlindBackend(seeded_for_plan()),
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	);
+
+	let report = agent.run("add two tracks").expect("the run reports");
+	// Both writes ran (applied) and were never labelled readback-failed.
+	assert_eq!(report.tools.len(), 2, "{:?}", report.tools);
+	for entry in &report.tools {
+		assert_eq!(
+			entry.outcome, "unverified",
+			"a blind probe must be unverified, not failed: {}",
+			entry.detail
+		);
+	}
+	// The blind probe was skipped (UNVERIFIED), not counted as a failure.
+	assert_eq!(report.readback_failures, 0, "{report:?}");
+	assert!(
+		report.readback_skipped >= 1,
+		"the blind probe must be skipped, not failed: {report:?}"
+	);
+}
+
+// ------------------------------------------------- S1/S2/S3/S7 regressions
+
+/// S1 (most critical): the production path is `Agent<_, PanelBackend>`.
+/// `PanelBackend` must forward `structure_snapshot` to its inner backend,
+/// so two consecutive writes on the real engine are observable and never
+/// misjudged `readback-failed`. Before the fix the panel fell through to
+/// the shallow `ProjectInfo` default and every readback was skipped.
+#[test]
+fn panel_backend_two_writes_are_not_misjudged_as_readback_failed() {
+	use crate::ai::backend::HostAdapter;
+	use crate::opp::OppHost;
+	use crate::panels::ai_assistant::PanelBackend;
+
+	let _g = crate::oakui::graphops::test_lock();
+	crate::oakui::graphops::undo_clear();
+	let project = crate::oakui::graphops::create_project();
+	crate::oakui::graphops::create_sequence(&project, "Seq");
+	let host = OppHost::new();
+	host.attach_project(project);
+	let backend = PanelBackend::Real(HostAdapter::new(host));
+
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![
+			ScriptedLlm::tool_call("timeline.add_track", json!({"type": "video"})),
+			ScriptedLlm::tool_call("timeline.add_track", json!({"type": "audio"})),
+			ScriptedLlm::say("done"),
+		]),
+		backend,
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	);
+
+	let report = agent.run("add two tracks").expect("the run reports");
+	assert_eq!(report.tools.len(), 2, "{:?}", report.tools);
+	for entry in &report.tools {
+		// Observable (structure_snapshot forwarded) ⇒ verified applied,
+		// never a false readback-failed.
+		assert_eq!(
+			entry.outcome, "applied",
+			"panel path must verify, not fail: {}",
+			entry.detail
+		);
+	}
+	assert_eq!(report.readback_failures, 0, "{report:?}");
+	// The snapshot really exposed tracks (S1 forwarding worked).
+	assert!(report.readbacks >= 1, "the probe must have run: {report:?}");
+}
+
+/// P0 re-introduced by S1: the host `structure_snapshot` nests
+/// `ProjectInfo` under `project`, so a `project.open` on the real engine
+/// must not judge readback-failed off a missing top-level `sequences`.
+#[test]
+fn host_project_open_is_not_readback_failed() {
+	use crate::ai::backend::HostAdapter;
+	use crate::opp::OppHost;
+	use crate::panels::ai_assistant::PanelBackend;
+
+	let _g = crate::oakui::graphops::test_lock();
+	crate::oakui::graphops::undo_clear();
+	// `project.open` on the host loads a file from disk (empty path ⇒
+	// STATE_ERROR), so save the seeded project first and open it back —
+	// that is the real-engine path the snapshot shape must survive.
+	let dir = std::env::temp_dir().join(format!("ai-open-{}", std::process::id()));
+	std::fs::create_dir_all(&dir).expect("temp dir");
+	let file = dir.join("open.ove");
+	let project = crate::oakui::graphops::create_project();
+	crate::oakui::graphops::create_sequence(&project, "Seq");
+	crate::oakui::graphops::save_ove(&project, &file).expect("save");
+	let host = OppHost::new();
+	host.attach_project(project);
+	let backend = PanelBackend::Real(HostAdapter::new(host));
+
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![
+			ScriptedLlm::tool_call(
+				"project.open",
+				json!({"path": file.to_string_lossy().as_ref()}),
+			),
+			ScriptedLlm::say("done"),
+		]),
+		backend,
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	);
+
+	let report = agent.run("open the project").expect("the run reports");
+	let entry = &report.tools[0];
+	assert_eq!(
+		entry.outcome, "applied",
+		"the nested host snapshot must be read: {}",
+		entry.detail
+	);
+	assert_eq!(report.readback_failures, 0, "{report:?}");
+}
+
+/// S2 (per-tool): `add_marker` writes `markers`, which the host snapshot
+/// does not carry. With only tracks/clips observable, a global
+/// `observes_any` would wrongly call it observable and fail it; the
+/// per-tool `observes` must skip it instead.
+#[test]
+fn add_marker_without_markers_in_snapshot_is_skipped_not_failed() {
+	// A snapshot that has tracks but no markers (the host shape).
+	let tracks_only = json!({
+		"timeline": { "tracks": [{ "id": "t1", "clips": [] }] },
+		"backend": "host"
+	});
+	// Per-tool: `add_marker` needs `markers` ⇒ unobservable ⇒ skipped.
+	assert!(
+		!crate::ai::readback::observes("timeline.add_marker", &tracks_only),
+		"a tracks-only snapshot cannot observe a marker: {tracks_only}"
+	);
+	// The global `observes_any` would (wrongly) call it observable —
+	// exactly the bug this per-tool check replaces.
+	assert!(crate::ai::readback::observes_any(&tracks_only));
+	// A tool that writes tracks is observable here.
+	assert!(crate::ai::readback::observes(
+		"timeline.add_track",
+		&tracks_only
+	));
+
+	// End-to-end: a marker write on a snapshot without markers ⇒ the
+	// tool outcome is `unverified` (skipped), not `readback-failed`.
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![
+			ScriptedLlm::tool_call("timeline.add_marker", json!({"time": {"num": 0, "den": 1}})),
+			ScriptedLlm::say("done"),
+		]),
+		BlindBackend(seeded_for_plan()),
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	);
+	let report = agent.run("add a marker").expect("the run reports");
+	let entry = &report.tools[0];
+	assert_ne!(
+		entry.outcome, "readback-failed",
+		"a marker the probe cannot see must not be failed: {}",
+		entry.detail
+	);
+	assert_eq!(report.readback_failures, 0, "{report:?}");
+}
+
+/// S3: the text-fallback path must also close the history when it stops
+/// mid-way through several `text_*` calls — otherwise the next request
+/// dangles those ids (400).
+#[test]
+fn text_fallback_history_closes_on_early_stop() {
+	// Two text-form calls in one reply; the second trips the cost stop.
+	let reply = ChatResponse {
+		content: Some(
+			"<tool_call>\n<function=timeline.add_track>\n<parameter=type>video\n</tool_call>\n<tool_call>\n<function=timeline.add_track>\n<parameter=type>audio\n</tool_call>"
+				.to_string(),
+		),
+		tool_calls: Vec::new(),
+		finish_reason: Some("stop".into()),
+	};
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![reply, ScriptedLlm::say("never reached")]),
+		seeded_for_plan(),
+		AgentConfig {
+			max_rounds: 4,
+			policy: Policy::Auto,
+			model: "test-model".into(),
+			confirm: ConfirmMode::Headless,
+		},
+	)
+	.with_cost_guard(CostGuard {
+		max_tool_calls: Some(1),
+		..CostGuard::default()
+	});
+
+	let report = agent.run("add both").expect("the loop reports");
+	assert!(report.text_fallback_calls >= 2, "{report:?}");
+	// Every text_* id the assistant message carried has a tool message.
+	let wire: Vec<Value> = agent.messages().iter().map(|m| m.to_wire()).collect();
+	let tool_ids: Vec<String> = agent
+		.messages()
+		.iter()
+		.filter(|m| m.role == "assistant")
+		.flat_map(|m| m.tool_calls.iter().map(|c| c.id.clone()))
+		.collect();
+	assert!(!tool_ids.is_empty(), "the reply must carry text calls");
+	for id in &tool_ids {
+		let has = wire
+			.iter()
+			.any(|m| m["role"] == "tool" && m["tool_call_id"].as_str() == Some(id.as_str()));
+		assert!(has, "text call {id} must be closed with a tool message");
+	}
+}
+
+/// S7: the new outcomes have i18n keys (not the `ai.error.unknown`
+/// fallback), and the blind path surfaces `unverified`.
+#[test]
+fn not_executed_and_unverified_outcomes_have_i18n_keys() {
+	use crate::panels::ai_assistant::outcome_i18n_key;
+	assert_eq!(outcome_i18n_key("not-executed"), "ai.outcome.not-executed");
+	assert_eq!(outcome_i18n_key("unverified"), "ai.outcome.unverified");
+	// Not the unknown fallback.
+	assert_ne!(outcome_i18n_key("not-executed"), "ai.error.unknown");
+	assert_ne!(outcome_i18n_key("unverified"), "ai.error.unknown");
+}

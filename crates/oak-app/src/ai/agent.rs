@@ -375,8 +375,9 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 						Some(scan.prose.clone()),
 						calls.clone(),
 					));
-					for call in &calls {
+					for (index, call) in calls.iter().enumerate() {
 						if self.execute_call(call, round, hooks, &mut report, &mut streak)? {
+							self.close_dangling_calls(&calls[index + 1..], round, &mut report);
 							return Ok(report);
 						}
 					}
@@ -403,8 +404,13 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 				response.tool_calls.clone(),
 			));
 
-			for call in &response.tool_calls {
+			for (index, call) in response.tool_calls.iter().enumerate() {
 				if self.execute_call(call, round, hooks, &mut report, &mut streak)? {
+					self.close_dangling_calls(
+						&response.tool_calls[index + 1..],
+						round,
+						&mut report,
+					);
 					return Ok(report);
 				}
 			}
@@ -414,6 +420,37 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 		// honestly instead of looping on.
 		Ok(report)
 	}
+
+	/// Closes the message history after an early stop: the assistant
+	/// message already carries every tool_call, so each one the run did
+	/// **not** execute needs a matching `role=tool` result or the next
+	/// OpenAI-compatible request is rejected (400) for a dangling id.
+	/// Shared by the structured path and the text fallback.
+	fn close_dangling_calls(&mut self, rest: &[ToolCall], round: usize, report: &mut AgentReport) {
+		let code = if report.cost_stop.is_some() {
+			"COST_LIMIT"
+		} else if report.stalled.is_some() {
+			"FAILURE_LIMIT"
+		} else {
+			"NOT_EXECUTED"
+		};
+		for call in rest {
+			let payload = json!({
+				"ok": false,
+				"code": code,
+				"message": "the run stopped before this call was executed",
+			});
+			self.messages
+				.push(ChatMessage::tool_result(&call.id, &payload));
+			report.tools.push(ToolLogEntry {
+				round,
+				tool: call.name.clone(),
+				outcome: "not-executed",
+				detail: payload.to_string(),
+			});
+		}
+	}
+
 	/// Executes one tool call through the same gate the structured path uses.
 	///
 	/// Returns `true` when the loop must stop (the identical-failure streak
@@ -589,12 +626,31 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 					report.readbacks += 1;
 					let result = payload.get("result").cloned().unwrap_or(Value::Null);
 					if let Some(expect) = readback::expectation_for(&call.name, &result) {
-						let before = baseline.as_ref().and_then(|probe| probe.as_ref().ok());
-						let verdict = readback::verify(before, &after, expect);
-						if !verdict.ok {
-							report.readback_failures += 1;
-							payload = verdict.failure_payload();
-							label = "readback-failed";
+						// Per-tool observability: `observes` checks the
+						// keys *this* tool writes against the snapshot, so
+						// a tool whose entity the probe cannot see (no
+						// markers/effects/… yet) is skipped, not failed —
+						// "could not observe" is not "the write failed".
+						// A tool with no entity requirement (e.g.
+						// `sequence.set_format`, whose probe is the
+						// settings read) is always observable, so the
+						// global `observes_any` would wrongly skip it.
+						// Same rule as plan.rs.
+						let blind = !readback::observes(&call.name, &after);
+						if blind {
+							report.readback_skipped += 1;
+							// Applied but unverifiable: surface it as
+							// `unverified` (not a silent `applied`, not a
+							// false `readback-failed`) so the UI can say so.
+							label = "unverified";
+						} else {
+							let before = baseline.as_ref().and_then(|probe| probe.as_ref().ok());
+							let verdict = readback::verify(before, &after, expect);
+							if !verdict.ok {
+								report.readback_failures += 1;
+								payload = verdict.failure_payload();
+								label = "readback-failed";
+							}
 						}
 					}
 				}
@@ -820,15 +876,24 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 			// `applied` also covers Read/Export/Project steps that push
 			// nothing onto the undo stack, so counting them would inflate
 			// the cap past what the rollback may spend. Only a step that
-			// is graded as a revocable write can have pushed a group, so
-			// the class decides — a `readback-failed` step counts only
-			// when it is one of those writes too.
+			// is graded as a revocable **and transactional** write can
+			// have pushed a group: `edit.undo` is Edit-class but
+			// `transactional: false` (it never opens a group), so it must
+			// not consume budget — otherwise the rollback would spend an
+			// extra undo and walk back into the user's own history.
+			let class = class_of_v2(&step.tool).or_else(|| class_of(&step.tool));
+			let transactional = match dispatch::find(&step.tool) {
+				Some(def) => def.transactional,
+				None => dispatch::find_v2(&step.tool).is_some_and(|def| def.transactional),
+			};
 			let revocable = matches!(
-				class_of_v2(&step.tool).or_else(|| class_of(&step.tool)),
+				class,
 				Some(OperationClass::Edit) | Some(OperationClass::Project)
+			) && transactional;
+			let pushed = usize::from(
+				revocable
+					&& (label == "applied" || label == "readback-failed" || label == "unverified"),
 			);
-			let pushed =
-				usize::from(revocable && (label == "applied" || label == "readback-failed"));
 			// Every executed step is a tool call, so it lands in the log
 			// the same way the loop's own calls do — a plan run must be
 			// auditable from `report.tools` alone.
@@ -839,7 +904,10 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 				detail: payload.to_string(),
 			});
 			undoable += pushed;
-			if label == "applied" {
+			// `unverified` wrote successfully but the probe could not
+			// confirm it: same success flow as `applied` (vars merge,
+			// Done), only the label differs so the UI can say so.
+			if label == "applied" || label == "unverified" {
 				if let Some(result) = payload.get("result") {
 					merge_vars(&mut vars, result);
 				}
@@ -849,7 +917,8 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 					tool: step.tool.clone(),
 					status: StepStatus::Done,
 					attempts,
-					detail: None,
+					detail: (label == "unverified")
+						.then(|| "applied but not observable to the readback".into()),
 				});
 				continue;
 			}
@@ -952,9 +1021,12 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 						Some(OperationClass::Edit) | Some(OperationClass::Project)
 					);
 					undoable += usize::from(
-						fb_revocable && (fb_label == "applied" || fb_label == "readback-failed"),
+						fb_revocable
+							&& (fb_label == "applied"
+								|| fb_label == "readback-failed"
+								|| fb_label == "unverified"),
 					);
-					if fb_label == "applied" {
+					if fb_label == "applied" || fb_label == "unverified" {
 						if let Some(result) = fb_payload.get("result") {
 							merge_vars(&mut vars, result);
 						}

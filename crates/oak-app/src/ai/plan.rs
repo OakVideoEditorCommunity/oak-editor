@@ -680,8 +680,18 @@ pub fn rollback_to(
 	let mut undone = 0usize;
 	let mut failed_undos = Vec::new();
 	let mut restored = false;
+	// The very first check must distinguish "matches" from "cannot
+	// see": a baseline captured through a probe that exposes no
+	// entities (e.g. a compact overview) matches any state, and
+	// claiming `restored = true` off it would be a lie. Record the
+	// blindness once and let the loop keep undoing to its cap.
+	// The rollback issues `edit.undo`, whose proof is tracks/clips — so
+	// judge observability per that tool, not the global `observes_any`
+	// (which would call a snapshot with only markers observable).
+	let blind =
+		readback::probe(backend).is_ok_and(|snapshot| !readback::observes("edit.undo", &snapshot));
 	loop {
-		if baseline.matches(&readback::probe(backend)) {
+		if !blind && baseline.matches(&readback::probe(backend)) {
 			restored = true;
 			break;
 		}
@@ -717,12 +727,23 @@ pub fn rollback_to(
 			}
 		}
 	}
-	// Final verification even on the exit paths above.
-	if !restored {
-		restored = baseline.matches(&readback::probe(backend));
+	// Final verification even on the exit paths above: an unreadable
+	// baseline matched by an unreadable probe is the truth of "there
+	// was nothing to restore"; only a *readable* probe that cannot see
+	// the entities stays UNVERIFIED.
+	if !restored
+		&& !blind
+		&& let Ok(snapshot) = readback::probe(backend)
+	{
+		restored = baseline.matches(&Ok(snapshot));
 	}
 	let detail = if restored {
 		"state matches the baseline".to_string()
+	} else if blind {
+		format!(
+			"rollback UNVERIFIED: {undone} undo(s) issued, but the probe cannot observe \
+			 tracks/clips — the state may or may not match the baseline"
+		)
 	} else if !failed_undos.is_empty() {
 		format!(
 			"rollback FAILED after {undone} undo(s): {}; the state may still hold the \

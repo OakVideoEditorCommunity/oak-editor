@@ -4,13 +4,14 @@
 //! state compared with what the call promised. A mismatch is a failure
 //! with a diff — never a silent success.
 //!
-//! The probe is `project.get_overview` (a read class, so it runs under
-//! every [`Policy`] and never touches the confirmation gate). It calls
-//! the backend's `EngineBackend::project_get_overview` **directly** —
-//! the same entry point the tool face dispatches to, minus the undo
-//! wrapper: every dispatch call commits its own undo group (the mock's
-//! `txn_commit` pushes even an empty one), and a probe that kept pushing
-//! empty groups would bury the writes an [`crate::ai::plan::rollback_to`]
+//! The probe is the backend's `structure_snapshot` — the structural view
+//! an entity readback must compare against (tracks/clips/footage/effects/
+//! transitions, as the backend can see them). A backend that has not
+//! overridden it falls back to the frozen `project.get_overview`, which is
+//! what the probe calls **directly** through the tool entry point, minus
+//! the undo wrapper: every dispatch call commits its own undo group (the
+//! mock's `txn_commit` pushes even an empty one), and a probe that kept
+//! pushing empty groups would bury the writes an [`crate::ai::plan::rollback_to`]
 //! is trying to pop. No probe ever touches the undo stack.
 //!
 //! `export.start` is deliberately **not** read back: its artifact is a
@@ -90,11 +91,16 @@ impl ReadbackReport {
 
 /// Runs the probe on the backend directly.
 ///
-/// Same method the `project.get_overview` tool dispatches to, but
-/// without the undo-group wrapper (see the module docs): a probe must
-/// not perturb the very state — or the undo stack — it is verifying.
+/// `structure_snapshot` is the backend's *observable* view: the mock's
+/// overview already carries the entities, and a real engine whose
+/// overview is only `ProjectInfo` overrides it with a merged timeline
+/// structure (see `HostAdapter`). Both `Baseline::capture` and
+/// `rollback_to` read through here, so a rollback on a real engine can
+/// see tracks/clips come back instead of comparing blind. The probe
+/// stays a direct trait call — no undo-group wrapper (see the module
+/// docs) — so it never perturbs the state it verifies.
 pub fn probe(backend: &mut dyn EngineExt) -> Result<Value, ToolError> {
-	backend.project_get_overview(&json!({}))
+	backend.structure_snapshot()
 }
 
 /// The probe for one tool's readback.
@@ -132,6 +138,91 @@ pub fn probe_for(
 		Some(inner) if result.get("ok").and_then(Value::as_bool) == Some(true) => inner,
 		_ => result,
 	})
+}
+
+/// The overview keys a tool's readback needs to be able to observe.
+///
+/// A real-engine `HostAdapter` overview carries only `ProjectInfo`
+/// (`name`, `path`, `sequences`, `dirty`) — not tracks, clips, footage,
+/// effects or transitions. When the probe cannot see the entity a tool
+/// writes, "the state did not change" proves nothing, so the readback
+/// must skip rather than report a false `READBACK_MISMATCH`.
+pub fn entity_keys(tool: &str) -> &'static [&'static str] {
+	match tool {
+		// An undo rewinds the document: its tracks/clips are the proof
+		// the rollback (or the model's own undo) actually happened.
+		"edit.undo" => &["tracks", "clips"],
+		"timeline.add_track" | "timeline.ripple_delete" => &["tracks"],
+		"timeline.split_clip"
+		| "timeline.move_clip"
+		| "timeline.trim_clip"
+		| "timeline.place_clip" => &["clips"],
+		"timeline.add_marker" => &["markers"],
+		"media.import_footage" => &["footage"],
+		"node.add_effect" | "node.set_param" | "node.remove_effect" => &["effects"],
+		"timeline.add_transition" => &["transitions"],
+		// Project-level tools are answered by `ProjectInfo` itself.
+		_ => &[],
+	}
+}
+
+/// Whether `probe` really exposes what `tool` must be verified against.
+///
+/// A tool with no entity requirement is always observable; an entity tool
+/// is observable only when at least one of its keys appears in the
+/// snapshot. `false` means "cannot verify here", not "the write failed".
+pub fn observes(tool: &str, probe: &Value) -> bool {
+	let keys = entity_keys(tool);
+	keys.is_empty() || keys.iter().any(|key| has_key(probe, key))
+}
+
+/// Whether the probe snapshot exposes *any* entity at all.
+///
+/// The `sequences` array of a snapshot, in either shape the backends
+/// produce: the frozen overview (top level) or the host/SDK snapshot that
+/// nests `ProjectInfo` under `project`. Reading only the top level is how
+/// the P0 readback-false-failure came back after S1 forwarding: the real
+/// engine nests, so `project.open` judged every run failed.
+fn sequences_of(after: &Value) -> Option<&Vec<Value>> {
+	after
+		.get("sequences")
+		.and_then(Value::as_array)
+		.or_else(|| {
+			after
+				.get("project")
+				.and_then(|p| p.get("sequences"))
+				.and_then(Value::as_array)
+		})
+}
+
+/// A probe that shows no tracks/clips/footage/effects/transitions
+/// cannot prove a write landed or a rollback restored — every
+/// before/after comparison through it is blind. `project.open` /
+/// `project.save` still answer from `ProjectInfo` alone; this is about
+/// the structural keys an entity readback (or a rollback) needs.
+pub fn observes_any(probe: &Value) -> bool {
+	[
+		"tracks",
+		"clips",
+		"footage",
+		"effects",
+		"transitions",
+		"markers",
+	]
+	.iter()
+	.any(|key| has_key(probe, key))
+}
+
+/// Recursively look for `key` in a JSON value (the overview nests
+/// `sequences[].tracks[].clips[]`).
+fn has_key(value: &Value, key: &str) -> bool {
+	match value {
+		Value::Object(map) => {
+			map.contains_key(key) || map.values().any(|child| has_key(child, key))
+		}
+		Value::Array(items) => items.iter().any(|item| has_key(item, key)),
+		_ => false,
+	}
 }
 
 /// Which probes to run around one mutating call.
@@ -361,17 +452,14 @@ pub fn verify(before: Option<&Value>, after: &Value, expect: Expect) -> Readback
 			),
 		},
 		Expect::ProbeOk => finish(true, None),
-		Expect::HasSequence => {
-			let sequences = after.get("sequences").and_then(Value::as_array);
-			match sequences {
-				Some(list) if !list.is_empty() => finish(true, None),
-				Some(_) => finish(false, Some("the project opened but has no sequence".into())),
-				None => finish(
-					false,
-					Some("the overview carries no `sequences` array".into()),
-				),
-			}
-		}
+		Expect::HasSequence => match sequences_of(after) {
+			Some(list) if !list.is_empty() => finish(true, None),
+			Some(_) => finish(false, Some("the project opened but has no sequence".into())),
+			None => finish(
+				false,
+				Some("the overview carries no `sequences` array".into()),
+			),
+		},
 	}
 }
 
@@ -388,6 +476,9 @@ fn contains_string(haystack: &Value, needle: &str) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::ai::backend::HostAdapter;
+	use crate::opp::OppHost;
+	use oak_ai_tools::backend::EngineBackend;
 	use oak_ai_tools::dispatch;
 	use oak_ai_tools::mock::MockBackend;
 	use serde_json::json;
@@ -471,6 +562,28 @@ mod tests {
 		assert!(verify(None, &with, Expect::HasSequence).ok);
 		let empty = json!({"sequences": []});
 		let report = verify(None, &empty, Expect::HasSequence);
+		assert!(!report.ok, "an opened project must have a sequence");
+
+		// The host/SDK snapshot nests `ProjectInfo` under `project`
+		// (`{"project": {..., "sequences": [...]}}`), never at the top
+		// level — reading only the top level misjudged every real-engine
+		// `project.open` as readback-failed (P0 re-introduced by S1).
+		let nested = json!({
+			"project": { "name": "p", "sequences": [{"id": "sequence-1"}] },
+			"timeline": {},
+			"footage": [],
+			"backend": "host"
+		});
+		let report = verify(None, &nested, Expect::HasSequence);
+		assert!(
+			report.ok,
+			"the nested shape must be read: {:?}",
+			report.diff
+		);
+
+		// An empty nested project is still a failure (not a pass).
+		let nested_empty = json!({ "project": { "sequences": [] } });
+		let report = verify(None, &nested_empty, Expect::HasSequence);
 		assert!(!report.ok, "an opened project must have a sequence");
 	}
 
@@ -770,5 +883,104 @@ mod tests {
 			Some("sequence-1"),
 			"{active}"
 		);
+	}
+
+	// ---------------------------------------------------- P0 regression
+
+	/// The real-engine shape: `project_get_overview` is `ProjectInfo`
+	/// (name/sequences/dirty, no tracks/clips), but `structure_snapshot`
+	/// merges the timeline structure. Two consecutive writes must be
+	/// observable through the probe — never a false `READBACK_MISMATCH`.
+	#[test]
+	fn real_backend_shape_two_writes_are_not_misjudged_as_readback_failed() {
+		let _g = crate::oakui::graphops::test_lock();
+		crate::oakui::graphops::undo_clear();
+		let project = crate::oakui::graphops::create_project();
+		crate::oakui::graphops::create_sequence(&project, "Seq");
+		let host = OppHost::new();
+		host.attach_project(project);
+		let mut adapter = HostAdapter::new(host);
+
+		// The overview is ProjectInfo only — it carries no tracks/clips.
+		let overview = adapter
+			.project_get_overview(&Value::Null)
+			.expect("overview");
+		assert!(
+			!readback_has_any_entity(&overview),
+			"the real overview must NOT expose tracks/clips (that is the P0 shape): {overview}"
+		);
+		// The structure snapshot DOES expose them (merged timeline).
+		let before = probe(&mut adapter).expect("structure snapshot");
+		assert!(
+			observes_any(&before),
+			"structure_snapshot must expose entities so a write is observable: {before}"
+		);
+
+		// Two consecutive writes: add a track, then place a clip.
+		// The project is already attached (no `project.open` needed).
+		let track = dispatch::execute(&mut adapter, "timeline.add_track", json!({"type": "video"}))
+			.expect("add_track");
+		// `timeline.add_track` returns a bare id string (not an object).
+		let _track_id = track
+			.as_str()
+			.or_else(|| track["id"].as_str())
+			.expect("track id");
+		let after1 = probe(&mut adapter).expect("snapshot after write 1");
+		// Write 1 must be observable (a track appeared) and not misjudged.
+		assert!(
+			observes_any(&after1),
+			"after write 1 the snapshot must still expose entities: {after1}"
+		);
+		let report1 = verify(Some(&before), &after1, Expect::Changed);
+		assert!(
+			report1.ok,
+			"write 1 must not be misjudged as readback-failed: {report1:?}"
+		);
+
+		// Write 2: add a second track (observable, avoids media/footage
+		// complexity — the P0 is about observability, not clip plumbing).
+		let _track2 =
+			dispatch::execute(&mut adapter, "timeline.add_track", json!({"type": "audio"}))
+				.expect("add_track 2");
+		let after2 = probe(&mut adapter).expect("snapshot after write 2");
+		let report2 = verify(Some(&after1), &after2, Expect::Changed);
+		assert!(
+			report2.ok,
+			"write 2 must not be misjudged as readback-failed: {report2:?}"
+		);
+	}
+
+	/// A blind probe — a snapshot with no tracks/clips/footage/… — must
+	/// be reported as unobservable (`observes`/`observes_any` false), so
+	/// the caller skips (readback-skipped) or marks UNVERIFIED instead
+	/// of a false `readback-failed`.
+	#[test]
+	fn blind_probe_is_unobservable_not_a_failure() {
+		// The real-engine overview shape: ProjectInfo only.
+		let blind = json!({
+			"name": "proj",
+			"sequences": [{"id": "s1", "name": "Seq"}],
+			"dirty": false
+		});
+		assert!(
+			!observes_any(&blind),
+			"a ProjectInfo-only snapshot must be blind: {blind}"
+		);
+		// An entity tool cannot be verified through a blind probe.
+		assert!(!observes("timeline.add_track", &blind));
+		assert!(!observes("edit.undo", &blind));
+		// A project-level tool needs no entity, so it stays observable.
+		assert!(observes("project.save", &blind));
+		assert!(observes("project.open", &blind));
+
+		// Once the snapshot exposes entities, the same tool is observable.
+		let seen = json!({"timeline": {"tracks": [{"id": "t1"}]}});
+		assert!(observes_any(&seen));
+		assert!(observes("timeline.add_track", &seen));
+	}
+
+	/// Recursively whether a snapshot carries any entity key (test helper).
+	fn readback_has_any_entity(value: &Value) -> bool {
+		observes_any(value)
 	}
 }

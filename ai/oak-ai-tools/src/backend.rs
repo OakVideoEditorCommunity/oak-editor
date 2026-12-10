@@ -14,7 +14,7 @@
 //! [`ToolError::unsupported`] with a gap id — reporting success for a
 //! capability it does not have is forbidden (plan section 5 iron rules).
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::ToolError;
 use crate::timecode::{Rat, TimeContext, TimeValue};
@@ -103,6 +103,18 @@ pub trait EngineBackend: TxnOps {
 /// a backend that has not been taught the v2 face yet (the SDK backend)
 /// keeps compiling.
 pub trait EngineExt: EngineBackend {
+	/// The structural snapshot a probe reads: the state an entity
+	/// readback (or a rollback baseline) must compare against.
+	///
+	/// The default is the frozen `project.get_overview`, which the mock
+	/// already fills with tracks/clips/footage — enough for it. A
+	/// backend whose overview carries only `ProjectInfo` (no entities)
+	/// overrides this with a view that exposes them, so a write can be
+	/// observed instead of skipped.
+	fn structure_snapshot(&mut self) -> Result<Value, ToolError> {
+		self.project_get_overview(&json!({}))
+	}
+
 	/// `sequence.get_settings` — reads a sequence's name / format / length.
 	fn sequence_get_settings(&self, args: Value) -> Result<Value, ToolError> {
 		let _ = args;

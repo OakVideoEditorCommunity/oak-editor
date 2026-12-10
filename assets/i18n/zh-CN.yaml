@@ -248,6 +248,8 @@
 "ai.outcome.unparsed": "未识别"
 "ai.outcome.readback-failed": "回读校验失败"
 "ai.outcome.cost-stopped": "成本已达上限"
+"ai.outcome.not-executed": "未执行"
+"ai.outcome.unverified": "未验证"
 "menu.sequence.multicam_wizard": "多机位向导"
 "multicam.wizard.title": "多机位向导"
 "multicam.wizard.default_name": "多机位"

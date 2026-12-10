@@ -19,9 +19,115 @@ use crate::error::ToolError;
 /// The gap id reported when `ffmpeg` is absent from `PATH`.
 pub const GAP_FFMPEG_MISSING: &str = "GAP_ANALYSIS_FFMPEG";
 
+/// Prefix used by this crate's own scratch directories under the system
+/// temp root (test fixtures and any temporary file this layer creates).
+pub const ENV_ROOT_PREFIX: &str = "oak_ai_tools";
+
 /// Wall-clock ceiling for one `ffmpeg` run: a hostile or looping input
 /// must not pin the caller forever.
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Wall-clock ceiling for one `analysis.*` tool call — the *whole* call,
+/// not one subprocess.
+///
+/// The worst case is not `RUN_TIMEOUT`: `export_thumbnails` runs up to
+/// 240 `times` points (or `MAX_FRAMES` interval ticks) *serially*, each
+/// with its own ffmpeg run plus probes, so without a call-level ceiling a
+/// single call could pin the caller for hours. [`TimeBudget`] is what
+/// every executor starts with; `None` restores the old unbounded loop for
+/// callers that opt out, `Duration::ZERO` is the tested "cut immediately"
+/// injection point.
+pub const CALL_WALL_CLOCK_BUDGET: Duration = Duration::from_secs(300);
+
+/// Remaining wall-clock budget of one tool call, carried by the caller
+/// from the call's start into every subprocess it spawns.
+///
+/// Subprocesses are *always* capped by [`PROBE_TIMEOUT`]/[`RUN_TIMEOUT`];
+/// this budget is the call-level layer above them, checked before each
+/// spawn and passed as the wait ceiling when it is smaller, so a small
+/// injected budget also caps a single long run instead of letting it run
+/// to its full per-run timeout first.
+#[derive(Debug, Clone, Copy)]
+pub struct TimeBudget {
+	/// The instant the call started.
+	started: Instant,
+	/// Call ceiling; `None` means no call-level ceiling.
+	total: Option<Duration>,
+}
+
+impl std::fmt::Display for TimeBudget {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self.total {
+			Some(total) => write!(f, "{}s", total.as_secs()),
+			None => write!(f, "unbounded"),
+		}
+	}
+}
+
+impl TimeBudget {
+	/// The standard budget of [`CALL_WALL_CLOCK_BUDGET`] for one call.
+	pub fn start() -> Self {
+		Self::with_total(Some(CALL_WALL_CLOCK_BUDGET))
+	}
+
+	/// An explicit ceiling; `None` disables the call-level budget.
+	pub fn with_total(total: Option<Duration>) -> Self {
+		Self {
+			started: Instant::now(),
+			total,
+		}
+	}
+
+	/// The ceiling for this call, when one is configured.
+	pub fn total(&self) -> Option<Duration> {
+		self.total
+	}
+
+	/// Wall-clock already spent by the call.
+	pub fn elapsed(&self) -> Duration {
+		self.started.elapsed()
+	}
+
+	/// True when the call-level ceiling has passed, or when a positive
+	/// ceiling has none of its budget left (so the next subprocess is
+	/// refused before it spawns).
+	///
+	/// With no ceiling configured the call is unbounded and never
+	/// exhausted.
+	pub fn exhausted(&self) -> bool {
+		match self.total {
+			None => false,
+			Some(total) if total.is_zero() => true,
+			Some(total) => self.started.elapsed() >= total,
+		}
+	}
+
+	/// The ceiling for the *next* subprocess: the call-level remainder
+	/// when it is tighter than the caller's own per-run timeout, so a
+	/// small injected budget cuts a single long run short too.
+	pub fn run_timeout(&self, run: Duration) -> Duration {
+		match self.total {
+			Some(total) => run.min(total.saturating_sub(self.started.elapsed())),
+			None => run,
+		}
+	}
+}
+
+/// A subprocess hit the call-level wall-clock ceiling instead of its own
+/// per-run timeout: an honest failure, never a success.
+///
+/// The message carries both durations so the caller can tell "the run
+/// was slow" from "the whole call ran out of budget".
+pub fn budget_timeout_err(tool: &str, run: Duration, budget: Duration) -> ToolError {
+	ToolError::new(
+		crate::error::CODE_BACKEND,
+		format!(
+			"analysis ran out of wall-clock budget after {budget:?} (one run's own \
+			 limit is {run:?}) and was stopped"
+		),
+	)
+	.with_tool(tool)
+}
 
 /// Wall-clock ceiling for one `ffprobe` probe (metadata only, much
 /// shorter than a full decode).
@@ -92,6 +198,17 @@ pub struct Capture {
 /// (ffmpeg's exit codes are wide: 254 = no such input, 251 = output
 /// open failed, 234 = no stream for the filtergraph).
 pub fn run(args: &[&str]) -> Result<Capture, ToolError> {
+	run_within(args, RUN_TIMEOUT, "ffmpeg", None)
+}
+
+/// [`run`] with an explicit per-run ceiling: the call-level remainder
+/// from a [`TimeBudget`] when it is tighter than [`RUN_TIMEOUT`].
+pub fn run_within(
+	args: &[&str],
+	timeout: Duration,
+	tool: &str,
+	budget: Option<Duration>,
+) -> Result<Capture, ToolError> {
 	let mut cmd = Command::new("ffmpeg");
 	// Never `-c`: argv is built entry by entry, paths with spaces or
 	// shell metacharacters stay inert data.
@@ -113,7 +230,20 @@ pub fn run(args: &[&str]) -> Result<Capture, ToolError> {
 				)
 			}
 		})?;
-	let output = wait_bounded(child, RUN_TIMEOUT, "ffmpeg", "ffmpeg")?;
+	// A zero (or exhausted) ceiling must not become "wait forever": a
+	// budget already spent still gets a fresh, minimal window so the
+	// child is spawned, waited on and killed, and the caller sees the
+	// budget failure instead of a hang. That window is the call's
+	// budget, not ffmpeg's own per-run timeout — `wait_bounded` is told
+	// which it is so the failure says the right thing.
+	let (wait, spent) = if timeout.is_zero() {
+		// One scheduling tick is enough for `try_wait` to observe a
+		// child that never even started its work.
+		(Duration::from_millis(1), Some(timeout))
+	} else {
+		(timeout, budget)
+	};
+	let output = wait_bounded(child, wait, "ffmpeg", tool, spent)?;
 	Ok(Capture {
 		code: output.status.code(),
 		out: output.stdout,
@@ -140,6 +270,7 @@ pub fn wait_bounded(
 	timeout: Duration,
 	label: &str,
 	tool: &str,
+	budget: Option<Duration>,
 ) -> Result<BoundedOutput, ToolError> {
 	let mut stdout = child.stdout.take();
 	let mut stderr = child.stderr.take();
@@ -171,11 +302,18 @@ pub fn wait_bounded(
 				if Instant::now() >= deadline {
 					let _ = child.kill();
 					let _ = child.wait();
-					return Err(ToolError::new(
-						crate::error::CODE_BACKEND,
-						format!("{label} exceeded the {timeout:?} time limit and was killed"),
-					)
-					.with_tool(tool));
+					// A ceiling tighter than the run's own timeout is the
+					// *call's* wall-clock budget running out, not ffmpeg
+					// being slow: name the one that actually cut it short.
+					let reason = match budget {
+						Some(budget) => format!(
+							"{label} was killed: the call's wall-clock budget of {budget:?} ran out mid-run"
+						),
+						None => {
+							format!("{label} exceeded the {timeout:?} time limit and was killed")
+						}
+					};
+					return Err(ToolError::new(crate::error::CODE_BACKEND, reason).with_tool(tool));
 				}
 				std::thread::sleep(Duration::from_millis(10));
 			}
@@ -236,7 +374,35 @@ fn read_capped<R: Read>(reader: &mut R, buf: &mut Vec<u8>) -> std::io::Result<()
 /// Runs ffmpeg and requires a zero exit; on failure the message carries the
 /// code plus the last stderr lines so the model can act on it.
 pub fn run_checked(args: &[&str], tool: &str) -> Result<Capture, ToolError> {
-	let cap = run(args)?;
+	run_checked_within(args, tool, RUN_TIMEOUT, None)
+}
+
+/// [`run_checked`] with the call-level [`TimeBudget`] layered in.
+///
+/// The budget is checked *before* the spawn — an already-exhausted call
+/// never starts another subprocess — and tightens the wait ceiling when
+/// it is smaller than `run`, so a small injected budget also cuts a
+/// single long run short. The resulting error carries the run's timeout
+/// *and* the call's wall-clock budget, so the failure reads as "the call
+/// ran out of time" instead of "ffmpeg was slow".
+pub fn run_checked_within(
+	args: &[&str],
+	tool: &str,
+	run: Duration,
+	budget: Option<&TimeBudget>,
+) -> Result<Capture, ToolError> {
+	if let Some(budget) = budget
+		&& budget.exhausted()
+	{
+		return Err(budget_timeout_err(tool, run, budget.total().unwrap_or(run)));
+	}
+	let cap = match budget {
+		Some(budget) => {
+			let window = budget.run_timeout(run);
+			run_within(args, window, tool, (window < run).then_some(window))?
+		}
+		None => run_within(args, run, tool, None)?,
+	};
 	if cap.code == Some(0) {
 		return Ok(cap);
 	}
@@ -314,7 +480,7 @@ fn probe_stream(src: &str, kind: &str) -> Result<bool, ToolError> {
 				)
 			}
 		})?;
-	let output = wait_bounded(child, PROBE_TIMEOUT, "ffprobe", "ffprobe")?;
+	let output = wait_bounded(child, PROBE_TIMEOUT, "ffprobe", "ffprobe", None)?;
 	let code = output.status.code();
 	if code != Some(0) {
 		// ffprobe exits 1 on a missing file; the input gate already ran,
@@ -400,7 +566,7 @@ mod tests {
 			.spawn()
 			.expect("spawn sh");
 		let started = Instant::now();
-		let output = wait_bounded(child, Duration::from_secs(2), "probe", "test")
+		let output = wait_bounded(child, Duration::from_secs(2), "probe", "test", None)
 			.expect("the sh itself exits at once: no timeout");
 		let elapsed = started.elapsed();
 		// Far below the descendant's 3 s: the wait must be bounded by

@@ -102,6 +102,12 @@ pub fn outcome_i18n_key(outcome: &str) -> &'static str {
 		"unparsed" => "ai.outcome.unparsed",
 		"readback-failed" => "ai.outcome.readback-failed",
 		"cost-stopped" => "ai.outcome.cost-stopped",
+		// The run stopped before this call executed (dangling-call
+		// closure) — not a failure of the call itself.
+		"not-executed" => "ai.outcome.not-executed",
+		// The probe could not observe this tool's entity: the write is
+		// unverified, not failed.
+		"unverified" => "ai.outcome.unverified",
 		_ => "ai.error.unknown",
 	}
 }
@@ -393,6 +399,18 @@ impl oak_ai_tools::backend::EngineExt for PanelBackend {
 		match self {
 			Self::Mock(inner) => oak_ai_tools::backend::EngineExt::sequence_set_format(inner, args),
 			Self::Real(inner) => oak_ai_tools::backend::EngineExt::sequence_set_format(inner, args),
+		}
+	}
+
+	/// The probe view, forwarded to the inner backend. Without this the
+	/// panel (the only production `Agent<_, PanelBackend>` path) would
+	/// fall through to the trait default — a shallow `ProjectInfo` with
+	/// no tracks/clips — and every readback would be skipped and every
+	/// rollback UNVERIFIED, so the P0 fix would never reach the product.
+	fn structure_snapshot(&mut self) -> Result<serde_json::Value, ToolError> {
+		match self {
+			Self::Mock(inner) => oak_ai_tools::backend::EngineExt::structure_snapshot(inner),
+			Self::Real(inner) => oak_ai_tools::backend::EngineExt::structure_snapshot(inner),
 		}
 	}
 }

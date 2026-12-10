@@ -507,6 +507,29 @@ impl<H: HostServices> EngineBackend for HostAdapter<H> {
 /// JSON out (the same shape as the frozen 22 above, so the two faces stay
 /// interchangeable at the dispatch layer).
 impl<H: HostServices> EngineExt for HostAdapter<H> {
+	/// The probe view for the real engine: `ProjectInfo` alone carries
+	/// no tracks/clips/footage/effects/transitions, so a write would be
+	/// invisible to `project_get_overview`. Merging the timeline
+	/// structure in makes the entities observable — the readback (and
+	/// the rollback baseline) can then tell a restored document from a
+	/// stale one instead of skipping or guessing.
+	fn structure_snapshot(&mut self) -> Result<Value, ToolError> {
+		let info = owned(&self.host.project_get_info().map_err(map_host)?)?;
+		let structure = owned(&self.host.timeline_get_structure().map_err(map_host)?)?;
+		// The footage face is readable (`media_list_footage`); markers,
+		// effects and transitions have **no** read method on the host
+		// seam (only mutating `*_add_*` calls), so they stay absent and
+		// `readback::observes` reports those tools unobservable — the
+		// honest "cannot see" instead of a false pass/fail.
+		let footage = owned(&self.host.media_list_footage().map_err(map_host)?)?;
+		Ok(json!({
+			"project": info,
+			"timeline": structure,
+			"footage": footage,
+			"backend": "host",
+		}))
+	}
+
 	fn sequence_get_settings(&self, args: Value) -> Result<Value, ToolError> {
 		let sequence = args
 			.get("sequence")

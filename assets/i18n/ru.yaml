@@ -248,6 +248,8 @@
 "ai.outcome.unparsed": "не распознано"
 "ai.outcome.readback-failed": "Ошибка обратного чтения"
 "ai.outcome.cost-stopped": "Достигнут лимит стоимости"
+"ai.outcome.not-executed": "Не выполнено"
+"ai.outcome.unverified": "Не проверено"
 "panel.multicam": "Мультикамера"
 "menu.sequence.multicam_wizard": "Мастер мультикамеры"
 "multicam.wizard.title": "Мастер мультикамеры"

@@ -359,6 +359,7 @@ pub fn points_json(points: &[(f64, Option<f64>)]) -> Value {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::ffmpeg::{CALL_WALL_CLOCK_BUDGET, RUN_TIMEOUT};
 
 	#[test]
 	fn detect_silence_defaults() {
@@ -464,5 +465,27 @@ mod tests {
 		assert_eq!(points["count"], 0, "non-finite time/score dropped");
 		let ok = points_json(&[(0.5, Some(1.0))]);
 		assert_eq!(ok["count"], 1);
+	}
+
+	/// One call is capped by a single wall-clock budget, and every
+	/// subprocess inside it is capped by a shorter per-run timeout: the
+	/// product (worst-case single-call duration) must stay bounded.
+	#[test]
+	fn call_wall_clock_budget_bounds_a_single_run() {
+		let per_call = CALL_WALL_CLOCK_BUDGET.as_secs();
+		assert!(
+			per_call > 0,
+			"the default budget must be a positive ceiling"
+		);
+		assert!(
+			per_call <= 300,
+			"one analysis.* call must never be able to pin the caller for \
+			 more than 300 s, got {per_call}"
+		);
+		assert!(
+			per_call >= RUN_TIMEOUT.as_secs(),
+			"a budget tighter than one ffmpeg run's own timeout would make \
+			 every call fail at the first subprocess"
+		);
 	}
 }

@@ -221,7 +221,7 @@ fn export_thumbnails_schema() -> Value {
 			"outdir": {
 				"type": "string",
 				"minLength": 1,
-				"description": "Directory to write the JPEG thumbnails into (created if absent)."
+				"description": "Directory to write the JPEG thumbnails into (created if absent). It must resolve to a plain directory outside the protected system roots (`/etc`, `/usr`, `/bin`, `/sbin`, `/boot`, `/lib`, `/var/lib`, and the Windows equivalents); a path that traverses `..` or a symlink into one of them is refused with OUTDIR_NOT_ALLOWED and nothing is written."
 			},
 			"width": {
 				"type": "integer",

@@ -248,6 +248,8 @@
 "ai.outcome.unparsed": "no reconocido"
 "ai.outcome.readback-failed": "Fallo de la relectura"
 "ai.outcome.cost-stopped": "Límite de coste alcanzado"
+"ai.outcome.not-executed": "No ejecutado"
+"ai.outcome.unverified": "Sin verificar"
 "panel.multicam": "Multicámara"
 "menu.sequence.multicam_wizard": "Asistente multicámara"
 "multicam.wizard.title": "Asistente multicámara"
