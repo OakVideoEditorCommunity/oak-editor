@@ -1,4 +1,4 @@
-//! Engine backend for the agent loop (T8.1).
+//! Engine backend for the agent loop.
 //!
 //! The loop needs an [`EngineBackend`] (the frozen 22-tool face of
 //! `oak-ai-tools`). The lead ruled **scheme B** on 2026-11-11: a thin
@@ -46,7 +46,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 /// Real-engine backend: adapts any [`HostServices`] implementation to the
-/// tool face. Generic over the trait on purpose (lead's constraint): the
+/// tool face. Generic over the trait on purpose: the
 /// agent must not name `OppHost`.
 pub struct HostAdapter<H: HostServices> {
 	host: H,
@@ -500,13 +500,36 @@ impl<H: HostServices> EngineBackend for HostAdapter<H> {
 }
 
 // ---------------------------------------------------------------------------
-// v2 extension face (T9.2): `sequence.*` over the same `HostServices` seam
+// v2 extension face: `sequence.*` over the same `HostServices` seam
 // ---------------------------------------------------------------------------
 
 /// The v2 face for the real engine: JSON in → typed `HostServices` call →
 /// JSON out (the same shape as the frozen 22 above, so the two faces stay
 /// interchangeable at the dispatch layer).
 impl<H: HostServices> EngineExt for HostAdapter<H> {
+	/// The probe view for the real engine: `ProjectInfo` alone carries
+	/// no tracks/clips/footage/effects/transitions, so a write would be
+	/// invisible to `project_get_overview`. Merging the timeline
+	/// structure in makes the entities observable — the readback (and
+	/// the rollback baseline) can then tell a restored document from a
+	/// stale one instead of skipping or guessing.
+	fn structure_snapshot(&mut self) -> Result<Value, ToolError> {
+		let info = owned(&self.host.project_get_info().map_err(map_host)?)?;
+		let structure = owned(&self.host.timeline_get_structure().map_err(map_host)?)?;
+		// The footage face is readable (`media_list_footage`); markers,
+		// effects and transitions have **no** read method on the host
+		// seam (only mutating `*_add_*` calls), so they stay absent and
+		// `readback::observes` reports those tools unobservable — the
+		// honest "cannot see" instead of a false pass/fail.
+		let footage = owned(&self.host.media_list_footage().map_err(map_host)?)?;
+		Ok(json!({
+			"project": info,
+			"timeline": structure,
+			"footage": footage,
+			"backend": "host",
+		}))
+	}
+
 	fn sequence_get_settings(&self, args: Value) -> Result<Value, ToolError> {
 		let sequence = args
 			.get("sequence")
@@ -547,7 +570,7 @@ impl<H: HostServices> EngineExt for HostAdapter<H> {
 			)
 		})?;
 		if let Some(obj) = value.as_object_mut() {
-			// The AI reply must say the edit can be taken back (首辅 requirement).
+			// The AI reply must say the edit can be taken back.
 			obj.insert("undoable".to_string(), Value::Bool(true));
 		}
 		Ok(value)

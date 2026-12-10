@@ -14,7 +14,7 @@
 //! [`ToolError::unsupported`] with a gap id — reporting success for a
 //! capability it does not have is forbidden (plan section 5 iron rules).
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::ToolError;
 use crate::timecode::{Rat, TimeContext, TimeValue};
@@ -90,7 +90,7 @@ pub trait EngineBackend: TxnOps {
 	fn edit_undo(&mut self, args: &Value) -> Result<Value, ToolError>;
 }
 
-/// The v2 extension face: tools added after the frozen 22 (T9.2).
+/// The v2 extension face: tools added after the frozen 22.
 ///
 /// This trait **extends** [`EngineBackend`] without changing it: the frozen
 /// 22 method set, its mock, its SDK backend and every existing test stay
@@ -103,6 +103,18 @@ pub trait EngineBackend: TxnOps {
 /// a backend that has not been taught the v2 face yet (the SDK backend)
 /// keeps compiling.
 pub trait EngineExt: EngineBackend {
+	/// The structural snapshot a probe reads: the state an entity
+	/// readback (or a rollback baseline) must compare against.
+	///
+	/// The default is the frozen `project.get_overview`, which the mock
+	/// already fills with tracks/clips/footage — enough for it. A
+	/// backend whose overview carries only `ProjectInfo` (no entities)
+	/// overrides this with a view that exposes them, so a write can be
+	/// observed instead of skipped.
+	fn structure_snapshot(&mut self) -> Result<Value, ToolError> {
+		self.project_get_overview(&json!({}))
+	}
+
 	/// `sequence.get_settings` — reads a sequence's name / format / length.
 	fn sequence_get_settings(&self, args: Value) -> Result<Value, ToolError> {
 		let _ = args;
@@ -120,5 +132,50 @@ pub trait EngineExt: EngineBackend {
 			"GAP_SEQUENCE_SET_FORMAT",
 			"this backend has no `sequence.set_format` support",
 		))
+	}
+
+	/// `analysis.detect_silence` — ffmpeg silencedetect over `src`.
+	///
+	/// The default body runs the real `ffmpeg` process (the analysis tools
+	/// are file-level reads, not engine state), so mock and SDK backends
+	/// both get them; a machine without ffmpeg answers the structured
+	/// `GAP_ANALYSIS_FFMPEG` gap instead of a fabricated success.
+	fn analysis_detect_silence(
+		&self,
+		parsed: &crate::tools::analysis::DetectSilence,
+	) -> Result<Value, ToolError> {
+		crate::tools::analysis_exec::detect_silence(parsed)
+	}
+
+	/// `analysis.detect_scenes` — ffmpeg scdet over `src`.
+	fn analysis_detect_scenes(
+		&self,
+		parsed: &crate::tools::analysis::DetectScenes,
+	) -> Result<Value, ToolError> {
+		crate::tools::analysis_exec::detect_scenes(parsed)
+	}
+
+	/// `analysis.detect_black` — ffmpeg blackdetect over `src`.
+	fn analysis_detect_black(
+		&self,
+		parsed: &crate::tools::analysis::DetectBlack,
+	) -> Result<Value, ToolError> {
+		crate::tools::analysis_exec::detect_black(parsed)
+	}
+
+	/// `analysis.loudness` — ffmpeg ebur128 over `src`.
+	fn analysis_loudness(
+		&self,
+		parsed: &crate::tools::analysis::Loudness,
+	) -> Result<Value, ToolError> {
+		crate::tools::analysis_exec::loudness(parsed)
+	}
+
+	/// `analysis.export_thumbnails` — ffmpeg frame dump into `outdir`.
+	fn analysis_export_thumbnails(
+		&self,
+		parsed: &crate::tools::analysis::ExportThumbnails,
+	) -> Result<Value, ToolError> {
+		crate::tools::analysis_exec::export_thumbnails(parsed)
 	}
 }
