@@ -8980,6 +8980,64 @@ mod tests {
 		let _ = std::fs::remove_file(&media);
 	}
 
+	/// A text generator dropped on a real timeline must survive the process
+	/// backend's project-snapshot round-trip and produce visible glyph pixels
+	/// in the display-ready frame, not merely a correctly wired graph edge.
+	#[test]
+	fn text_clip_process_render_displays_glyph_pixels() {
+		let _media = media_lock();
+		let _worker = WorkerBinGuard::set();
+		if !crate::oakui::renderops::ensure_render_manager() {
+			panic!("the render manager failed to start");
+		}
+
+		let project = graphops::create_project();
+		let seq = graphops::create_sequence(&project, "Text Clip Render");
+		let text = graphops::create_text_footage_node(&project).expect("create text footage");
+		{
+			let mut guard = graphops::lock(&project);
+			let core = &mut guard.graph.get_mut(text).expect("text node").core;
+			core.set_standard_value(
+				"plain_text_in",
+				-1,
+				oak_node::value::NodeValue::Text("O".to_string()),
+			);
+			core.set_standard_value(
+				"size_in",
+				-1,
+				oak_node::value::NodeValue::Vec2([128.0, 128.0]),
+			);
+		}
+		graphops::place_text_clip(&project, seq, text, 0, 0, 30).expect("place text clip");
+		let tb = graphops::sequence_time_base(&graphops::lock(&project).graph, seq)
+			.expect("sequence time base");
+		let revision = oak_undo::global::index().unwrap_or(0).max(0) as u64;
+		oak_render::manager::RenderManager::global()
+			.expect("render manager")
+			.set_graph_snapshot(&project, revision)
+			.expect("upload the text-clip snapshot");
+
+		let frame = crate::oakui::renderops::render_sequence_frame(
+			&project,
+			seq,
+			15,
+			tb,
+			480,
+			270,
+			Some(oak_core::PixelFormat::F32),
+		)
+		.expect("render the text clip through the process backend");
+		let (image, _scope, _samples) = frame.to_display().expect("display-ready text frame");
+		let pixels = image.as_bytes(0).expect("text-frame pixels");
+		let ink = pixels
+			.chunks_exact(4)
+			.filter(|pixel| pixel[3] > 12 && pixel[..3].iter().any(|&channel| channel > 12))
+			.count();
+		release_rendered_frame(&frame);
+		assert!(ink > 20, "the text clip produced no visible glyph pixels: {ink}");
+		oak_undo::global::clear().unwrap();
+	}
+
 	/// M15 S2 acceptance: the app's onscreen path reads the process
 	/// backend's shm slots without the counted main-process copy. The
 	/// preview path (`RenderedFrame::to_display`) wraps the slot bytes

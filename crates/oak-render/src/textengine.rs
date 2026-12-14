@@ -240,33 +240,70 @@ pub fn render(req: &TextLayoutRequest, transform: &TextRenderTransform, target: 
 /// markup overrides it (C++ `QPalette::Text` = `Qt::white`).
 const WHITE: Color = Color::rgb(0xFF, 0xFF, 0xFF);
 
-/// The sorted, de-duplicated font families of the system font database.
-///
-/// Feeds the text nodes' `font_family_in` combo (the `combo_option`
-/// injection in [`super::effectchain::effect_params`]). Names are the
-/// English family names, so they match what a project stores; an empty
-/// database yields an empty list and the combo keeps free-form entry.
-///
-/// The list is snapshotted on first use: `effect_params` rebuilds the
-/// inspector's parameters on every engine change, and the font database
-/// only changes when fonts are installed (an app restart).
-pub fn font_families() -> Vec<String> {
-	static FAMILIES: OnceLock<Vec<String>> = OnceLock::new();
-	FAMILIES
+/// Choose the full face display family from fontdb's existing name records.
+/// Many fonts expose both a bare family and a style-qualified display family;
+/// matching against the PostScript name selects the latter without re-reading
+/// every font file when the inspector first opens.
+fn font_display_name(families: &[(String, fontdb::Language)], post_script_name: &str) -> Option<String> {
+	fn normalized(name: &str) -> String {
+		name
+			.chars()
+			.filter(|c| c.is_alphanumeric())
+			.flat_map(char::to_lowercase)
+			.collect()
+	}
+	let post_script = normalized(post_script_name);
+	families
+		.iter()
+		.filter(|(name, _)| {
+			let name = normalized(name);
+			!name.is_empty()
+				&& !post_script.is_empty()
+				&& (post_script.starts_with(&name) || name.starts_with(&post_script))
+		})
+		.max_by_key(|(name, _)| name.chars().count())
+		.or_else(|| families.first())
+		.map(|(name, _)| name.clone())
+}
+
+/// Font choices as `(display name, family name)` pairs. The display name
+/// includes the font's full face name (for example its weight/style), while
+/// the family is the stable value cosmic-text uses for shaping and projects
+/// store in `font_family_in`.
+pub fn font_options() -> Vec<(String, String)> {
+	static OPTIONS: OnceLock<Vec<(String, String)>> = OnceLock::new();
+	OPTIONS
 		.get_or_init(|| {
-			let mut names: Vec<String> = {
+			let mut options: Vec<(String, String)> = {
 				let sys = lock_system();
 				sys.font_system
 					.db()
 					.faces()
-					.filter_map(|face| face.families.first().map(|(name, _)| name.clone()))
+					.filter_map(|face| {
+						let family = face.families.first()?.0.clone();
+						let display = font_display_name(&face.families, &face.post_script_name)
+							.unwrap_or_else(|| family.clone());
+						Some((display, family))
+					})
 					.collect()
 			};
-			names.sort();
-			names.dedup();
-			names
+			options.sort();
+			options.dedup();
+			options
 		})
 		.clone()
+}
+
+/// The sorted, de-duplicated font families of the system font database.
+/// These are shaping values, not the display labels shown by the inspector.
+pub fn font_families() -> Vec<String> {
+	let mut families: Vec<String> = font_options()
+		.into_iter()
+		.map(|(_, family)| family)
+		.collect();
+	families.sort();
+	families.dedup();
+	families
 }
 
 /// The pixel-space clip rectangle of a render, already intersected with the
@@ -680,6 +717,19 @@ mod tests {
 		assert_eq!(families, sorted);
 		// Cached: the second call hands out the same list.
 		assert_eq!(font_families(), families);
+	}
+
+	#[test]
+	fn font_options_have_display_names_and_shaping_families() {
+		let options = font_options();
+		assert!(!options.is_empty(), "the system font database has no faces");
+		assert!(options.iter().all(|(display, family)| {
+			!display.trim().is_empty() && !family.trim().is_empty()
+		}));
+		let mut sorted = options.clone();
+			sorted.sort();
+		sorted.dedup();
+		assert_eq!(options, sorted);
 	}
 
 	#[test]

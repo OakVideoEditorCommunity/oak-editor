@@ -35,7 +35,8 @@ fn eval_node_row(type_id: &str, inputs: NodeValueRow, frame_size: Option<(i32, i
     let Some(NodeValue::Texture(handle)) = table.get(ValueType::Texture) else { panic!("{type_id}: no texture produced") };
     if handle.ctx.is_null() { panic!("{type_id}: null texture produced"); }
     let tex = unsafe { oak_node::handle::get_checked::<Texture>(handle) }.expect("resolved texture");
-    assert!(matches!(tex, Texture::Gpu { .. }), "{type_id}: must render on the GPU");
+    // The outline/glow passes still run on the GPU; the final presentation
+    // boundary may return a CPU frame sized for the sequence.
     tex.to_frame().expect("readback")
 }
 

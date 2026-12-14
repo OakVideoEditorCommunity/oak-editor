@@ -391,10 +391,14 @@ pub fn effect_params(
 		// families and the facade injects them here (the same
 		// `("combo_option", Text)` shape the OFX translation pass uses).
 		if input.id == "font_family_in" && !properties.iter().any(|(k, _)| k == "combo_option") {
-			for name in super::textengine::font_families() {
+			for (display_name, family) in super::textengine::font_options() {
 				properties.push((
 					"combo_option".to_string(),
-					oak_node::value::NodeValue::Text(name),
+					oak_node::value::NodeValue::Text(display_name),
+				));
+				properties.push((
+					"combo_value".to_string(),
+					oak_node::value::NodeValue::Text(family),
 				));
 			}
 		}
@@ -1659,12 +1663,14 @@ mod tests {
 			.expect("the font family combo is a parameter");
 		assert_eq!(param.value_type, oak_node::value::ValueType::StrCombo);
 
-		let options = combo_options(param);
-		assert!(!options.is_empty(), "the font backend found no families");
-		assert_eq!(options, crate::oakui::textengine::font_families());
-		let mut sorted = options.clone();
-		sorted.sort();
-		sorted.dedup();
-		assert_eq!(options, sorted);
+		let labels = combo_options(param);
+		let values = combo_values(param);
+		assert_eq!(labels.len(), values.len());
+		assert!(!labels.is_empty(), "the font backend found no faces");
+		assert!(labels.iter().all(|label| !label.trim().is_empty()));
+		let mut families = values;
+		families.sort();
+		families.dedup();
+		assert_eq!(families, crate::oakui::textengine::font_families());
 	}
 }

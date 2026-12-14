@@ -944,6 +944,8 @@ impl Render for ComboBox {
 			root = root.child(
 				gpui_kit::deferred(
 					div()
+						.id(ElementId::named_usize("oak-combo-popup", control))
+						.debug_selector(move || format!("oak-combo-popup-{control}"))
 						.absolute()
 						.left(px(0.0))
 						.right(px(0.0))
@@ -958,10 +960,19 @@ impl Render for ComboBox {
 						// a plain deferred div, not an anchored element, so it
 						// gets no automatic BlockMouse hitbox).
 						.occlude()
+						.max_h(px(240.0))
+						.overflow_y_scroll()
 						.py_1()
 						.children(options.iter().enumerate().map(|(i, opt)| {
 						let highlighted = i == highlight;
 						div()
+							.id(ElementId::named_usize(
+								"oak-combo-option",
+								control.saturating_mul(10000).saturating_add(i),
+							))
+							.debug_selector(move || {
+								format!("oak-combo-option-{}", control.saturating_mul(10000).saturating_add(i))
+							})
 							.px_2()
 							.py_1()
 							.bg(if highlighted { colors.selected } else { colors.background })
@@ -986,6 +997,9 @@ impl Render for ComboBox {
 									cx.listener(move |this, _event: &MouseDownEvent, window, cx| {
 										window.focus(&this.focus, cx);
 										this.select(opt.index, cx);
+										// Keep the option click from bubbling to the
+										// combo's root toggle and reopening the popup.
+										cx.stop_propagation();
 									})
 								},
 							)
@@ -2167,6 +2181,54 @@ mod tests {
 		visual.simulate_keystrokes("down");
 		visual.simulate_keystrokes("enter");
 		assert_eq!(visual.read(|app| combo.read(app).selected()), None);
+	}
+
+	#[gpui_kit::test]
+	async fn combobox_long_list_scrolls_and_accepts_a_scrolled_click(cx: &mut TestAppContext) {
+		cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+		});
+		let window = cx.open_window(size(px(240.0), px(320.0)), |window, cx| {
+			let options = (0..100)
+				.map(|index| ComboBoxOption::new(index, format!("Font {index:02}")))
+				.collect();
+			let combo = cx.new(|cx| ComboBox::new(3, options, window, cx));
+			ComboProbe { combo }
+		});
+		cx.run_until_parked();
+		let probe = window.root(cx).expect("combo probe");
+		let visual = VisualTestContext::from_window(window.into(), cx).into_mut();
+		let combo = visual.read(|app| probe.read(app).combo.clone());
+		visual.simulate_click(gpui_kit::point(px(20.0), px(12.0)), Modifiers::none());
+		assert!(visual.read(|app| combo.read(app).open));
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		let popup = visual
+			.debug_bounds("oak-combo-popup-3")
+			.expect("bounded popup");
+		assert!(popup.size.height <= px(240.0), "popup height: {popup:?}");
+
+		visual.simulate_event(gpui_kit::ScrollWheelEvent {
+			position: popup.center(),
+			delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.0), px(-4000.0))),
+			modifiers: Modifiers::none(),
+			touch_phase: gpui_kit::TouchPhase::Ended,
+		});
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		let last = visual
+			.debug_bounds("oak-combo-option-30099")
+			.expect("the last font is laid out after scrolling");
+		assert!(
+			last.origin.y >= popup.origin.y && last.bottom() <= popup.bottom(),
+			"the last option is visible after scrolling: popup={popup:?}, last={last:?}"
+		);
+		visual.simulate_click(last.center(), Modifiers::none());
+		assert_eq!(visual.read(|app| combo.read(app).selected()), Some(99));
+		assert!(!visual.read(|app| combo.read(app).open));
 	}
 
 	/// A probe that gives the spin box the top-left corner.

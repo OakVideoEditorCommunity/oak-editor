@@ -19,4 +19,4 @@
 //! installation (the workers render the text nodes — installing the
 //! hooks only in the UI process left text invisible in every preview).
 
-pub use oak_render::textengine::{font_families, install};
+pub use oak_render::textengine::{font_families, font_options, install};

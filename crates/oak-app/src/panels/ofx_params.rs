@@ -46,7 +46,7 @@
 //! the widget values from the engine snapshot on every render.
 
 use crate::oakui::component::text_input;
-use std::sync::Arc;
+use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc};
 
 use crate::oakui::component::controls::{CheckBox, CheckBoxEvent, CheckState};
 use crate::oakui::component::controls::{ComboBox, ComboBoxEvent, ComboBoxOption};
@@ -175,6 +175,10 @@ pub struct OfxParamsView<E: AppEngine> {
 	engine: Entity<E>,
 	effect: EffectId,
 	controls: Vec<ParamControl>,
+	/// Text inputs changed by the user but not committed yet. Clicking the
+	/// commit button blurs the editor first; these ids prevent the resulting
+	/// engine-snapshot sync from restoring the old text before the click reads it.
+	dirty_text: Rc<RefCell<HashSet<String>>>,
 }
 
 impl<E: AppEngine> OfxParamsView<E> {
@@ -224,6 +228,7 @@ impl<E: AppEngine> OfxParamsView<E> {
 			engine,
 			effect,
 			controls,
+			dirty_text: Rc::new(RefCell::new(HashSet::new())),
 		};
 		wire_controls(&this, cx);
 		// The stack view caches one params view per effect, so the view
@@ -340,7 +345,9 @@ impl<E: AppEngine> OfxParamsView<E> {
 					// in-progress text (the "cannot type into the text
 					// field" report). The field re-syncs on blur, and
 					// the row's explicit commit writes the edit back.
-					if editor.is_focused(window, cx) {
+					if editor.is_focused(window, cx)
+						|| self.dirty_text.borrow().contains(&control.input_id)
+					{
 						continue;
 					}
 					// `set_value` lays out against a window, which render
@@ -608,6 +615,32 @@ fn combo_haystack(param: &EffectParam) -> Vec<String> {
 		}
 	}
 	haystack
+}
+
+/// Display labels aligned with [`combo_haystack`]'s stored values. OFX
+/// string combos may carry separate `combo_option` labels and `combo_value`
+/// strings; font choices use this to show a face's full display name while
+/// preserving the family name needed by the text shaper.
+fn combo_option_labels(param: &EffectParam) -> Vec<String> {
+	let values = combo_haystack(param);
+	if param.value_type == ValueType::StrCombo {
+		let declared_values = crate::oakui::effectchain::combo_values(param);
+		let declared_labels = crate::oakui::effectchain::combo_options(param);
+		if !declared_values.is_empty() && declared_values.len() == declared_labels.len() {
+			let mut labels = declared_labels;
+			if values.len() == declared_values.len() + 1 {
+				let current = match &param.value {
+					NodeValue::StrCombo(s) | NodeValue::Text(s) => s.clone(),
+					_ => String::new(),
+				};
+				labels.insert(0, current);
+			}
+			if labels.len() == values.len() {
+				return labels;
+			}
+		}
+	}
+	values
 }
 
 /// The selected option index of a combo/string-combo parameter. Integer
@@ -951,7 +984,8 @@ fn build_control<E: AppEngine>(
 				};
 				ControlKind::ReadOnly(text.into())
 			} else {
-				let options = options
+				let labels = combo_option_labels(param);
+				let options = labels
 					.iter()
 					.enumerate()
 					.map(|(i, label)| ComboBoxOption::new(i, label.clone()))
@@ -1092,6 +1126,7 @@ fn wire_controls<E: AppEngine>(view: &OfxParamsView<E>, cx: &mut Context<OfxPara
 		let input_id = control.input_id.clone();
 		let effect = view.effect;
 		let engine = view.engine.clone();
+		let dirty_text = view.dirty_text.clone();
 		match &control.kind {
 			ControlKind::WheelGroup(wheels) => {
 				for (wheel, input_id, _label) in wheels {
@@ -1271,12 +1306,31 @@ fn wire_controls<E: AppEngine>(view: &OfxParamsView<E>, cx: &mut Context<OfxPara
 				)
 				.detach();
 			}
-			ControlKind::Text { .. } => {
-				// The text field commits explicitly (the commit button in the
-				// row). No event subscription here: the params view is rebuilt
-				// on every card render, so committing on TextChanged would
-				// re-enter the engine update on the same frame the value is
-				// re-synced (an endless re-render loop).
+			ControlKind::Text { editor, .. } => {
+				// Do not commit on each keystroke. Only remember that the draft
+				// is user-owned until the row's explicit commit succeeds.
+				match editor {
+					TextEditor::Line(state) => {
+						let dirty = dirty_text.clone();
+						let id = input_id.clone();
+						cx.subscribe(state, move |_, _, event: &InputEvent, _cx| {
+							if matches!(event, InputEvent::Change) {
+								dirty.borrow_mut().insert(id.clone());
+							}
+						})
+						.detach();
+					}
+					TextEditor::Area(state) => {
+						let dirty = dirty_text.clone();
+						let id = input_id.clone();
+						cx.subscribe(state, move |_, _, event: &InputEvent, _cx| {
+							if matches!(event, InputEvent::Change) {
+								dirty.borrow_mut().insert(id.clone());
+							}
+						})
+						.detach();
+					}
+				}
 			}
 			ControlKind::Curve(editors) => {
 				// Any point/handle edit on any dimension's editor rebuilds
@@ -1465,6 +1519,7 @@ impl<E: AppEngine> Render for OfxParamsView<E> {
 					}
 					ControlKind::Text { editor, multiline: _ } => {
 						let engine = self.engine.clone();
+						let dirty_text = self.dirty_text.clone();
 						let effect = self.effect;
 						let input_id = control.input_id.clone();
 						let editor_commit = editor.clone();
@@ -1524,16 +1579,21 @@ impl<E: AppEngine> Render for OfxParamsView<E> {
 									))
 									.on_click(move |_event: &ClickEvent, _window, cx| {
 										let text = editor_commit.value(cx);
-										engine.update(cx, |engine, cx| {
-											if let Err(err) = engine.set_effect_param(
+										let result = engine.update(cx, |engine, cx| {
+											let result = engine.set_effect_param(
 												effect,
 												&input_id,
 												NodeValue::Text(text),
 												cx,
-											) {
+											);
+											if let Err(err) = &result {
 												eprintln!("[ofx params] set {input_id:?} failed: {err}");
 											}
+											result
 										});
+										if result.is_ok() {
+											dirty_text.borrow_mut().remove(&input_id);
+										}
 									}),
 							)
 							.into_any_element()
@@ -3492,8 +3552,8 @@ mod tests {
 	/// A text field the user is editing is never re-synced mid-edit: the
 	/// params view re-renders on every engine change, and reapplying the
 	/// engine snapshot would wipe the in-progress text (the "cannot type
-	/// into the text field" report). On blur the field re-syncs to the
-	/// engine value.
+	/// into the text field" report). Blur (including the commit button's
+	/// blur) preserves the dirty draft until it is committed.
 	#[gpui_kit::test]
 	async fn text_field_keeps_in_progress_edits_while_focused(cx: &mut TestAppContext) {
 		use crate::oakui::mock::MockEngine;
@@ -3552,6 +3612,14 @@ mod tests {
 			editor.set_text("user typed", window, cx);
 		})
 		.expect("window open");
+		cx.update(|cx| match &editor {
+			TextEditor::Line(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Change);
+			}),
+			TextEditor::Area(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Change);
+			}),
+		});
 		cx.update(|cx| {
 			view.update(cx, |view, cx| {
 				let engine = view.engine.clone();
@@ -3565,7 +3633,7 @@ mod tests {
 			"the in-progress text survives the re-sync while focused"
 		);
 
-		// On blur the field re-syncs to the engine value.
+		// Blur must not restore the old engine value over a dirty draft.
 		window
 			.update(cx, |_root, window, cx| {
 				window.blur(cx);
@@ -3580,8 +3648,8 @@ mod tests {
 		cx.run_until_parked();
 		assert_eq!(
 			cx.read(|cx| editor.value(cx)),
-			"文本\nsecond line",
-			"the field re-syncs to the engine value on blur"
+			"user typed",
+			"the dirty draft survives the commit button's blur"
 		);
 	}
 
@@ -4237,11 +4305,16 @@ mod tests {
 			],
 		);
 		assert_eq!(combo_haystack(&p), vec!["a", "b"]);
+		assert_eq!(combo_option_labels(&p), vec!["Alpha", "Beta"]);
 
 		// A saved value that is not in the list goes in front (so the
 		// combo shows what the node holds).
 		p.value = NodeValue::StrCombo("saved-elsewhere".to_string());
 		assert_eq!(combo_haystack(&p), vec!["saved-elsewhere", "a", "b"]);
+		assert_eq!(
+			combo_option_labels(&p),
+			vec!["saved-elsewhere", "Alpha", "Beta"]
+		);
 
 		// An empty current value never is inserted.
 		p.value = NodeValue::StrCombo(String::new());
@@ -4755,6 +4828,7 @@ mod tests {
 					engine: view.engine.clone(),
 					effect: view.effect,
 					controls,
+					dirty_text: Rc::new(RefCell::new(HashSet::new())),
 				};
 				wire_controls(&temp, cx);
 				view.controls.extend(temp.controls);
@@ -5439,8 +5513,33 @@ mod tests {
 			),
 		];
 		let extras = build_in_view(&view, visual, params);
-		visual.update(|_window, cx| {
-			view.update(cx, |view, _cx| view.controls = extras);
+		let editor = visual.read(|cx| {
+			extras
+				.iter()
+				.find(|control| control.input_id == "render_text_in")
+				.map(|control| match &control.kind {
+					ControlKind::Text { editor, .. } => editor.clone(),
+					_ => panic!("render_text_in should be text"),
+				})
+				.expect("text editor")
+		});
+		visual.update(|window, cx| {
+			view.update(cx, |view, cx| {
+				view.controls = extras;
+				wire_controls(&view, cx);
+			});
+			editor.set_text("edited", window, cx);
+			match &editor {
+				TextEditor::Line(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+				TextEditor::Area(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+			}
+			// Clicking Commit blurs the editor. Re-syncing now must not
+			// restore the old value before the click handler reads it.
+			view.update(cx, |view, cx| view.sync_values(window, cx));
 		});
 		visual.update(|window, cx| {
 			window.draw(cx).clear(cx);
@@ -5485,7 +5584,7 @@ mod tests {
 		assert!(
 			sets
 				.iter()
-				.any(|(_, id, value)| id == "render_text_in" && value.contains("value")),
+				.any(|(_, id, value)| id == "render_text_in" && value.contains("edited")),
 			"the text commit routes to set_effect_param: {sets:?}"
 		);
 	}

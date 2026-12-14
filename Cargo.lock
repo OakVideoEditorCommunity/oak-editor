@@ -5480,6 +5480,7 @@ name = "oak-render"
 version = "0.5.3"
 dependencies = [
  "cosmic-text",
+ "fontdb",
  "libc",
  "naga",
  "oak-codec",
