@@ -13,3 +13,8 @@ thiserror = "2"
 # of the engine is used. The dependency edge makes cargo build the dylib
 # into the dependency search path before anything links the SDK.
 oak-engine = { path = "../oak-engine" }
+
+# The build script stages the engine cdylib before the SDK is linked. Keep a
+# build-dependency edge as well, so the artifact exists on every Cargo scheduler.
+[build-dependencies]
+oak-engine = { path = "../oak-engine" }
