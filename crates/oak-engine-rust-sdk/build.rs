@@ -35,9 +35,9 @@ fn main() {
 			.or_else(|| find_engine_artifact(&profile_dir.join("build")));
 	}
 
-	let link_dir = match artifact {
+	let link_dir = match artifact.as_ref() {
 		Some(path) => {
-			let dir = stage_engine_artifact(&path, Path::new(&out_dir));
+			let dir = stage_engine_artifact(path, Path::new(&out_dir));
 			// Also expose the dylib next to the final binaries and test
 			// binaries, so an application rpath of @loader_path/$ORIGIN
 			// works without knowing Cargo's hashed artifact path.
@@ -64,6 +64,30 @@ fn main() {
 	println!("cargo:rustc-link-search=native={}", link_dir.display());
 	println!("cargo:rustc-link-search=native={}", deps.display());
 	println!("cargo:rustc-link-search=native={}", profile_dir.display());
+
+	// MSVC needs the import library as well as the runtime DLL. With Cargo's
+	// build-directory layout the two can be under an engine-specific nested
+	// OUT_DIR rather than directly in deps, and the DLL may be found before
+	// that import library exists in the directory being searched. Locate and
+	// stage it independently instead of deriving its path from the DLL.
+	if cfg!(target_os = "windows") {
+		let import = artifact
+			.as_ref()
+			.and_then(|path| path.parent())
+			.and_then(find_windows_import_library)
+			.or_else(|| find_windows_import_library(&deps))
+			.or_else(|| find_windows_import_library(&profile_dir.join("build")));
+		if let Some(import) = import {
+			let native = Path::new(&out_dir).join("native");
+			if std::fs::create_dir_all(&native).is_ok() {
+				let _ = std::fs::copy(&import, native.join("oak_engine.dll.lib"));
+			}
+			if let Some(parent) = import.parent() {
+				println!("cargo:rustc-link-search=native={}", parent.display());
+			}
+			println!("cargo:rustc-link-search=native={}", native.display());
+		}
+	}
 
 	// The engine cdylib is built with an @rpath/$ORIGIN install name so it is
 	// relocatable. The SDK's own test binaries live in the same `deps`
@@ -98,10 +122,41 @@ fn canonical_name() -> String {
 fn is_engine_file(name: &str) -> bool {
 	let lower = name.to_ascii_lowercase();
 	(lower.starts_with("liboak_engine") || lower.starts_with("oak_engine"))
-		&& (lower.ends_with(".dylib")
-			|| lower.ends_with(".so")
-			|| lower.ends_with(".dll")
-			|| lower.ends_with(".lib"))
+		&& (lower.ends_with(".dylib") || lower.ends_with(".so") || lower.ends_with(".dll"))
+}
+
+fn find_windows_import_library(root: &Path) -> Option<PathBuf> {
+	let canonical = root.join("oak_engine.dll.lib");
+	if canonical.is_file() {
+		return Some(canonical);
+	}
+	let mut stack = vec![(root.to_path_buf(), 0usize)];
+	while let Some((dir, depth)) = stack.pop() {
+		if let Ok(entries) = std::fs::read_dir(&dir) {
+			for entry in entries.flatten() {
+				let path = entry.path();
+				let Ok(kind) = entry.file_type() else {
+					continue;
+				};
+				if kind.is_file() {
+					let is_import =
+						path.file_name()
+							.and_then(|name| name.to_str())
+							.is_some_and(|name| {
+								let lower = name.to_ascii_lowercase();
+								(lower.starts_with("oak_engine") && lower.ends_with(".dll.lib"))
+									|| lower == "oak_engine.lib"
+							});
+					if is_import {
+						return Some(path);
+					}
+				} else if kind.is_dir() && depth < 4 {
+					stack.push((path, depth + 1));
+				}
+			}
+		}
+	}
+	None
 }
 
 fn find_engine_artifact(root: &Path) -> Option<PathBuf> {
@@ -169,17 +224,6 @@ fn stage_engine_artifact(source: &Path, out_dir: &Path) -> PathBuf {
 			&target,
 			std::fs::Permissions::from_mode(meta.permissions().mode()),
 		);
-	}
-	// MSVC links against the import library, not the runtime DLL.
-	if cfg!(target_os = "windows") {
-		let import = source.with_extension("dll.lib");
-		if import.is_file() {
-			let _ = std::fs::copy(&import, dir.join("oak_engine.dll.lib"));
-		}
-		let plain = source.with_extension("lib");
-		if plain.is_file() {
-			let _ = std::fs::copy(&plain, dir.join("oak_engine.lib"));
-		}
 	}
 	dir
 }
