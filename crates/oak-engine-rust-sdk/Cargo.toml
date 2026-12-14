@@ -15,6 +15,8 @@ thiserror = "2"
 oak-engine = { path = "../oak-engine" }
 
 # The build script stages the engine cdylib before the SDK is linked. Keep a
-# build-dependency edge as well, so the artifact exists on every Cargo scheduler.
-[build-dependencies]
+# build-dependency edge on Unix so the artifact exists for staging. Windows
+# already exposes an unhashed DLL and import library through Cargo's normal
+# dependency output; a second host cdylib can collide with the target link.
+[target.'cfg(not(windows))'.build-dependencies]
 oak-engine = { path = "../oak-engine" }
