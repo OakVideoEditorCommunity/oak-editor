@@ -1915,11 +1915,11 @@ fn composite_tracks_gpu(
 					scratch.push(t);
 					t
 				}
-				Texture::Cpu(_) => {
-					// CPU-only OFX and other CPU effect layers stay on the CPU
-					// compositor. Uploading them on the render thread can lose the
-					// Vulkan device; Error::State requests a per-frame CPU fallback.
-					return Err(Error::State);
+				Texture::Cpu(f) => {
+					let t = ctx.create_texture(w, h)?;
+					ctx.upload(t, f)?;
+					scratch.push(t);
+					t
 				}
 				Texture::Planar(_) => {
 					return Err(Error::Failed(
@@ -1986,10 +1986,6 @@ fn composite_tracks(frames: Vec<Texture>, size: (i32, i32)) -> Texture {
 		if let Some(ctx) = oak_core::backend::GpuContext::shared() {
 			match composite_tracks_gpu(&ctx, &frames, (w, h)) {
 				Ok(texture) => return texture,
-				Err(Error::State) => {
-					// A CPU layer only affects this frame; do not disable the GPU
-					// compositor permanently for otherwise GPU-resident stacks.
-				}
 				Err(err) => {
 					eprintln!(
 						"GPU track composite failed, using CPU (and staying there): {err:#}"
@@ -4241,15 +4237,7 @@ mod tests {
 
         // Same math through the GPU pass when a device is available.
         if let Some(ctx) = oak_core::backend::GpuContext::shared() {
-            assert!(matches!(
-                composite_tracks_gpu(&ctx, &frames, (2, 1)),
-                Err(Error::State)
-            ));
-            let gpu_frames = vec![
-                echo_gpu_texture((2, 1), [0.5, 0.25, 0.125, 0.5], 0x0A01),
-                echo_gpu_texture((2, 1), [1.0, 1.0, 1.0, 0.75], 0x0A02),
-            ];
-            let gpu_out = composite_tracks_gpu(&ctx, &gpu_frames, (2, 1)).expect("GPU composite");
+            let gpu_out = composite_tracks_gpu(&ctx, &frames, (2, 1)).expect("GPU composite");
             let pixel = first_pixel(&gpu_out);
             for (got, want) in pixel.iter().zip(expected) {
                 assert!((got - want).abs() < 1e-3, "GPU composite: expected {want}, got {got}");
