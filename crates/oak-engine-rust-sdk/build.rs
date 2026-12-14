@@ -48,6 +48,10 @@ fn main() {
 			#[cfg(not(target_os = "windows"))]
 			publish_runtime_copy(&dir.join(canonical_name()), &profile_dir.join("deps"));
 			publish_runtime_copy(&dir.join(canonical_name()), &profile_dir);
+			// Windows has no rpath: the SDK's test executables live directly
+			// in OUT_DIR, so the runtime DLL must also be beside them.
+			#[cfg(target_os = "windows")]
+			publish_runtime_copy(&dir.join(canonical_name()), Path::new(&out_dir));
 			dir
 		}
 		None => {
