@@ -25,38 +25,48 @@
 //!   含 ofxGPURender.h 规定的 12 个属性（OpenGLTextureIndex/
 //!   OpenGLTextureTarget/PixelDepth/Components/PreMultiplication/
 //!   RenderScale/PixelAspectRatio/Bounds/RegionOfDefinition/RowBytes/
-//!   Field/UniqueIdentifier）；宿主侧存强引用（[`LIVE_TEXTURES`]），
-//!   clipFreeTexture 摘除即释放（对应 HS 的 get/release 配对）。
-//!   **OpenGLTextureIndex 是真实 GL 纹理名**（GL 模式，见
-//!   [`crate::gl_bridge`] 方案 B）：Output clip 是宿主为输出帧建的
-//!   GL 纹理（经 GlCtx 注入，render 驱动负责建/FBO 挂载/回读/删除）；
-//!   输入 clip 是本 suite 在 GL 渲染期经桥上传图像得到的 GL 纹理
-//!   （clipFreeTexture 删除）。0 = CPU 回退（无 GL 名，插件按规范回退）。
-//! - Output clip：`format` 忽略，宿主返回已附着的输出纹理句柄——
-//!   绑定渲染目标的动作（ofxGPURender.h "the host must bind the
-//!   resulting texture as the current color buffer"）由调用方约定：
-//!   GL render 驱动在进入 render_gl 前已把输出 GL 纹理挂进 FBO 并
-//!   绑定（等价 C++ 的 `PluginRenderer::attach_output_texture`）。
-//!   clipFreeTexture 对 Output 只释放句柄、不删纹理（宿主还要回读它，
-//!   回读后由 render 驱动删除）。
-//! - 输入纹理在 GL 模式经 [`crate::gl_bridge::create_input_texture`]
-//!   上传（CPU 帧 → GL 纹理）；CPU 模式（无 GL 上下文）维持
-//!   [`crate::render`] 的 CPU 纹理。纹理格式：全链路 F32 约束下，
-//!   像素深度按 clip 协商结果（恒 F32）；`format` 参数
-//!   （kOfxImageEffectGLFormat*）若请求的分量与协商分量不符，Phase 2
-//!   不做转换 → Failed（规范要求 "host ensures it gives the requested
-//!   format"——宁可显式失败也不静默给错格式）。ofxGPURender.h 注明
-//!   "宿主无需按 Clip Preferences 把图像重映射到插件请求的位深"，
-//!   插件以纹理句柄的 PixelDepth/Components 为准。
-//! - `flushResources`：宿主在 render 之间不缓存 GPU 资源（纹理随
-//!   clipFreeTexture 立即释放）→ 无可释放 → kOfxStatReplyDefault
-//!   （规范："nothing the host could do"）。
-//! - GL 上下文规则（ofxGPURender.h "OpenGL Current Context"）：宿主
-//!   只在 Render/BeginSequenceRender/EndSequenceRender/Attach/Detach
-//!   期间要求上下文 current；本实现的约定是 render 驱动一次 acquire
-//!   整个 GL render action（[`crate::gl_bridge::acquire`]），本 suite
-//!   回调期间上下文恒 current，经 [`crate::suites::gl_ctx`] TLS 取
-//!   渲染器句柄。
+//!   Field/UniqueIdentifier); the host keeps a strong reference
+//!   ([`LIVE_TEXTURES`]) and clipFreeTexture removes it, releasing the
+//!   texture (matching HS's get/release pairing).
+//!   **OpenGLTextureIndex is the real GL texture name** (GL mode, see
+//!   [`crate::gl_bridge`] scheme B): for the Output clip it is the GL
+//!   texture the host created for the output frame (injected via GlCtx;
+//!   the render driver creates it, attaches it to an FBO, reads it back
+//!   and deletes it); for an input clip it is the GL texture obtained by
+//!   uploading the image through the bridge during GL rendering (deleted
+//!   by clipFreeTexture). 0 = CPU fallback (no GL name; the plugin falls
+//!   back as the spec allows).
+//! - Output clip: `format` is ignored and the host returns the handle of
+//!   the already-attached output texture — binding the render target
+//!   (ofxGPURender.h "the host must bind the resulting texture as the
+//!   current color buffer") is part of the caller's contract: the GL
+//!   render driver has already attached the output GL texture to an FBO
+//!   and bound it before entering render_gl (equivalent to C++'s
+//!   `PluginRenderer::attach_output_texture`). clipFreeTexture only
+//!   releases the Output handle without deleting the texture (the host
+//!   still has to read it back; the render driver deletes it afterwards).
+//! - Input textures in GL mode are uploaded through
+//!   [`crate::gl_bridge::create_input_texture`] (CPU frame → GL texture);
+//!   in CPU mode (no GL context) the CPU texture from [`crate::render`] is
+//!   kept. Texture format: under the end-to-end F32 constraint the pixel
+//!   depth follows the clip negotiation result (always F32). The `format`
+//!   argument uses kOfxBitDepth* names: NULL and Float are accepted; other
+//!   standardized depths return kOfxStatErrUnsupported and unknown names
+//!   return kOfxStatErrValue because this F32 pipeline cannot satisfy them.
+//!   ofxGPURender.h notes that the host need not remap the
+//!   image to the plugin's requested bit depth per Clip Preferences, so
+//!   the plugin goes by the texture handle's PixelDepth/Components.
+//! - `flushResources`: the host does not cache GPU resources between
+//!   renders (textures are released immediately by clipFreeTexture) →
+//!   nothing to release → kOfxStatReplyDefault
+//!   (spec: "nothing the host could do").
+//! - GL context rule (ofxGPURender.h "OpenGL Current Context"): the host
+//!   only requires the context to be current during
+//!   Render/BeginSequenceRender/EndSequenceRender/Attach/Detach; this
+//!   implementation's convention is that the render driver acquires once
+//!   for the whole GL render action ([`crate::gl_bridge::acquire`]), so the
+//!   context is always current during this suite's callbacks, and the
+//!   renderer handle is taken from [`crate::suites::gl_ctx`] TLS.
 
 use std::collections::HashMap;
 use std::ffi::{c_char, c_double, c_int, c_void, CStr, CString};
@@ -68,34 +78,20 @@ use crate::image::Image;
 use crate::property::{PropertySet, Value};
 use crate::suites::{status, tag};
 
-// ---- GL 常量（ofxGPURender.h；GLFormat 字符串为 ofxOpenGLRender.h
-// OpenFX 1.4 的规范名，vendored 头文件是 stub 未收录，按规范定义）----
+// ---- GL constants (ofxGPURender.h) ----
 
 /// kOfxImageEffectPropOpenGLTextureIndex（ofxGPURender.h:135）。
 pub(crate) const GL_TEXTURE_INDEX: &str = "OfxImageEffectPropOpenGLTextureIndex";
 /// kOfxImageEffectPropOpenGLTextureTarget（ofxGPURender.h:152）。
 pub(crate) const GL_TEXTURE_TARGET: &str = "OfxImageEffectPropOpenGLTextureTarget";
 
-/// kOfxImageEffectGLFormatRGBA（ofxOpenGLRender.h 1.4）。
-pub(crate) const GL_FORMAT_RGBA: &str = "OfxImageEffectGLFormatRGBA";
-/// kOfxImageEffectGLFormatRGB。
-pub(crate) const GL_FORMAT_RGB: &str = "OfxImageEffectGLFormatRGB";
-/// kOfxImageEffectGLFormatAlpha。
-pub(crate) const GL_FORMAT_ALPHA: &str = "OfxImageEffectGLFormatAlpha";
-/// kOfxImageEffectGLFormatLuminance。
-pub(crate) const GL_FORMAT_LUMINANCE: &str = "OfxImageEffectGLFormatLuminance";
-/// kOfxImageEffectGLFormatLuminanceAlpha。
-pub(crate) const GL_FORMAT_LUMINANCE_ALPHA: &str = "OfxImageEffectGLFormatLuminanceAlpha";
-
-/// GL_TEXTURE_2D 的 GLenum 值（0x0DE1；纹理句柄的 OpenGLTextureTarget
-/// 属性。GL 规范值，非 OFX 宏）。
+/// GLenum value of GL_TEXTURE_2D (0x0DE1; the OpenGLTextureTarget
+/// property of a texture handle. A GL spec value, not an OFX macro).
 pub(crate) const GL_TEXTURE_2D: i32 = 0x0DE1;
 
-/// kOfxImageEffectPropPreMultiplication 的非预乘默认值。
-pub(crate) const PREMULT_NONE: &str = "OfxImagePreMultipliedNone";
-
-/// GL 像素深度协商（ofxGPURender.h:65-89 kOfxOpenGLPropPixelDepth）：
-/// 插件描述符声明的 GL 渲染支持位深列表（可选）。
+/// GL pixel-depth negotiation (ofxGPURender.h:65-89
+/// kOfxOpenGLPropPixelDepth): the list of GL-render bit depths the plugin
+/// descriptor declares as supported (optional).
 ///
 /// 返回 Some(实际位深) 表示 GL 模式可行，None 表示管线无法满足
 /// 插件声明 → 宿主应回退 CPU 渲染（ofxGPURender.h "the host will
@@ -278,20 +274,56 @@ fn make_texture_props(
 	props
 }
 
-/// 纹理请求格式 → 期望分量（NULL/未知 → None = 宿主自选）。
-fn format_components(format: Option<&str>) -> Option<crate::image::Components> {
+/// Validates the requested texture sample format against the F32 pipeline.
+/// NULL lets the host choose Float; standardized but unsupported depths are
+/// distinguished from names outside the OFX bit-depth contract.
+fn validate_format(format: Option<&str>) -> Result<(), c_int> {
 	match format {
-		Some(GL_FORMAT_RGBA) | None => Some(crate::image::Components::Rgba),
-		Some(GL_FORMAT_RGB) => Some(crate::image::Components::Rgb),
-		Some(GL_FORMAT_ALPHA) => Some(crate::image::Components::Alpha),
-		// Luminance 族：Phase 2 不建模（无对应 Components），宿主
-		// 按 RGBA 上传并如实上报——格式核对走 None 分支。
-		Some(GL_FORMAT_LUMINANCE) | Some(GL_FORMAT_LUMINANCE_ALPHA) => None,
-		Some(_) => None,
+		None | Some("OfxBitDepthFloat") => Ok(()),
+		Some("OfxBitDepthNone")
+		| Some("OfxBitDepthByte")
+		| Some("OfxBitDepthShort")
+		| Some("OfxBitDepthHalf") => Err(status::ERR_UNSUPPORTED),
+		Some(_) => Err(status::ERR_VALUE),
 	}
 }
 
-/// clipLoadTexture：把 clip 在 `time` 的图像加载为 GL 纹理。
+/// clipLoadTexture: loads the clip's image at `time` as a GL texture.
+///
+/// `format` is the requested texture bit depth (kOfxBitDepth*;
+/// NULL = the host decides from the plugin's kOfxOpenGLPropPixelDepth —
+/// phase 2 is end-to-end F32). `region` (spec coordinates, nullable) is
+/// clipped to the clip's RoD — phase 2 supports only full frames (NULL); a
+/// sub-region request returns Failed (the plugin continues per the spec,
+/// treating it as black).
+///
+/// Parameters: `clip` is a clip handle registered in the instance phase
+/// (`Output` takes a special branch); `time` is the requested time in
+/// seconds on that clip's time base; `format` is a C string format name,
+/// possibly NULL; `region` must currently be NULL; `out` receives the
+/// property-set handle (`tag::PROPERTY_SET`, released by
+/// [`clip_free_texture`]) and is written as NULL at call start.
+///
+/// The `Output` clip returns the already-attached output texture (`format`
+/// is ignored; size comes from [`texture_size`]) with `OpenGLTextureIndex`
+/// set to the real GL texture name created by the host (0 = CPU fallback).
+/// Input clips prefer the zero-copy path on Linux/Windows: the render
+/// driver has already imported the same GPU memory into GL, so the real
+/// name is returned directly and download/upload is skipped (that entry
+/// does not delete the GL texture on release; the driver cleans it up);
+/// otherwise `fetch_image` fetches the image, uploads an RGBA32F GL texture
+/// and creates a CPU texture; if the GL upload fails the texture index is
+/// 0.
+///
+/// # Errors
+///
+/// `kOfxStatErrBadHandle`: `out` or `clip` is NULL, the handle is not CLIP,
+/// or the Output texture size is non-positive.
+/// `kOfxStatErrMissingHostFeature`: no GL context (not in GL rendering).
+/// `kOfxStatFailed`: `region` is non-NULL, image fetch failed, the requested
+/// format does not match the actual components (phase 2 does not convert),
+/// or image size is non-positive.
+/// `kOfxStatErrMemory`: CPU texture creation failed.
 ///
 /// `format` 为请求的纹理格式（kOfxImageEffectGLFormat*；NULL = 宿主
 /// 按插件的 kOfxOpenGLPropPixelDepth 决定——Phase 2 全链路 F32）。
@@ -334,7 +366,11 @@ unsafe extern "C" fn clip_load_texture(
 				h,
 				crate::image::Components::Rgba,
 				gl.gl_pixel_depth,
-				&clip_string(c, "OfxImageEffectPropPreMultiplication", PREMULT_NONE),
+				&clip_string(
+					c,
+					"OfxImageEffectPropPreMultiplication",
+					crate::host::VALUE_PREMULTIPLIED,
+				),
 				clip_par(c),
 				scale,
 				(w as i32) * 4 * 4,
@@ -345,28 +381,30 @@ unsafe extern "C" fn clip_load_texture(
 			return Ok(());
 		}
 
-		// 输入 clip：Phase 2 仅支持整帧（fetch_image 的 phase-1 约束）。
-		if !region.is_null() {
-			return Err(status::FAILED);
-		}
 		let format = if format.is_null() {
 			None
 		} else {
-			unsafe { CStr::from_ptr(format) }.to_str().ok()
+			Some(
+				unsafe { CStr::from_ptr(format) }
+					.to_str()
+					.map_err(|_| status::ERR_VALUE)?,
+			)
 		};
+		validate_format(format)?;
 
+		// Input clip: phase 2 only supports full frames (phase-1 constraint of fetch_image).
+		if !region.is_null() {
+			return Err(status::FAILED);
+		}
 		let image = c
 			.fetch_image(time, scale, None)
 			.map_err(|_| status::FAILED)?;
 		let components = image.components();
-		// 明确请求了不同分量 → Phase 2 不转换 → Failed（规范要求
-		// 满足请求格式；静默给错格式比显式失败更糟）。
-		if let Some(expected) = format_components(format) {
-			if expected != components {
-				return Err(status::FAILED);
-			}
-		}
-		let premult = clip_string(c, "OfxImageEffectPropPreMultiplication", PREMULT_NONE);
+		let premult = clip_string(
+			c,
+			"OfxImageEffectPropPreMultiplication",
+			crate::host::VALUE_PREMULTIPLIED,
+		);
 
 		let (w, h) = (image_width(&image), image_height(&image));
 		if w <= 0.0 || h <= 0.0 {
@@ -506,8 +544,9 @@ mod tests {
 		CString::new(s).unwrap()
 	}
 
-	/// GL 渲染 suite 的存活表是进程全局状态：本模块所有触碰它的用例
-	/// 经此锁串行（否则 purge_leftovers 会踩其他用例的登记条目）。
+	/// The GL render suite's live table is process-global state: every test in
+	/// this module that touches it is serialized through this lock (otherwise
+	/// purge_leftovers would step on other tests' registered entries).
 	fn suite_lock() -> std::sync::MutexGuard<'static, ()> {
 		static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 		LOCK.lock().unwrap_or_else(|e| e.into_inner())
@@ -577,38 +616,39 @@ mod tests {
 		}
 	}
 
-	/// 从 clipLoadTexture 写出的句柄读属性集。
+	/// Reads the property set from a handle written by clipLoadTexture.
 	fn handle_props(handle: *mut c_void) -> PropertySet {
-		assert_eq!(tag::kind(handle), tag::PROPERTY_SET, "纹理句柄标签 0");
+		assert_eq!(tag::kind(handle), tag::PROPERTY_SET, "texture handle tag 0");
 		unsafe { (*(tag::strip(handle))).clone() }
 	}
 
-	// `Value` 未实现 PartialEq（Pointer 无法比较）——按种类解包断言。
+	// `Value` does not implement PartialEq (Pointer is not comparable) — assert by unwrapping per kind.
 
 	fn prop_int(props: &PropertySet, name: &str, index: usize) -> i32 {
 		match props.get(name, index) {
 			Some(Value::Int(i)) => i,
-			other => panic!("{name}[{index}] 应为 Int，got {other:?}"),
+			other => panic!("{name}[{index}] should be Int, got {other:?}"),
 		}
 	}
 
 	fn prop_double(props: &PropertySet, name: &str, index: usize) -> f64 {
 		match props.get(name, index) {
 			Some(Value::Double(d)) => d,
-			other => panic!("{name}[{index}] 应为 Double，got {other:?}"),
+			other => panic!("{name}[{index}] should be Double, got {other:?}"),
 		}
 	}
 
 	fn prop_string(props: &PropertySet, name: &str, index: usize) -> String {
 		match props.get(name, index) {
 			Some(Value::String(s)) => s.to_string_lossy().into_owned(),
-			other => panic!("{name}[{index}] 应为 String，got {other:?}"),
+			other => panic!("{name}[{index}] should be String, got {other:?}"),
 		}
 	}
 
-	/// GL 像素深度协商矩阵（ofxGPURender.h kOfxOpenGLPropPixelDepth）：
-	/// 未声明/含 Float → 管线 F32 可行；声明且不含 Float → None
-	/// （GL 模式不可行，回退 CPU）。
+	/// GL pixel-depth negotiation matrix (ofxGPURender.h
+	/// kOfxOpenGLPropPixelDepth): undeclared/contains Float → pipeline F32
+	/// feasible; declared without Float → None (GL mode not feasible, fall back
+	/// to CPU).
 	#[test]
 	fn pick_gl_pixel_depth_matrix() {
 		let props = PropertySet::new();
@@ -641,26 +681,34 @@ mod tests {
 		);
 		assert_eq!(pick_gl_pixel_depth(&props4), Some("OfxBitDepthFloat"));
 
-		// 列表存在但元素非字符串 → 跳过，不含 Float → None。
+		// List present but its elements are not strings → skipped; no Float → None.
 		let props5 = PropertySet::new();
 		props5.define(crate::host::PROP_GL_PIXEL_DEPTH, vec![Value::Int(4)]);
 		assert_eq!(pick_gl_pixel_depth(&props5), None);
 	}
 
-	/// 纹理请求格式 → 期望分量矩阵（NULL/未知 → 宿主自选）。
+	/// Texture request formats follow the OFX bit-depth contract.
 	#[test]
-	fn format_components_matrix() {
-		use crate::image::Components;
-		assert_eq!(format_components(Some(GL_FORMAT_RGBA)), Some(Components::Rgba));
-		assert_eq!(format_components(None), Some(Components::Rgba));
-		assert_eq!(format_components(Some(GL_FORMAT_RGB)), Some(Components::Rgb));
-		assert_eq!(format_components(Some(GL_FORMAT_ALPHA)), Some(Components::Alpha));
-		assert_eq!(format_components(Some(GL_FORMAT_LUMINANCE)), None);
-		assert_eq!(format_components(Some(GL_FORMAT_LUMINANCE_ALPHA)), None);
-		assert_eq!(format_components(Some("bogus")), None);
+	fn format_validation_matrix() {
+		assert_eq!(validate_format(None), Ok(()));
+		assert_eq!(validate_format(Some("OfxBitDepthFloat")), Ok(()));
+		for depth in [
+			"OfxBitDepthNone",
+			"OfxBitDepthByte",
+			"OfxBitDepthShort",
+			"OfxBitDepthHalf",
+		] {
+			assert_eq!(validate_format(Some(depth)), Err(status::ERR_UNSUPPORTED));
+		}
+		assert_eq!(validate_format(Some("bogus")), Err(status::ERR_VALUE));
+		assert_eq!(
+			validate_format(Some("OfxImageEffectGLFormatRGBA")),
+			Err(status::ERR_VALUE)
+		);
 	}
 
-	/// make_texture_props：ofxGPURender.h 规定的 12 个属性齐全且值正确。
+	/// make_texture_props: all 12 properties prescribed by ofxGPURender.h are
+	/// present and have the right values.
 	#[test]
 	fn make_texture_props_fields() {
 		let props = make_texture_props(
@@ -668,7 +716,7 @@ mod tests {
 			2.0,
 			crate::image::Components::Rgb,
 			"OfxBitDepthFloat",
-			PREMULT_NONE,
+			crate::host::VALUE_PREMULTIPLIED,
 			1.5,
 			crate::instance::RenderScale { x: 2.0, y: 3.0 },
 			48,
@@ -686,14 +734,11 @@ mod tests {
 		);
 		assert_eq!(
 			prop_string(&props, "OfxImageEffectPropPreMultiplication", 0),
-			PREMULT_NONE
+			crate::host::VALUE_PREMULTIPLIED
 		);
 		assert_eq!(prop_double(&props, crate::host::PROP_RENDER_SCALE, 0), 2.0);
 		assert_eq!(prop_double(&props, crate::host::PROP_RENDER_SCALE, 1), 3.0);
-		assert_eq!(
-			prop_double(&props, "OfxImagePropPixelAspectRatio", 0),
-			1.5
-		);
+		assert_eq!(prop_double(&props, "OfxImagePropPixelAspectRatio", 0), 1.5);
 		for (i, want) in [0, 0, 4, 2].iter().enumerate() {
 			assert_eq!(
 				prop_int(&props, crate::image::K_IMAGE_PROP_BOUNDS, i),
@@ -706,18 +751,19 @@ mod tests {
 				"RoD[{i}]"
 			);
 		}
-		assert_eq!(prop_int(&props, crate::image::K_IMAGE_PROP_ROW_BYTES, 0), 48);
 		assert_eq!(
-			prop_string(&props, "OfxImagePropField", 0),
-			"OfxFieldNone"
+			prop_int(&props, crate::image::K_IMAGE_PROP_ROW_BYTES, 0),
+			48
 		);
+		assert_eq!(prop_string(&props, "OfxImagePropField", 0), "OfxFieldNone");
 		assert!(matches!(
 			props.get(crate::image::K_IMAGE_PROP_UNIQUE_ID, 0),
 			Some(Value::String(_))
 		));
 	}
 
-	/// rect_props：Double 矩形四舍五入为 Int×4（负半轴远离零）。
+	/// rect_props: a Double rectangle rounds to Int×4 (negative half away from
+	/// zero).
 	#[test]
 	fn rect_props_rounds_to_int() {
 		let props = PropertySet::new();
@@ -736,7 +782,8 @@ mod tests {
 		}
 	}
 
-	/// clip_string / clip_par：字符串与非字符串回退、PAR 缺失默认 1.0。
+	/// clip_string / clip_par: string and non-string fallbacks, PAR defaults to
+	/// 1.0 when missing.
 	#[test]
 	fn clip_string_and_par_fallbacks() {
 		let c = clip("Source");
@@ -753,10 +800,10 @@ mod tests {
 		assert_eq!(clip_par(&c), 2.0);
 		c.props
 			.set_one("OfxImagePropPixelAspectRatio", Value::Int(2));
-		assert_eq!(clip_par(&c), 1.0, "非 Double 回退 1.0");
+		assert_eq!(clip_par(&c), 1.0, "non-Double falls back to 1.0");
 	}
 
-	/// texture_size / image_width / image_height。
+	/// texture_size / image_width / image_height.
 	#[test]
 	fn texture_size_and_image_dims() {
 		assert_eq!(texture_size(&crate::render::Texture::dummy()), (0.0, 0.0));
@@ -776,7 +823,8 @@ mod tests {
 		assert_eq!(image_height(&img), 4.0);
 	}
 
-	/// resolve_clip：空句柄/非 CLIP 标签 → BadHandle；CLIP 标签有效。
+	/// resolve_clip: null handle / non-CLIP tag → BadHandle; a CLIP tag is
+	/// valid.
 	#[test]
 	fn resolve_clip_handle_rules() {
 		assert!(matches!(
@@ -790,19 +838,19 @@ mod tests {
 		assert!(resolve_clip(clip_handle(&c)).is_ok());
 	}
 
-	/// clipLoadTexture：入口防御（空 out / 空 clip / 非 clip 句柄 /
-	/// 无 GL 上下文）。
+	/// clipLoadTexture: entry guards (null out / null clip / non-clip handle /
+	/// no GL context).
 	#[test]
 	fn clip_load_texture_entry_guards() {
 		let _lock = suite_lock();
 		crate::suites::set_gl_ctx(None);
 		let s = suite_v1();
 		let c = clip("Source");
-		let name = cs(GL_FORMAT_RGBA);
+		let name = cs("OfxBitDepthFloat");
 		let mut sentinel = 0u8;
 		let mut out: *mut c_void = &mut sentinel as *mut u8 as *mut c_void;
 		unsafe {
-			// 空 out → BadHandle（且不触碰返回值）。
+			// Null out → BadHandle (and it is not dereferenced).
 			assert_eq!(
 				(s.clip_load_texture)(
 					clip_handle(&c),
@@ -813,7 +861,7 @@ mod tests {
 				),
 				status::ERR_BAD_HANDLE
 			);
-			// 空 clip 句柄 → BadHandle。
+			// Null clip handle → BadHandle.
 			assert_eq!(
 				(s.clip_load_texture)(
 					std::ptr::null_mut(),
@@ -824,14 +872,14 @@ mod tests {
 				),
 				status::ERR_BAD_HANDLE
 			);
-			assert!(out.is_null(), "入口先把 out 置空");
-			// 非 clip 标签 → BadHandle。
+			assert!(out.is_null(), "entry clears out first");
+			// Non-clip tag → BadHandle.
 			let wrong = tag::make(&c.props as *const PropertySet, tag::PROPERTY_SET);
 			assert_eq!(
 				(s.clip_load_texture)(wrong, 0.0, name.as_ptr(), std::ptr::null(), &mut out),
 				status::ERR_BAD_HANDLE
 			);
-			// 无 GL 上下文 → MissingHostFeature（GL suite 只在 GL 渲染期可达）。
+			// No GL context → MissingHostFeature (the GL suite is only reachable during GL rendering).
 			assert_eq!(
 				(s.clip_load_texture)(
 					clip_handle(&c),
@@ -845,8 +893,9 @@ mod tests {
 		}
 	}
 
-	/// clipLoadTexture(Output)：忽略 format，返回已附着的输出纹理句柄
-	/// （真实 GL 名经 OpenGLTextureIndex 上报）；free 只摘句柄。
+	/// clipLoadTexture(Output): ignores format and returns the handle of the
+	/// attached output texture (the real GL name is reported through
+	/// OpenGLTextureIndex); free only removes the handle.
 	#[test]
 	fn clip_load_texture_output_clip() {
 		let _lock = suite_lock();
@@ -854,7 +903,7 @@ mod tests {
 		let out_clip = clip("Output");
 		let tex = f32_texture(4, 2, 0.25);
 		crate::suites::set_gl_ctx(Some(gl_ctx(tex, Some(9))));
-		let rgb = cs(GL_FORMAT_RGB); // Output 忽略请求格式。
+		let rgb = cs("OfxBitDepthByte"); // Output ignores the requested format.
 		let mut handle: *mut c_void = std::ptr::null_mut();
 		unsafe {
 			assert_eq!(
@@ -876,26 +925,32 @@ mod tests {
 			"OfxImageComponentRGBA"
 		);
 		assert_eq!(prop_int(&props, crate::image::K_IMAGE_PROP_BOUNDS, 2), 4);
-		// 行字节 = w × RGBA × F32；OpenGLTextureIndex=0 变体（CPU 回退）。
+		// Row bytes = w × RGBA × F32; OpenGLTextureIndex=0 variant (CPU fallback).
 		assert_eq!(
 			prop_int(&props, crate::image::K_IMAGE_PROP_ROW_BYTES, 0),
 			4 * 4 * 4
 		);
-		assert!(LIVE_TEXTURES.lock().unwrap().contains_key(&(tag::strip(handle) as usize)));
+		assert!(LIVE_TEXTURES
+			.lock()
+			.unwrap()
+			.contains_key(&(tag::strip(handle) as usize)));
 
-		// free：输出 clip 只释放句柄、不删纹理（宿主还要回读）。
+		// free: the output clip releases the handle only, not the texture (the host reads it back).
 		unsafe {
 			assert_eq!((s.clip_free_texture)(handle), status::OK);
-			// 二次释放 / 空句柄 → BadHandle。
+			// Double release / null handle → BadHandle.
 			assert_eq!((s.clip_free_texture)(handle), status::ERR_BAD_HANDLE);
 			assert_eq!(
 				(s.clip_free_texture)(std::ptr::null_mut()),
 				status::ERR_BAD_HANDLE
 			);
 		}
-		assert!(!LIVE_TEXTURES.lock().unwrap().contains_key(&(tag::strip(handle) as usize)));
+		assert!(!LIVE_TEXTURES
+			.lock()
+			.unwrap()
+			.contains_key(&(tag::strip(handle) as usize)));
 
-		// output_gl_texture = None → 索引 0（CPU 回退语义）。
+		// output_gl_texture = None → index 0 (CPU fallback semantics).
 		crate::suites::set_gl_ctx(Some(gl_ctx(f32_texture(2, 2, 0.0), None)));
 		let mut h0: *mut c_void = std::ptr::null_mut();
 		unsafe {
@@ -917,7 +972,7 @@ mod tests {
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// clipLoadTexture(Output)：附着纹理为 dummy/0 尺寸 → BadHandle。
+	/// clipLoadTexture(Output): attached texture is dummy/0-sized → BadHandle.
 	#[test]
 	fn clip_load_texture_output_rejects_empty_texture() {
 		let _lock = suite_lock();
@@ -940,17 +995,21 @@ mod tests {
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// clipLoadTexture(输入 clip)：整帧限制、格式匹配、协商属性与
-	/// 释放；GL 不可用时 OpenGLTextureIndex=0（CPU 回退）。
+	/// clipLoadTexture(input clip): full-frame restriction, format matching,
+	/// negotiated properties and release; OpenGLTextureIndex=0 when GL is
+	/// unavailable (CPU fallback).
 	#[test]
 	fn clip_load_texture_input_clip() {
 		let _lock = suite_lock();
+		// Real GL bridge on Linux/macOS: clipLoadTexture's GL upload requires the
+		// context current (the production path guarantees it via render_driver's GlGuard).
+		let _gl = crate::gl_bridge::acquire().ok();
 		let s = suite_v1();
 		let c = clip("Source");
 		c.set_input_texture(Some(f32_texture(2, 2, 0.5)), 0.0);
 		crate::suites::set_gl_ctx(Some(gl_ctx(crate::render::Texture::dummy(), None)));
 
-		// 子区域请求（region 非空）→ Failed（Phase 2 仅整帧）。
+		// Sub-region request (non-null region) → Failed (phase 2 is full-frame only).
 		let region = crate::instance::OfxRectD::default();
 		unsafe {
 			let mut h: *mut c_void = std::ptr::null_mut();
@@ -966,7 +1025,7 @@ mod tests {
 			);
 		}
 
-		// 未挂输入纹理 → Failed（fetch_image NotFound 映射）。
+		// No input texture attached → Failed (fetch_image NotFound mapped).
 		let empty = clip("Source");
 		unsafe {
 			let mut h: *mut c_void = std::ptr::null_mut();
@@ -982,23 +1041,23 @@ mod tests {
 			);
 		}
 
-		// 分量不符：请求 RGB 但图像 RGBA（协商默认）→ Failed。
-		let rgb = cs(GL_FORMAT_RGB);
+		// The F32 pipeline cannot satisfy an 8-bit request.
+		let byte = cs("OfxBitDepthByte");
 		unsafe {
 			let mut h: *mut c_void = std::ptr::null_mut();
 			assert_eq!(
 				(s.clip_load_texture)(
 					clip_handle(&c),
 					0.0,
-					rgb.as_ptr(),
+					byte.as_ptr(),
 					std::ptr::null(),
 					&mut h,
 				),
-				status::FAILED
+				status::ERR_UNSUPPORTED
 			);
 		}
 
-		// 成功（format=NULL）：纹理句柄属性齐全。
+		// Success (format=NULL): the texture-handle properties are complete.
 		let mut handle: *mut c_void = std::ptr::null_mut();
 		unsafe {
 			assert_eq!(
@@ -1026,38 +1085,59 @@ mod tests {
 			2 * 4 * 4
 		);
 		assert_eq!(prop_int(&props, GL_TEXTURE_TARGET, 0), GL_TEXTURE_2D);
-		// 非 GL（Linux/Windows stub）→ 索引 0；macOS 有 GL 时 > 0。
+		// Not GL (Linux/Windows stub) → index 0; on macOS with GL it is > 0.
 		let index = match props.get(GL_TEXTURE_INDEX, 0) {
 			Some(Value::Int(i)) => i,
-			other => panic!("OpenGLTextureIndex 应为 Int，got {other:?}"),
+			other => panic!("OpenGLTextureIndex should be Int, got {other:?}"),
 		};
 		if crate::gl_bridge::gl_available() {
-			assert!(index > 0, "GL 可用时输入纹理应有真实 GL 名");
+			assert!(
+				index > 0,
+				"input texture should have a real GL name when GL is available"
+			);
 		} else {
-			assert_eq!(index, 0, "无 GL 时索引为 0");
+			assert_eq!(index, 0, "index is 0 without GL");
 		}
 
-		// 请求 RGBA（显式）与请求 Luminance 族（None = 宿主自选）都成功。
-		let rgba = cs(GL_FORMAT_RGBA);
-		let lum = cs(GL_FORMAT_LUMINANCE);
-		let lum_a = cs(GL_FORMAT_LUMINANCE_ALPHA);
+		// Explicit Float succeeds; other standardized depths and unknown names fail.
+		let float = cs("OfxBitDepthFloat");
+		let half = cs("OfxBitDepthHalf");
+		let bogus = cs("bogus");
 		let mut h2: *mut c_void = std::ptr::null_mut();
 		let mut h3: *mut c_void = std::ptr::null_mut();
 		let mut h4: *mut c_void = std::ptr::null_mut();
 		unsafe {
 			assert_eq!(
-				(s.clip_load_texture)(clip_handle(&c), 0.0, rgba.as_ptr(), std::ptr::null(), &mut h2),
+				(s.clip_load_texture)(
+					clip_handle(&c),
+					0.0,
+					float.as_ptr(),
+					std::ptr::null(),
+					&mut h2
+				),
 				status::OK
 			);
 			assert_eq!(
-				(s.clip_load_texture)(clip_handle(&c), 0.0, lum.as_ptr(), std::ptr::null(), &mut h3),
-				status::OK
+				(s.clip_load_texture)(
+					clip_handle(&c),
+					0.0,
+					half.as_ptr(),
+					std::ptr::null(),
+					&mut h3
+				),
+				status::ERR_UNSUPPORTED
 			);
 			assert_eq!(
-				(s.clip_load_texture)(clip_handle(&c), 0.0, lum_a.as_ptr(), std::ptr::null(), &mut h4),
-				status::OK
+				(s.clip_load_texture)(
+					clip_handle(&c),
+					0.0,
+					bogus.as_ptr(),
+					std::ptr::null(),
+					&mut h4
+				),
+				status::ERR_VALUE
 			);
-			// 非 UTF-8 format 串按 None 处理（宿主自选）→ OK。
+			// A non-UTF-8 format string is invalid.
 			let bad = CString::new(vec![0xFFu8]).unwrap();
 			let mut h5: *mut c_void = std::ptr::null_mut();
 			assert_eq!(
@@ -1068,26 +1148,23 @@ mod tests {
 					std::ptr::null(),
 					&mut h5,
 				),
-				status::OK
+				status::ERR_VALUE
 			);
-			// free 输入纹理：摘表（GL 模式同时删真实 GL 纹理）。
+			// free input texture: drops the table entry (GL mode also deletes the real GL texture).
 			assert_eq!((s.clip_free_texture)(h2), status::OK);
-			assert_eq!((s.clip_free_texture)(h3), status::OK);
-			assert_eq!((s.clip_free_texture)(h4), status::OK);
-			assert_eq!((s.clip_free_texture)(h5), status::OK);
 			assert_eq!((s.clip_free_texture)(handle), status::OK);
 		}
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// clipLoadTexture：渲染上下文的 scale 进入纹理属性；0 尺寸图像
-	/// → Failed。
+	/// clipLoadTexture: the render context's scale flows into the texture
+	/// properties; a 0-sized image → Failed.
 	#[test]
 	fn clip_load_texture_uses_render_scale_and_rejects_zero_image() {
 		let _lock = suite_lock();
 		let s = suite_v1();
 
-		// 有 render ctx：scale 写入纹理句柄的 RenderScale 属性。
+		// With a render ctx: scale is written into the handle's RenderScale property.
 		let c = clip("Source");
 		c.set_input_texture(Some(f32_texture(2, 2, 0.0)), 0.0);
 		crate::suites::set_render_ctx(Some(crate::suites::RenderCtx {
@@ -1116,7 +1193,7 @@ mod tests {
 		}
 		crate::suites::set_render_ctx(None);
 
-		// 0×0 帧（非 dummy：data 非空）→ image_width == 0 → Failed。
+		// 0×0 frame (not dummy: data is non-empty) → image_width == 0 → Failed.
 		let zero = clip("Source");
 		let params = crate::render::VideoParams {
 			format: crate::render::PIXEL_FORMAT_F32,
@@ -1142,7 +1219,8 @@ mod tests {
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// purge_leftovers：释放残留输入句柄、保留输出句柄（宿主还要回读）。
+	/// purge_leftovers: releases leftover input handles and keeps the output
+	/// handle (the host still has to read it back).
 	#[test]
 	fn purge_leftovers_keeps_outputs() {
 		let _lock = suite_lock();
@@ -1175,18 +1253,24 @@ mod tests {
 				status::OK
 			);
 		}
-		assert!(LIVE_TEXTURES.lock().unwrap().contains_key(&(tag::strip(input_handle) as usize)));
-		assert!(LIVE_TEXTURES.lock().unwrap().contains_key(&(tag::strip(out_handle) as usize)));
+		assert!(LIVE_TEXTURES
+			.lock()
+			.unwrap()
+			.contains_key(&(tag::strip(input_handle) as usize)));
+		assert!(LIVE_TEXTURES
+			.lock()
+			.unwrap()
+			.contains_key(&(tag::strip(out_handle) as usize)));
 
 		purge_leftovers();
 		let live = LIVE_TEXTURES.lock().unwrap();
 		assert!(
 			!live.contains_key(&(tag::strip(input_handle) as usize)),
-			"输入句柄应被兜底释放"
+			"input handle should be released by cleanup"
 		);
 		assert!(
 			live.contains_key(&(tag::strip(out_handle) as usize)),
-			"输出句柄应保留"
+			"output handle should be kept"
 		);
 		drop(live);
 		unsafe {
@@ -1195,8 +1279,9 @@ mod tests {
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// delete_gl_texture_if_gl：无 GL 上下文 no-op；有上下文时经桥删除
-	/// （GL 不可用环境下桥为 stub，仅验证不 panic）。
+	/// delete_gl_texture_if_gl: no-op without a GL context; with a context it
+	/// deletes through the bridge (the bridge is a stub when GL is unavailable,
+	/// so this only verifies it does not panic).
 	#[test]
 	fn delete_gl_texture_if_gl_branches() {
 		let _lock = suite_lock();
@@ -1207,7 +1292,7 @@ mod tests {
 		crate::suites::set_gl_ctx(None);
 	}
 
-	/// flushResources：宿主不缓存 GPU 资源 → ReplyDefault。
+	/// flushResources: the host caches no GPU resources → ReplyDefault.
 	#[test]
 	fn flush_resources_replies_default() {
 		unsafe {

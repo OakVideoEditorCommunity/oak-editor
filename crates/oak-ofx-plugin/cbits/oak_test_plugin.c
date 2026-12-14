@@ -66,6 +66,7 @@ static const char *marker_env(const char *name)
 #include "ofxInteract.h"
 #include "ofxKeySyms.h"
 #include "ofxMessage.h"
+#include "ofxMultiThread.h"
 #include "ofxParam.h"
 #include "ofxProgress.h"
 #include "ofxProperty.h"
@@ -76,13 +77,8 @@ static const char *marker_env(const char *name)
 #include <OpenGL/gl.h>
 #endif
 
-/* kOfxImageEffectGLFormatRGBA 在 vendored ofxOpenGLRender.h 是 stub
- * 未收录（OpenFX 1.4 规范名），按规范定义。kOfxImageEffectPropIsIdentity
- * 同理（vendored ofxImageEffect.h 只文档化了该属性，未给宏）。 */
-#define GL_FORMAT_RGBA "OfxImageEffectGLFormatRGBA"
-#define kOfxImageEffectPropIsIdentity "OfxImageEffectPropIsIdentity"
-
 static OfxHost *g_host = NULL;
+static int g_binary_host_seen = 0;
 static const OfxPropertySuiteV1 *g_propSuite = NULL;
 static const OfxImageEffectSuiteV1 *g_imageEffectSuite = NULL;
 static const OfxParameterSuiteV1 *g_paramSuite = NULL;
@@ -92,18 +88,12 @@ static const OfxImageEffectOpenGLRenderSuiteV1 *g_glSuite = NULL;
 static const OfxDrawSuiteV1 *g_drawSuite = NULL;
 static const OfxInteractSuiteV1 *g_interactSuite = NULL;
 
-/* 宿主扩展（任务契约；vendored ofxInteract.h 未收录的 action 名与属性
- * 名）。kOfxInteractPropViewportSize 取 OFX 1.3 的规范名
- * "OfxInteractPropViewport"（vendored 1.5 头已删）；BackgroundImage 与
- * NewInteract/Idle 是本宿主扩展。 */
-#ifndef kOfxActionNewInteract
-#define kOfxActionNewInteract "OfxActionNewInteract"
-#endif
+/* Host extensions (action and property names absent from ofxInteract.h). */
 #ifndef kOfxInteractActionIdle
 #define kOfxInteractActionIdle "OfxInteractActionIdle"
 #endif
 #ifndef kOfxInteractPropViewportSize
-#define kOfxInteractPropViewportSize "OfxInteractPropViewport"
+#define kOfxInteractPropViewportSize "OakOfxInteractPropViewportSize"
 #endif
 #ifndef kOfxInteractPropBackgroundImage
 #define kOfxInteractPropBackgroundImage "OfxInteractPropBackgroundImage"
@@ -198,7 +188,46 @@ static void setHost(OfxHost *host)
     g_interactSuite = (const OfxInteractSuiteV1 *)host->fetchSuite(host->host, kOfxInteractSuite, 1);
 }
 
-/* ---------- action 实现 ---------- */
+/* Compile-time-prototype ABI smoke: these calls go through the vendored OFX
+ * headers, so an incompatible host table fails in the plugin's own C ABI. */
+static OfxStatus checkAbiDuringLoad(void)
+{
+    const OfxMultiThreadSuiteV1 *threads = (const OfxMultiThreadSuiteV1 *)g_host->fetchSuite(
+        g_host->host, kOfxMultiThreadSuite, 1);
+    if (!threads || threads->multiThreadIsSpawnedThread() != 0)
+        return kOfxStatFailed;
+
+    const OfxMessageSuiteV2 *messages =
+        (const OfxMessageSuiteV2 *)g_host->fetchSuite(g_host->host, kOfxMessageSuite, 2);
+    if (!messages)
+        return kOfxStatFailed;
+    return messages->message(NULL, kOfxMessageMessage, "abi-check", "message-v2=%d", 2);
+}
+
+static OfxStatus checkAbiCreateInstance(const void *handle)
+{
+    if (!g_imageEffectSuite)
+        return kOfxStatFailed;
+    OfxImageMemoryHandle memory = NULL;
+    OfxStatus st = g_imageEffectSuite->imageMemoryAlloc((OfxImageEffectHandle)handle, 64, &memory);
+    if (st != kOfxStatOK || !memory)
+        return kOfxStatFailed;
+    st = g_imageEffectSuite->imageMemoryFree(memory);
+    if (st != kOfxStatOK)
+        return st;
+
+    const OfxMessageSuiteV2 *messages =
+        (const OfxMessageSuiteV2 *)g_host->fetchSuite(g_host->host, kOfxMessageSuite, 2);
+    if (!messages)
+        return kOfxStatFailed;
+    st = messages->setPersistentMessage((void *)handle, kOfxMessageMessage,
+                                        "abi-check", "persistent-v2=%d", 2);
+    if (st != kOfxStatOK)
+        return st;
+    return messages->clearPersistentMessage((void *)handle);
+}
+
+/* ---------- action implementations ---------- */
 
 static OfxStatus actionDescribe(const void *handle, int is_gl)
 {
@@ -485,9 +514,14 @@ static OfxStatus actionGetOutputColourspace(OfxPropertySetHandle inArgs,
 
 static OfxStatus actionIsIdentity(OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs)
 {
-    /* 恒透传 Source（时间不变）——宿主应短路 render 直接拷贝 Source
-     * 的帧。 */
-    propSetString(outArgs, kOfxImageEffectPropIsIdentity, 0, "Source");
+    (void)inArgs;
+    /* Always pass through Source (time-invariant) — the host should
+     * short-circuit render and copy the Source frame directly. */
+    char *identity = NULL;
+    OfxStatus st = g_propSuite->propGetString(outArgs, kOfxPropName, 0, &identity);
+    if (st != kOfxStatOK || (identity && identity[0] != '\0'))
+        return kOfxStatFailed;
+    propSetString(outArgs, kOfxPropName, 0, "Source");
     return kOfxStatOK;
 }
 
@@ -536,14 +570,14 @@ static OfxStatus actionRenderGL(OfxImageEffectHandle inst, OfxPropertySetHandle 
     double time = 0.0;
     propGetDouble(inArgs, kOfxPropTime, 0, &time);
 
-    /* 输入 clip：clipLoadTexture（请求 RGBA）。 */
+    /* Input clip: clipLoadTexture (request Float). */
     OfxImageClipHandle clip = NULL;
     OfxPropertySetHandle clipProps = NULL;
     OfxStatus st = g_imageEffectSuite->clipGetHandle(inst, "Source", &clip, &clipProps);
     if (st != kOfxStatOK)
         return st;
     OfxPropertySetHandle tex = NULL;
-    st = g_glSuite->clipLoadTexture(clip, time, GL_FORMAT_RGBA, NULL, &tex);
+    st = g_glSuite->clipLoadTexture(clip, time, kOfxBitDepthFloat, NULL, &tex);
     if (st != kOfxStatOK)
         return st;
     int src_index = 0;
@@ -583,12 +617,25 @@ static OfxStatus actionRenderGL(OfxImageEffectHandle inst, OfxPropertySetHandle 
 static OfxStatus mainEntry(const char *action, const void *handle, OfxPropertySetHandle inArgs,
                            OfxPropertySetHandle outArgs)
 {
-    if (strcmp(action, kOfxActionDescribe) == 0 ||
-        strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) {
+    if (strcmp(action, kOfxActionDescribe) == 0) {
+        if (inArgs || outArgs)
+            return kOfxStatFailed;
         return actionDescribe(handle, 0);
     }
+    if (strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) {
+        return actionDescribe(handle, 0);
+    }
+    if (strcmp(action, kOfxActionLoad) == 0) {
+        if (handle || inArgs || outArgs)
+            return kOfxStatFailed;
+        return checkAbiDuringLoad();
+    }
     if (strcmp(action, kOfxActionCreateInstance) == 0) {
-        /* 经 message suite 发一条（facade 处理器断言用）。 */
+        OfxStatus st = checkAbiCreateInstance(handle);
+        if (st != kOfxStatOK)
+            return st;
+        /* Send one message via the message suite (for facade handler
+         * assertions). */
         if (g_messageSuite) {
             g_messageSuite->message(handle, kOfxMessageMessage, "test-plugin",
                                     "created id=%d", 7);
@@ -596,7 +643,6 @@ static OfxStatus mainEntry(const char *action, const void *handle, OfxPropertySe
         return kOfxStatOK;
     }
     if (strcmp(action, kOfxActionDestroyInstance) == 0 ||
-        strcmp(action, kOfxActionLoad) == 0 ||
         strcmp(action, kOfxActionUnload) == 0 ||
         strcmp(action, kOfxImageEffectActionBeginSequenceRender) == 0 ||
         strcmp(action, kOfxImageEffectActionEndSequenceRender) == 0 ||
@@ -637,15 +683,23 @@ static OfxStatus mainEntry(const char *action, const void *handle, OfxPropertySe
 static OfxStatus mainEntryGL(const char *action, const void *handle,
                              OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs)
 {
-    if (strcmp(action, kOfxActionDescribe) == 0 ||
-        strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) {
+    if (strcmp(action, kOfxActionDescribe) == 0) {
+        if (inArgs || outArgs)
+            return kOfxStatFailed;
         return actionDescribe(handle, 1);
     }
+    if (strcmp(action, kOfxImageEffectActionDescribeInContext) == 0) {
+        return actionDescribe(handle, 1);
+    }
+    if (strcmp(action, kOfxActionLoad) == 0) {
+        if (handle || inArgs || outArgs)
+            return kOfxStatFailed;
+        return checkAbiDuringLoad();
+    }
     if (strcmp(action, kOfxActionCreateInstance) == 0) {
-        return kOfxStatOK;
+        return checkAbiCreateInstance(handle);
     }
     if (strcmp(action, kOfxActionDestroyInstance) == 0 ||
-        strcmp(action, kOfxActionLoad) == 0 ||
         strcmp(action, kOfxActionUnload) == 0 ||
         strcmp(action, kOfxImageEffectActionBeginSequenceRender) == 0 ||
         strcmp(action, kOfxImageEffectActionEndSequenceRender) == 0 ||
@@ -801,10 +855,6 @@ static OfxStatus mainEntryInteract(const char *action, const void *handle,
 {
     (void)handle;
     (void)outArgs;
-    if (strcmp(action, kOfxActionNewInteract) == 0) {
-        interact_record("new_interact\n");
-        return kOfxStatOK;
-    }
     if (strcmp(action, kOfxActionDescribe) == 0) {
         interact_record("describe\n");
         return kOfxStatOK;
@@ -873,6 +923,12 @@ static OfxStatus mainEntryInteractEffect(const char *action, const void *handle,
 
 /* ---------- 导出 ---------- */
 
+OfxExport OfxStatus OfxSetHost(const OfxHost *host)
+{
+    g_binary_host_seen = host != NULL;
+    return g_binary_host_seen ? kOfxStatOK : kOfxStatFailed;
+}
+
 static const OfxPlugin test_plugin = {
     /* pluginApi */ kOfxImageEffectPluginApi,
     /* apiVersion */ kOfxImageEffectPluginApiVersion,
@@ -926,7 +982,9 @@ static const OfxPlugin test_plugin_slow = {
 
 OfxExport int OfxGetNumberOfPlugins(void)
 {
-    return 5;
+    /* OFX 1.5 load-order check: enumeration is unavailable until the host
+     * has called OfxSetHost on the binary. */
+    return g_binary_host_seen ? 6 : 0;
 }
 
 OfxExport OfxPlugin *OfxGetPlugin(int nth)

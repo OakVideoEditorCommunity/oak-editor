@@ -75,8 +75,8 @@ pub struct ImageEffectSuiteV1 {
 	/// abort：查询是否应中止（0 = 继续，非 0 = 中止；取消透传）。
 	pub abort: unsafe extern "C" fn(*mut c_void) -> c_int,
 	/// imageMemoryAlloc / imageMemoryFree / imageMemoryLock /
-	/// imageMemoryUnlock：图像内存管理（账本同 memory suite）。
-	pub image_memory_alloc: unsafe extern "C" fn(*mut c_void, c_int, *mut *mut c_void) -> c_int,
+	/// imageMemoryUnlock: image memory management (ledger same as the memory suite).
+	pub image_memory_alloc: unsafe extern "C" fn(*mut c_void, usize, *mut *mut c_void) -> c_int,
 	/// imageMemoryFree
 	pub image_memory_free: unsafe extern "C" fn(*mut c_void) -> c_int,
 	/// imageMemoryLock
@@ -420,14 +420,14 @@ unsafe extern "C" fn abort(effect: *mut c_void) -> c_int {
 /// ErrMemory）。`handle` 忽略。
 unsafe extern "C" fn image_memory_alloc(
 	_handle: *mut c_void,
-	byte_size: c_int,
+	byte_size: usize,
 	out: *mut *mut c_void,
 ) -> c_int {
 	caught(|| {
 		if out.is_null() {
 			return Err(status::ERR_VALUE);
 		}
-		match crate::suites::memory::alloc(byte_size as usize) {
+		match crate::suites::memory::alloc(byte_size) {
 			Some(ptr) => {
 				unsafe { *out = ptr as *mut c_void };
 				Ok(())
@@ -641,6 +641,13 @@ mod tests {
 				status::ERR_BAD_HANDLE
 			);
 			assert_eq!((s.image_memory_free)(mem), 0);
+			// Invalid layout must fail without writing the output handle.
+			let mut oversized = 0xdeadbeef as *mut c_void;
+			assert_eq!(
+				(s.image_memory_alloc)(std::ptr::null_mut(), usize::MAX, &mut oversized),
+				status::ERR_MEMORY
+			);
+			assert_eq!(oversized, 0xdeadbeef as *mut c_void);
 		}
 	}
 }

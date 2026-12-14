@@ -52,6 +52,8 @@
 
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
+use std::ptr;
+use std::ptr::null_mut;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::descriptor::EffectDescriptor;
@@ -309,19 +311,12 @@ pub(crate) const ACTION_GET_OUTPUT_COLOURSPACE: &str = "OfxImageEffectActionGetO
 /// 通知。按下 push button 后宿主须以 kOfxChangeUserEdited 的原因调用
 /// 它（ofxCore.h:405-435 的 inArgs 契约）。
 pub(crate) const ACTION_INSTANCE_CHANGED: &str = "OfxActionInstanceChanged";
-// ---- Interact（OFX 自定义交互；ofxInteract.h / ofxDrawSuite.h / ofxKeySyms.h）----
+// ---- Interact (OFX custom interaction; ofxInteract.h / ofxDrawSuite.h / ofxKeySyms.h) ----
 
-/// kOfxActionNewInteract：宿主创建 interact 时发给 interact 入口的
-/// 首个 action。vendored ofxInteract.h 未定义该宏（官方头文件无此
-/// action；任务契约按 "向插件 main entry 发 kOfxActionNewInteract"
-/// 命名）——取值 "OfxActionNewInteract"，与 OFX action 命名惯例一致。
-/// 插件不实现该 action 时返回 kOfxStatReplyDefault（宿主视为"无
-/// interact"或"不参与 NewInteract 协议"，见 [`crate::instance::Instance::new_interact`]）。
-pub(crate) const ACTION_NEW_INTERACT: &str = "OfxActionNewInteract";
-/// kOfxInteractActionIdle：宿主空闲泵（任务契约；vendored ofxInteract.h
-/// 未收录——OFX 官方规范无 Idle action，属本宿主扩展，取值
-/// "OfxInteractActionIdle"）。插件实现与否自愿；未处理返回
-/// kOfxStatReplyDefault。
+/// kOfxInteractActionIdle: the host's idle pump (task contract; not included in the
+/// vendored ofxInteract.h—the official OFX spec has no Idle action, so this is a
+/// host extension, with the value "OfxInteractActionIdle"). Plugins implement it
+/// voluntarily; if unhandled they return kOfxStatReplyDefault.
 pub(crate) const ACTION_INTERACT_IDLE: &str = "OfxInteractActionIdle";
 /// kOfxInteractActionDraw（ofxInteract.h:265）。
 pub(crate) const ACTION_INTERACT_DRAW: &str = "OfxInteractActionDraw";
@@ -343,12 +338,15 @@ pub(crate) const ACTION_INTERACT_LOSE_FOCUS: &str = "OfxInteractActionLoseFocus"
 /// kOfxInteractPropPixelScale（ofxInteract.h:58）：canonical→屏幕像素
 /// 换算比例（Double×2）。
 pub(crate) const PROP_INTERACT_PIXEL_SCALE: &str = "OfxInteractPropPixelScale";
-/// kOfxInteractPropViewportSize（OFX 1.3 命名 "OfxInteractPropViewport"；
-/// vendored 1.5 头文件已删，任务契约要求 draw inArgs 携带视口尺寸）。
-pub(crate) const PROP_INTERACT_VIEWPORT_SIZE: &str = "OfxInteractPropViewport";
-/// kOfxInteractPropBackgroundImage：任务契约的 draw inArgs 背景图像
-/// 句柄（Pointer；无背景时为空——本宿主 Phase 1 无合成背景，恒空）。
-/// 非官方 OFX 属性（官方只有 BackgroundColour），属本宿主扩展。
+/// Oak extension carrying the viewport size in interact draw inArgs.
+/// OFX 1.4 removed the old OfxInteractPropViewport property, so the extension
+/// uses an explicit vendor prefix instead of presenting it as an OFX property.
+pub(crate) const PROP_INTERACT_VIEWPORT_SIZE: &str = "OakOfxInteractPropViewportSize";
+/// kOfxInteractPropBackgroundImage: the draw inArgs background-image handle from the
+/// task contract (Pointer; null when there is no background—this host has no
+/// composite background in Phase 1, so it is always null). A non-official OFX
+/// property (the official set only has BackgroundColour), so this is a host
+/// extension.
 pub(crate) const PROP_INTERACT_BACKGROUND_IMAGE: &str = "OfxInteractPropBackgroundImage";
 /// kOfxInteractPropBackgroundColour（ofxInteract.h:71）：宿主视口背景色
 /// （Double×3）。
@@ -462,9 +460,7 @@ pub(crate) const PROP_RENDER_WINDOW: &str = "OfxImageEffectPropRenderWindow";
 pub(crate) const PROP_ROI: &str = "OfxImageEffectPropRegionOfInterest";
 /// kOfxImageEffectPropRegionOfDefinition。
 pub(crate) const PROP_ROD: &str = "OfxImageEffectPropRegionOfDefinition";
-/// kOfxImageEffectPropIsIdentity。
-pub(crate) const PROP_IS_IDENTITY: &str = "OfxImageEffectPropIsIdentity";
-/// kOfxImageEffectPropFieldToRender。
+/// kOfxImageEffectPropFieldToRender.
 pub(crate) const PROP_FIELD_TO_RENDER: &str = "OfxImageEffectPropFieldToRender";
 /// kOfxImageEffectPropSequentialRenderStatus。
 pub(crate) const PROP_SEQUENTIAL_RENDER: &str = "OfxImageEffectPropSequentialRenderStatus";
@@ -482,7 +478,9 @@ pub(crate) const PROP_FRAME_STEP: &str = "OfxImageEffectPropFrameStep";
 pub(crate) const PROP_FRAME_RATE: &str = "OfxImageEffectPropFrameRate";
 /// kOfxImageEffectPropPreMultiplication。
 pub(crate) const PROP_PREMULT: &str = "OfxImageEffectPropPreMultiplication";
-/// kOfxImageClipPropFieldOrder。
+/// kOfxImagePreMultiplied.
+pub(crate) const VALUE_PREMULTIPLIED: &str = "OfxImageAlphaPremultiplied";
+/// kOfxImageClipPropFieldOrder.
 pub(crate) const PROP_FIELD_ORDER: &str = "OfxImageClipPropFieldOrder";
 /// kOfxImageClipPropContinuousSamples。
 pub(crate) const PROP_CONTINUOUS_SAMPLES: &str = "OfxImageClipPropContinuousSamples";
@@ -652,15 +650,22 @@ impl Plugin {
 		&self,
 		action: &str,
 		handle: *mut c_void,
-		in_args: &PropertySet,
-		out_args: &PropertySet,
+		in_args: Option<&PropertySet>,
+		out_args: Option<&PropertySet>,
 	) -> i32 {
 		if self.unloaded.load(std::sync::atomic::Ordering::Acquire) {
 			return status::ERR_FATAL;
 		}
-		// 属性集经裸指针（标签 0）传给插件（property suite 接受）。
-		let in_ptr = in_args as *const PropertySet as *mut c_void;
-		let out_ptr = out_args as *const PropertySet as *mut c_void;
+		// Property sets are passed to the plugin via raw pointers (tag 0),
+		// which the property suite accepts.
+		let in_ptr = match in_args {
+			Some(in_args) => in_args as *const PropertySet as *mut c_void,
+			None => null_mut(),
+		};
+		let out_ptr = match out_args {
+			Some(out_args) => out_args as *const PropertySet as *mut c_void,
+			None => null_mut(),
+		};
 		let action = cs(action);
 		unsafe { (self.entry)(action.as_ptr(), handle as *const c_void, in_ptr, out_ptr) }
 	}
@@ -925,6 +930,15 @@ impl PluginCache {
 	/// # Safety
 	/// `handle` 必须是有效 dlopen 句柄。
 	unsafe fn collect_plugins(&self, handle: *mut c_void, bundle: &Path) -> Vec<Arc<Plugin>> {
+		unsafe {
+			if let Some(set_host) =
+				dlsym_fn::<unsafe extern "C" fn(*const OfxHost) -> c_int>(handle, "OfxSetHost")
+			{
+				if set_host(global_ofx_host()) != status::OK {
+					return Vec::new();
+				}
+			}
+		}
 		let get_no: unsafe extern "C" fn() -> c_int =
 			match unsafe { dlsym_fn(handle, "OfxGetNumberOfPlugins") } {
 				Some(f) => f,
@@ -1013,10 +1027,8 @@ impl PluginCache {
 		// 根描述符属性（HS: effectDescriptorStuff，ofxhImageEffect.cpp:133-155）。
 		init_descriptor_props(&plugin.descriptor.props, bundle);
 
-		let empty = PropertySet::new();
-
-		// load（HS: ofxhImageEffectAPI.cpp:158-165；OK/ReplyDefault 接受）。
-		let stat = unsafe { plugin.call_action(ACTION_LOAD, std::ptr::null_mut(), &empty, &empty) };
+		// load (HS: ofxhImageEffectAPI.cpp:158-165; OK/ReplyDefault accepted).
+		let stat = unsafe { plugin.call_action(ACTION_LOAD, ptr::null_mut(), None, None) };
 		if stat != status::OK && stat != status::REPLY_DEFAULT {
 			eprintln!("[ofx] {}: load action returned {stat}", plugin.identifier);
 			return None;
@@ -1027,7 +1039,7 @@ impl PluginCache {
 			&plugin.descriptor.props as *const PropertySet,
 			crate::suites::tag::DESCRIPTOR,
 		);
-		let stat = unsafe { plugin.call_action(ACTION_DESCRIBE, desc_handle, &empty, &empty) };
+		let stat = unsafe { plugin.call_action(ACTION_DESCRIBE, desc_handle, None, None) };
 		if stat != status::OK && stat != status::REPLY_DEFAULT {
 			eprintln!("[ofx] {}: describe action returned {stat}", plugin.identifier);
 			return None;
@@ -1316,7 +1328,12 @@ impl Host {
 			crate::suites::tag::DESCRIPTOR,
 		);
 		let stat = unsafe {
-			plugin.call_action(ACTION_DESCRIBE_IN_CONTEXT, desc_handle, &in_args, &in_args)
+			plugin.call_action(
+				ACTION_DESCRIBE_IN_CONTEXT,
+				desc_handle,
+				Some(&in_args),
+				Some(&in_args),
+			)
 		};
 		if stat != status::OK && stat != status::REPLY_DEFAULT {
 			return Err(crate::error::Error::Failed(format!(
@@ -1366,11 +1383,10 @@ impl Host {
 			&arc.value.props as *const PropertySet,
 			crate::suites::tag::INSTANCE,
 		);
-		let empty = PropertySet::new();
 		let stat = unsafe {
 			arc.value
 				.plugin
-				.call_action(ACTION_CREATE_INSTANCE, inst_handle, &empty, &empty)
+				.call_action(ACTION_CREATE_INSTANCE, inst_handle, None, None)
 		};
 		if stat != status::OK && stat != status::REPLY_DEFAULT {
 			// 插件拒绝了 createInstance——它从没认领这个实例；把
@@ -1433,15 +1449,30 @@ impl Host {
 	}
 }
 
-/// 宿主属性集（对照 C++ OliveHost::OliveHost，olivehost.cpp:193-207：
-/// Name/Label/Version；能力宣告为 phase 1 最小集，协商按需扩展）。
+/// Builds the host-level property set (called exactly once when the process singleton
+/// [`Host::global`] initializes; cf. C++ `OliveHost::OliveHost`,
+/// olivehost.cpp:193-207).
+///
+/// First writes the three identity entries Name/Label/Version, then all capability
+/// slots the ofxs support library reads with `throwOnFailure=true`:
+/// OfxType=OfxTypeImageEffectHost, OfxPropAPIVersion 1.5, supported
+/// contexts/components/pixel depths (phase 1 only
+/// `OfxBitDepthFloat` and RGBA/RGB/Alpha), temporal clip access,
+/// tile/multi-resolution support, GL render and overlay support, and ofxColour's
+/// OCIO mode + native config.
+///
+/// A missing entry makes the first plugin's load fail outright (once
+/// gHostDescriptionHasInit is set, plugins only see a half-initialized description).
+/// `props` must be an empty property set and this must run before any plugin is
+/// loaded.
 fn init_host_props(props: &PropertySet) {
-	// ofxCore.h 宿主属性集的必备项：OfxType=OfxTypeHost 与
-	// OfxPropAPIVersion（int[2]，宿主实现的 API 版本）——ofxs 支持库的
-	// loadAction 以 throwOnFailure=true 读它们，缺失会被映射成
-	// kOfxStatErrMissingHostFeature 让插件加载直接失败。
-	props.set_one("OfxPropType", Value::String(cs("OfxTypeHost")));
-	props.define("OfxPropAPIVersion", vec![Value::Int(1), Value::Int(4)]);
+	// Required entries of the ofxCore.h host property set: OfxType=OfxTypeImageEffectHost
+	// and OfxPropAPIVersion (int[2], the API version the host implements) — the
+	// ofxs support library's loadAction reads them with throwOnFailure=true;
+	// missing ones map to kOfxStatErrMissingHostFeature and fail plugin load
+	// outright.
+	props.set_one("OfxPropType", Value::String(cs("OfxTypeImageEffectHost")));
+	props.define("OfxPropAPIVersion", vec![Value::Int(1), Value::Int(5)]);
 	props.set_one("OfxPropName", Value::String(cs("Oak Video Editor")));
 	props.set_one("OfxPropLabel", Value::String(cs("Oak Video Editor")));
 	props.set_one(
@@ -1482,6 +1513,8 @@ fn init_host_props(props: &PropertySet) {
 	props.set_one("OfxImageEffectHostPropIsBackground", Value::Int(0));
 	props.set_one("OfxParamHostPropSupportsStringAnimation", Value::Int(0));
 	props.set_one("OfxParamHostPropSupportsChoiceAnimation", Value::Int(0));
+	props.set_one("OfxParamHostPropSupportsStrChoice", Value::Int(1));
+	props.set_one("OfxParamHostPropSupportsStrChoiceAnimation", Value::Int(0));
 	props.set_one("OfxParamHostPropSupportsBooleanAnimation", Value::Int(0));
 	props.set_one("OfxParamHostPropSupportsCustomAnimation", Value::Int(0));
 	// 自定义 interact（检视器叠加层）宿主支持。
@@ -1519,15 +1552,12 @@ fn init_host_props(props: &PropertySet) {
 	props.set_one("OfxPropHostOSHandle", Value::Pointer(std::ptr::null_mut()));
 	props.set_one(
 		"OfxImageEffectHostPropNativeOrigin",
-		Value::String(cs("OfxHostNativeOriginBottomLeft")),
+		Value::String(cs("kOfxImageEffectHostPropNativeOriginBottomLeft")),
 	);
 	// 序列渲染：插件可随意选（0 = 宿主不强制）。
 	props.set_one("OfxImageEffectPropSequentialRenderStatus", Value::Int(0));
-	// 逐帧线程化程度：全帧线程安全（kOfxImageEffectRenderUnsafe 之外的
-	// 最强档——渲染在独立 worker 进程内串行驱动，无共享状态）。
-	props.set_one("OfxImageEffectPropRenderThreadSafety", Value::String(cs("OfxImageEffectRenderFullySafe")));
-	// GL 能力宣告（M11 §4；ofxGPURender.h "OpenGL House Keeping"：
-	// 宿主在描述符置 "true"）。
+	// GL capability declaration (M11 §4; ofxGPURender.h "OpenGL House Keeping":
+	// the host sets "true" in the descriptor).
 	props.set_one(PROP_GL_RENDER_SUPPORTED, Value::String(cs("true")));
 	// overlay 能力宣告（ofxImageEffect.h:801）：宿主允许插件在输出
 	// 图像上绘制 overlay（interact draw 的前置）。
@@ -1884,7 +1914,7 @@ mod tests {
 			.store(true, std::sync::atomic::Ordering::Release);
 		let empty = PropertySet::new();
 		let st = unsafe {
-			plugin.call_action(ACTION_LOAD, std::ptr::null_mut(), &empty, &empty)
+			plugin.call_action(ACTION_LOAD, std::ptr::null_mut(), None, None)
 		};
 		assert_eq!(st, status::ERR_FATAL);
 		let st = unsafe {

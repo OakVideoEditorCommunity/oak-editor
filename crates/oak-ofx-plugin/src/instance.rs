@@ -139,6 +139,7 @@ impl Drop for Instance {
 			self.notify_destroy();
 		}
 		crate::suites::param::unregister_params_of(&self.props as *const _ as usize);
+		crate::suites::message::persistent_slot().clear(&self.props as *const _ as usize);
 	}
 }
 
@@ -230,14 +231,17 @@ impl Instance {
 		use crate::host::{
 			ACTION_GET_CLIP_PREFERENCES, CLIP_PREF_COMPONENTS, CLIP_PREF_DEPTH, CLIP_PREF_PAR,
 			PROP_CONTINUOUS_SAMPLES, PROP_FIELD_ORDER, PROP_FRAME_RATE, PROP_FRAME_VARYING,
-			PROP_PREMULT,
+			PROP_PREMULT, VALUE_PREMULTIPLIED,
 		};
 		use crate::property::Value;
 
 		// 1. clipPrefsStuffs（HS:1697-1706 的默认值）。
 		let out = PropertySet::new();
 		out.set_one(PROP_FRAME_RATE, Value::Double(1.0));
-		out.set_one(PROP_PREMULT, Value::String(CString::new("").unwrap()));
+		out.set_one(
+			PROP_PREMULT,
+			Value::String(CString::new(VALUE_PREMULTIPLIED).unwrap()),
+		);
 		out.set_one(PROP_FIELD_ORDER, Value::String(CString::new("").unwrap()));
 		out.set_one(PROP_CONTINUOUS_SAMPLES, Value::Int(0));
 		out.set_one(PROP_FRAME_VARYING, Value::Int(0));
@@ -263,14 +267,15 @@ impl Instance {
 			&self.props as *const PropertySet,
 			crate::suites::tag::INSTANCE,
 		);
-		let empty = PropertySet::new();
-		Self::add_action_arg_compat_props(&empty);
 		if std::env::var_os("OAK_OFX_TRACE").is_some() {
-			eprintln!("[probe-args] getClipPreferences in_args {:p} out {:p}", &empty, &out);
+			eprintln!(
+				"[probe-args] getClipPreferences in_args NULL out {:p}",
+				&out
+			);
 		}
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_GET_CLIP_PREFERENCES, inst_handle, &empty, &out)
+				.call_action(ACTION_GET_CLIP_PREFERENCES, inst_handle, None, Some(&out))
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			return Err(crate::error::Error::Failed(format!(
@@ -282,6 +287,17 @@ impl Instance {
 		let mut output_components = "OfxImageComponentRGBA".to_string();
 		let mut output_bit_depth = "OfxBitDepthFloat".to_string();
 		let mut output_par = 1.0;
+		let premult = out
+			.get(PROP_PREMULT, 0)
+			.map(|v| match v {
+				Value::String(s) => s.to_string_lossy().into_owned(),
+				_ => VALUE_PREMULTIPLIED.to_string(),
+			})
+			.unwrap_or_else(|| VALUE_PREMULTIPLIED.to_string());
+		self.props.set_one(
+			PROP_PREMULT,
+			Value::String(CString::new(premult.clone()).unwrap()),
+		);
 		for clip in &self.clips {
 			let comp_name = crate::host::clip_pref_prop(CLIP_PREF_COMPONENTS, &clip.name);
 			let depth_name = crate::host::clip_pref_prop(CLIP_PREF_DEPTH, &clip.name);
@@ -317,6 +333,10 @@ impl Instance {
 			);
 			clip.props
 				.set_one("OfxImagePropPixelAspectRatio", Value::Double(par));
+			clip.props.set_one(
+				PROP_PREMULT,
+				Value::String(CString::new(premult.clone()).unwrap()),
+			);
 			if clip.name == "Output" {
 				output_components = comps;
 				output_bit_depth = depth;
@@ -387,7 +407,7 @@ impl Instance {
 		);
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_GET_ROD, inst_handle, &in_args, &out)
+				.call_action(ACTION_GET_ROD, inst_handle, Some(&in_args), Some(&out))
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			return Err(crate::error::Error::Failed(format!("getRoD 失败：{stat}")));
@@ -449,7 +469,7 @@ impl Instance {
 		);
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_GET_ROI, inst_handle, &in_args, &out)
+				.call_action(ACTION_GET_ROI, inst_handle, Some(&in_args), Some(&out))
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			return Err(crate::error::Error::Failed(format!("getRoI 失败：{stat}")));
@@ -481,14 +501,15 @@ impl Instance {
 
 	/// 直接透传该输入 clip；None 表示需要真正 render。
 	///
-	/// 参照 HS: ofxhImageEffect.cpp:1378-1450：in args = time + scale +
-	/// renderWindow + fieldToRender；out args = kOfxImageEffectPropIsIdentity
-	/// （输入 clip 名）+ kOfxPropTime（透传时间，可改）。
+	/// Follows HS: ofxhImageEffect.cpp:1378-1450: in args = time + scale +
+	/// renderWindow + fieldToRender; out args = kOfxPropName (the input clip
+	/// name) + kOfxPropTime (the pass-through time, which may be changed).
 	pub fn is_identity(&self, time: f64) -> crate::error::Result<Option<(f64, String)>> {
 		use crate::host::{
-			ACTION_IS_IDENTITY, PROP_FIELD_TO_RENDER, PROP_IS_IDENTITY, PROP_RENDER_SCALE,
-			PROP_RENDER_WINDOW, PROP_TIME,
+			ACTION_IS_IDENTITY, PROP_FIELD_TO_RENDER, PROP_RENDER_SCALE, PROP_RENDER_WINDOW,
+			PROP_TIME,
 		};
+		use crate::param::PROP_NAME;
 		use crate::property::Value;
 
 		let in_args = PropertySet::new();
@@ -511,9 +532,9 @@ impl Instance {
 			Value::String(CString::new("OfxFieldNone").unwrap()),
 		);
 		in_args.set_one("NatronOfxPropNativeOverlays", Value::Int(0));
-		// out args 预定义：IsIdentity（String）+ Time（Double）。
+		// Out args predefined: Name (String) + Time (Double).
 		let out = PropertySet::new();
-		out.set_one(PROP_IS_IDENTITY, Value::String(CString::new("").unwrap()));
+		out.set_one(PROP_NAME, Value::String(CString::new("").unwrap()));
 		out.set_one(PROP_TIME, Value::Double(time));
 
 		let inst_handle = crate::suites::tag::make(
@@ -525,7 +546,7 @@ impl Instance {
 		}
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_IS_IDENTITY, inst_handle, &in_args, &out)
+				.call_action(ACTION_IS_IDENTITY, inst_handle, Some(&in_args), Some(&out))
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			// A failed isIdentity is NOT fatal: the C++ plugin renderer
@@ -538,7 +559,7 @@ impl Instance {
 			}
 			return Ok(None);
 		}
-		let identity = out.get(PROP_IS_IDENTITY, 0);
+		let identity = out.get(PROP_NAME, 0);
 		match identity {
 			Some(Value::String(s)) if !s.is_empty() => {
 				let clip_name = s.to_string_lossy().into_owned();
@@ -661,7 +682,7 @@ impl Instance {
 		let out = PropertySet::new();
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_RENDER, inst_handle, &in_args, &out)
+				.call_action(ACTION_RENDER, inst_handle, Some(&in_args), Some(&out))
 		};
 
 		// 清理 TLS（action 返回后渲染上下文必须消失）。
@@ -758,8 +779,8 @@ impl Instance {
 			self.plugin.call_action(
 				crate::host::ACTION_GL_CONTEXT_ATTACHED,
 				inst_handle,
-				&empty,
-				&empty,
+				Some(&empty),
+				Some(&empty),
 			)
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
@@ -774,7 +795,7 @@ impl Instance {
 		let out = PropertySet::new();
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_RENDER, inst_handle, &in_args, &out)
+				.call_action(ACTION_RENDER, inst_handle, Some(&in_args), Some(&out))
 		};
 
 		// detach（必须与 attach 配对；ofxGPURender.h:345-346）。
@@ -782,8 +803,8 @@ impl Instance {
 			self.plugin.call_action(
 				crate::host::ACTION_GL_CONTEXT_DETACHED,
 				inst_handle,
-				&empty,
-				&empty,
+				Some(&empty),
+				Some(&empty),
 			)
 		};
 
@@ -833,8 +854,12 @@ impl Instance {
 			crate::suites::tag::INSTANCE,
 		);
 		let stat = unsafe {
-			self.plugin
-				.call_action(ACTION_GET_OUTPUT_COLOURSPACE, inst_handle, &in_args, &out)
+			self.plugin.call_action(
+				ACTION_GET_OUTPUT_COLOURSPACE,
+				inst_handle,
+				Some(&in_args),
+				Some(&out),
+			)
 		};
 		if stat == crate::suites::status::OK {
 			let value = out
@@ -939,8 +964,12 @@ impl Instance {
 		);
 		let out = PropertySet::new();
 		let stat = unsafe {
-			self.plugin
-				.call_action(ACTION_BEGIN_SEQUENCE, inst_handle, &in_args, &out)
+			self.plugin.call_action(
+				ACTION_BEGIN_SEQUENCE,
+				inst_handle,
+				Some(&in_args),
+				Some(&out),
+			)
 		};
 		if stat != crate::suites::status::OK {
 			return Err(crate::error::Error::Failed(format!(
@@ -997,7 +1026,7 @@ impl Instance {
 		let out = PropertySet::new();
 		let stat = unsafe {
 			self.plugin
-				.call_action(ACTION_END_SEQUENCE, inst_handle, &in_args, &out)
+				.call_action(ACTION_END_SEQUENCE, inst_handle, Some(&in_args), Some(&out))
 		};
 		self.sequence_range
 			.lock()
@@ -1067,8 +1096,12 @@ impl Instance {
 		);
 		let out = PropertySet::new();
 		let stat = unsafe {
-			self.plugin
-				.call_action(ACTION_INSTANCE_CHANGED, inst_handle, &in_args, &out)
+			self.plugin.call_action(
+				ACTION_INSTANCE_CHANGED,
+				inst_handle,
+				Some(&in_args),
+				Some(&out),
+			)
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			return Err(crate::error::Error::Failed(format!(
@@ -1083,17 +1116,10 @@ impl Instance {
 	/// OFX 允许同一插件多实例，interact 是独立对象（独立 handle），
 	/// 经 [`crate::suites::interact::Interact::handle`] 与效果实例区分。
 	///
-	/// 流程：插件声明的 overlay interact 入口（V2 优先、V1 次之；
-	/// ofxImageEffect.h:825/812）作为 interact 的入口——未声明则用插件
-	/// main entry（任务契约）→ 建 [`Interact`]（属性表 + tagged handle）
-	/// → 向入口发 `kOfxActionNewInteract`。
-	///
-	/// 返回值：
-	/// - `Some(interact)`：创建成功（NewInteract 返回 OK；或插件未实现
-	///   NewInteract 但声明了 overlay interact——真实 overlay 插件不认
-	///   NewInteract，走 describe/create 序列）。
-	/// - `None`：插件无 interact（NewInteract 返回 kOfxStatReplyDefault
-	///   且未声明 overlay 入口）或返回错误状态。
+	/// Flow: the plugin-declared overlay interact entry (V2 preferred, then
+	/// V1; ofxImageEffect.h:825/812) becomes the interact's entry and the host
+	/// creates the [`Interact`] property set and tagged handle. A plugin without
+	/// an overlay entry has no interact and returns `None`.
 	///
 	/// 创建后调用方继续 [`Interact::describe`] → [`Interact::create_instance`]
 	/// 完成实例化；销毁随实例自动连带（[`Instance::notify_destroy`]）。
@@ -1101,9 +1127,7 @@ impl Instance {
 		use crate::host::overlay_interact_entry;
 		use crate::suites::interact::Interact;
 
-		let overlay = overlay_interact_entry(&self.plugin.descriptor.props);
-		let entry = overlay.unwrap_or(self.plugin.entry);
-		let has_overlay = overlay.is_some();
+		let entry = overlay_interact_entry(&self.plugin.descriptor.props)?;
 
 		let effect_handle = crate::suites::tag::make(
 			&self.props as *const PropertySet,
@@ -1111,22 +1135,7 @@ impl Instance {
 		);
 		let interact = Interact::new(self.plugin.clone(), entry, effect_handle);
 
-		let empty = PropertySet::new();
-		let st = interact.call(crate::host::ACTION_NEW_INTERACT, &empty, &empty);
-		let accepted = match st {
-			crate::suites::status::OK => true,
-			// 插件未实现 NewInteract 但声明了 overlay interact → 仍创建
-			//（走 describe/create 的官方序列）。
-			crate::suites::status::REPLY_DEFAULT if has_overlay => true,
-			_ => false,
-		};
-		if !accepted {
-			return None;
-		}
-		*self
-			.interact
-			.lock()
-			.unwrap_or_else(|e| e.into_inner()) = Some(interact.clone());
+		*self.interact.lock().unwrap_or_else(|e| e.into_inner()) = Some(interact.clone());
 		Some(interact)
 	}
 
@@ -1171,8 +1180,12 @@ impl Instance {
 		}
 		// 通知失败只记日志（销毁路径不可回滚）。
 		let stat = unsafe {
-			self.plugin
-				.call_action(ACTION_DESTROY_INSTANCE, inst_handle, &empty, &empty)
+			self.plugin.call_action(
+				ACTION_DESTROY_INSTANCE,
+				inst_handle,
+				Some(&empty),
+				Some(&empty),
+			)
 		};
 		if stat != crate::suites::status::OK && stat != crate::suites::status::REPLY_DEFAULT {
 			eprintln!("destroyInstance 通知失败：{stat}");
@@ -1561,7 +1574,7 @@ mod tests {
 	) -> c_int {
 		if action_is(action, crate::host::ACTION_IS_IDENTITY) {
 			let out = unsafe { &*(out_args as *const PropertySet) };
-			out.set_one(crate::host::PROP_IS_IDENTITY, PropValue::String(cs("Source")));
+			out.set_one(crate::param::PROP_NAME, PropValue::String(cs("Source")));
 			out.set_one(crate::host::PROP_TIME, PropValue::Double(2.5));
 		}
 		status::OK
@@ -1575,7 +1588,7 @@ mod tests {
 	) -> c_int {
 		if action_is(action, crate::host::ACTION_IS_IDENTITY) {
 			let out = unsafe { &*(out_args as *const PropertySet) };
-			out.set_one(crate::host::PROP_IS_IDENTITY, PropValue::String(cs("Source")));
+			out.set_one(crate::param::PROP_NAME, PropValue::String(cs("Source")));
 			out.set_one(crate::host::PROP_TIME, PropValue::Int(3));
 		}
 		status::OK
@@ -2031,23 +2044,31 @@ mod tests {
 
 	#[test]
 	fn new_interact_and_describe_paths() {
-		// 未创建 → interact None / describe BadHandle。
+		// Not created: interact None / describe BadHandle.
 		let inst = make_instance(entry_ok, vec![]);
 		assert!(inst.interact().is_none());
 		assert_eq!(inst.describe_interact(), status::ERR_BAD_HANDLE);
 
-		// ReplyDefault 且未声明 overlay → 无 interact。
+		// ReplyDefault with no overlay declared means no interact.
 		let inst = make_instance(entry_default, vec![]);
 		assert!(inst.new_interact().is_none());
 
-		// main entry 接受 NewInteract → 创建；describe 走 main entry。
+		// The main entry alone does not declare an interact.
 		let inst = make_instance(entry_ok, vec![]);
+		assert!(inst.new_interact().is_none());
+
+		// A declared overlay entry uses the official describe/create sequence.
+		let inst = make_instance(entry_ok, vec![]);
+		inst.plugin.descriptor.props.set_one(
+			crate::host::PROP_OVERLAY_INTERACT_V2,
+			PropValue::Pointer(entry_ok as *const () as *mut c_void),
+		);
 		let interact = inst.new_interact().expect("new_interact");
 		assert_eq!(inst.describe_interact(), status::OK);
 		assert!(inst.interact().is_some());
 		assert_eq!(Arc::strong_count(&interact), 2);
 
-		// 声明 overlay 入口 + ReplyDefault → 仍创建（官方 describe/create 序列）。
+		// Overlay entry declared + ReplyDefault still creates.
 		let inst = make_instance(overlay_default, vec![]);
 		inst.plugin.descriptor.props.set_one(
 			crate::host::PROP_OVERLAY_INTERACT_V2,

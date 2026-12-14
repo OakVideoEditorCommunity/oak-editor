@@ -32,6 +32,7 @@
 //! paths (observed: a Homebrew upgrade of dav1d left ffmpeg's own .pc
 //! pointing at a deleted Cellar dir, breaking the link).
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -125,6 +126,11 @@ fn main() {
 	#[cfg(target_os = "macos")]
 	println!("cargo:rustc-link-search=native=/usr/lib");
 
+	// rustc rejects duplicate `+whole-archive` modifiers for the same
+	// library. pkg-config may reach a shared text dependency through more
+	// than one Requires.private chain, so emit each such archive only once.
+	let mut whole_archived: HashSet<String> = HashSet::new();
+
 	for token in String::from_utf8_lossy(&output.stdout).split_whitespace() {
 		if let Some(path) = token.strip_prefix("-L") {
 			println!("cargo:rustc-link-search=native={path}");
@@ -175,6 +181,9 @@ fn main() {
 					"ass", "unibreak", "harfbuzz", "fribidi", "fontconfig", "expat", "freetype",
 				];
 				if WHOLE_ARCHIVE.contains(&lib) {
+					if !whole_archived.insert(lib.to_string()) {
+						continue;
+					}
 					// `+whole-archive` reaches ld64 as `-force_load` and,
 					// unlike `cargo:rustc-link-arg`, it propagates from this
 					// helper crate to the crate that finally links the cdylib.

@@ -45,9 +45,9 @@ pub(crate) const CLIP_SUPPORTED_COMPONENTS: &str = "OfxImageEffectPropSupportedC
 pub(crate) const CLIP_TEMPORAL_ACCESS: &str = "OfxImageEffectPropTemporalClipAccess";
 /// kOfxImageEffectPropSupportsTiles。
 pub(crate) const CLIP_SUPPORTS_TILES: &str = "OfxImageEffectPropSupportsTiles";
-/// kOfxImageFieldDoubled（FieldExtraction 默认值）。
-pub(crate) const CLIP_FIELD_DOUBLED: &str = "OfxImageFieldDoubled";
-/// kOfxTypeClip。
+/// kOfxImageFieldDoubled (the FieldExtraction default).
+pub(crate) const CLIP_FIELD_DOUBLED: &str = "OfxFieldDoubled";
+/// kOfxTypeClip.
 pub(crate) const CLIP_TYPE: &str = "OfxTypeClip";
 
 /// clip 描述符（describe 期间由插件定义）。

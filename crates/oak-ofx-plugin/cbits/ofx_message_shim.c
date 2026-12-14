@@ -17,12 +17,14 @@
  */
 
 /*
- * OFX Message suite 的 C 入口。stable Rust 无法定义 C-variadic 函数
- * （c_variadic 仍不稳定）：v1 的 '...' 与 v2 的 va_list 都在这里
- * vsnprintf 成定长缓冲，再转发给 Rust 实现 oak_ofx_message_impl。
+ * C entry points for the OFX Message suite. Stable Rust cannot define
+ * C-variadic functions (c_variadic is still unstable): both V1 and V2
+ * variadic entry points are vsnprintf'd into a fixed-size buffer here, then
+ * forwarded to the Rust implementations oak_ofx_message_impl and
+ * oak_ofx_persistent_message_impl.
  *
- * 编译：build.rs（cc crate）；符号随 staticlib 进入 liboakplugin
- * （corrosion 链接期无需额外接线）。
+ * Build: build.rs (cc crate); the symbols reach liboakplugin via the
+ * staticlib (corrosion needs no extra link wiring at link time).
  */
 
 #include <stdarg.h>
@@ -31,39 +33,50 @@
 extern int oak_ofx_message_impl(void *handle, const char *type,
                                 const char *id, const char *message);
 
-/* 消息缓冲上限（镜像 C++ 侧 format_message 的 1024 惯例，
- * olivehost.cpp:99；超长截断不报错）。 */
+extern int oak_ofx_persistent_message_impl(void *handle, const char *type,
+                                const char *id, const char *message);
+
+enum MessageType { OneShot, Persistent };
+
+/* Message buffer limit (mirrors the C++ side's 1024 convention in
+ * format_message, olivehost.cpp:99; overlong output is truncated without
+ * error). */
 #define OAK_MSG_BUF_SIZE 1024
 
 static int forward(void *handle, const char *type, const char *id,
-                   const char *format, va_list args)
+                   const char *format, va_list args, enum MessageType message_type)
 {
-    if (!format) {
-        /* C++ 侧 !format → kOfxStatFailed（olivehost.cpp:267）；
-         * 以 NULL message 通知 Rust 侧。 */
-        return oak_ofx_message_impl(handle, type, id, NULL);
+    char *p_buf = NULL;
+    char buf[OAK_MSG_BUF_SIZE] = {0};
+    if (format) {
+        int n = vsnprintf(buf, sizeof(buf), format, args);
+        if (n >= 0) {
+            p_buf = buf;
+        }
     }
-
-    char buf[OAK_MSG_BUF_SIZE];
-    int n = vsnprintf(buf, sizeof(buf), format, args);
-    if (n < 0) {
-        return oak_ofx_message_impl(handle, type, id, NULL);
+    switch (message_type) {
+        case OneShot: return oak_ofx_message_impl(handle, type, id, p_buf);
+        case Persistent: return oak_ofx_persistent_message_impl(handle, type, id, p_buf);
+        default: return 1;
     }
-    return oak_ofx_message_impl(handle, type, id, buf);
 }
 
-int ofx_message_shim_v1(void *handle, const char *type, const char *id,
+int ofx_message_shim(void *handle, const char *type, const char *id,
                         const char *format, ...)
 {
     va_list args;
     va_start(args, format);
-    int r = forward(handle, type, id, format, args);
+    int r = forward(handle, type, id, format, args, OneShot);
     va_end(args);
     return r;
 }
 
-int ofx_message_shim_v2(void *handle, const char *type, const char *id,
-                        const char *format, va_list args)
+int ofx_persistent_message_shim(void *handle, const char *type, const char *id,
+                        const char *format, ...)
 {
-    return forward(handle, type, id, format, args);
+    va_list args;
+    va_start(args, format);
+    int r = forward(handle, type, id, format, args, Persistent);
+    va_end(args);
+    return r;
 }

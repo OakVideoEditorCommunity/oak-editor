@@ -16,12 +16,13 @@
 
 //! Interact 宿主端到端：生命周期 + action 调用面 + Draw suite 真实 GL。
 //!
-//! 链路：扫描最小测试插件的 interact 变体（org.oak.test-plugin.interact，
-//! describe 期声明 kOfxImageEffectPluginPropOverlayInteractV2 → 指向
-//! mainEntryInteract）→ `new_interact`（发 kOfxActionNewInteract）→
-//! describe → create_instance → pen/key/idle 事件 → draw（宿主
-//! gl_bridge 保持 GL current，插件经 Draw suite setColour + 原生 GL 画
-//! 已知色块）→ 回读断言。
+//! Chain: scan the minimal test plugin's interact variant
+//! (org.oak.test-plugin.interact, which at describe time declares
+//! kOfxImageEffectPluginPropOverlayInteractV2 → points at
+//! mainEntryInteract) → `new_interact` → describe → create_instance →
+//! pen/key/idle events → draw (the host
+//! gl_bridge keeps GL current; the plugin uses the Draw suite setColour +
+//! native GL to draw a known colour block) → read back and assert.
 //!
 //! 断言即"真实调用到插件"的证据：插件把每次 action 的实参写入
 //! `OAK_TEST_PLUGIN_INTERACT_MARKER` 指向的标记文件（unix 下
@@ -74,8 +75,7 @@ fn read_marker(path: &PathBuf) -> Vec<String> {
 		.collect()
 }
 
-/// 无 interact 的插件：new_interact → None（main entry 对
-/// kOfxActionNewInteract 返回 ReplyDefault 且未声明 overlay 入口）。
+/// Plugin without interact: new_interact → None when no overlay entry is declared.
 #[test]
 fn base_plugin_has_no_interact() {
 	common::with_host(|| {
@@ -133,8 +133,8 @@ fn interact_lifecycle_and_events() {
 		let lines = read_marker(&marker);
 		let _ = std::fs::remove_file(&marker);
 
-		// 生命周期序列（按序）。
-		let seq = ["new_interact", "describe", "create", "destroy"];
+		// Lifecycle sequence (in order).
+		let seq = ["describe", "create", "destroy"];
 		let pos: Vec<Option<usize>> = seq
 			.iter()
 			.map(|s| lines.iter().position(|l| l == s))
@@ -146,7 +146,7 @@ fn interact_lifecycle_and_events() {
 		let pos: Vec<usize> = pos.into_iter().map(|p| p.unwrap()).collect();
 		assert!(
 			pos.windows(2).all(|w| w[0] < w[1]),
-			"生命周期顺序应为 new_interact→describe→create→destroy：{lines:?}"
+			"lifecycle order should be describe->create->destroy: {lines:?}"
 		);
 
 		// pen 事件：真实参数（视口位置/canonical/压力；C %g 无尾零）。

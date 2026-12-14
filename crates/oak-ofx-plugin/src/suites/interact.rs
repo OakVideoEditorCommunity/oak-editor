@@ -23,17 +23,17 @@
 //! ## 生命周期
 //!
 //! ```text
-//! new_interact   → kOfxActionNewInteract（创建；插件拒绝 → None）
-//! describe       → kOfxActionDescribe（kOfxActionDescribeInteract）
-//! create_instance→ kOfxActionCreateInstance（kOfxActionCreateInstanceInteract）
-//! draw/pen/key/idle → kOfxInteractAction*（宿主→插件）
-//! destroy        → kOfxActionDestroyInstance（kOfxActionDestroyInstanceInteract；
-//!                  Instance 销毁时自动连带）
+//! new_interact   → resolve the declared overlay interact entry
+//! describe       → kOfxActionDescribe (kOfxActionDescribeInteract)
+//! create_instance→ kOfxActionCreateInstance (kOfxActionCreateInstanceInteract)
+//! draw/pen/key/idle → kOfxInteractAction* (host → plugin)
+//! destroy        → kOfxActionDestroyInstance (kOfxActionDestroyInstanceInteract;
+//!                  also triggered automatically when the Instance is destroyed)
 //! ```
 //!
-//! 所有 action 走 `Interact::call` → 插件入口（overlay interact V2/V1
-//! 入口，未声明则插件 main entry；任务契约：new_interact 向插件入口
-//! 发 kOfxActionNewInteract）。返回值（OfxStatus）如实透传。
+//! The plugin entry receives every action through `Interact::call` (the
+//! declared overlay interact V2/V1 entry). The return value (OfxStatus) is
+//! passed through faithfully.
 //!
 //! ## 语义（ofxInteract.h）
 //!
@@ -74,8 +74,8 @@ pub struct Interact {
 	pub props: PropertySet,
 	/// 所属插件。
 	pub plugin: Arc<Plugin>,
-	/// interact 的入口（overlay interact V2/V1 入口，未声明则插件
-	/// main entry）。interact 的所有 action 都发到这里。
+	/// The plugin-declared overlay interact V2/V1 entry. All interact actions
+	/// are dispatched here.
 	pub entry: EntryPoint,
 	/// 效果实例句柄（tagged INSTANCE；interact action inArgs 的
 	/// kOfxPropEffectInstance）。不透明令牌，不解引用。
@@ -158,10 +158,12 @@ impl Interact {
 		self.call(crate::host::ACTION_CREATE_INSTANCE, &empty, &empty)
 	}
 
-	/// draw action（ofxInteract.h:265）。宿主在调用前
-	/// [`crate::gl_bridge::acquire`] 保持 GL current 整个 action；inArgs
-	/// 带 kOfxInteractPropPixelScale/ViewportSize/BackgroundColour/
-	/// BackgroundImage/Time/RenderScale/DrawContext + kOfxPropEffectInstance。
+	/// The draw action (ofxInteract.h:265). Before calling, the host keeps the
+	/// GL context current for the whole action via
+	/// [`crate::gl_bridge::acquire`]; inArgs carries
+	/// kOfxInteractPropPixelScale/BackgroundColour/Time/RenderScale/DrawContext,
+	/// the Oak viewport-size and background-image extensions, and
+	/// kOfxPropEffectInstance.
 	///
 	/// `background_image`：宿主持有的背景图像句柄（本宿主 Phase 1 无
 	/// 合成背景，传 None 即空——任务契约"可空"）。

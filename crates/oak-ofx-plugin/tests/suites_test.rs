@@ -760,12 +760,10 @@ fn multithread_suite_spawned_callbacks() {
 
 	// 宿主线程身份。
 	let mut idx = 0;
-	let mut spawned = 1;
 	unsafe {
 		assert_eq!((s.index)(&mut idx), OK);
 		assert_eq!(idx, -1);
-		assert_eq!((s.is_spawned)(&mut spawned), OK);
-		assert_eq!(spawned, 0);
+		assert_eq!((s.is_spawned)(), 0);
 	}
 
 	// 8 线程各 1000 次增量：最终值恰为 1000（无丢写 = 无竞争）。

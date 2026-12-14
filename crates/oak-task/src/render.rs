@@ -171,6 +171,8 @@ pub struct RenderTask {
 	/// Maximum render tickets kept in flight at once (the C++
 	/// `maximum_rendered_frames`; defaults to `available_parallelism`).
 	max_inflight: usize,
+	/// Optional `(sample_rate, channel_layout)` overriding sequence defaults.
+	audio_override: (Option<i32>, Option<u64>),
 }
 
 impl RenderTask {
@@ -200,6 +202,7 @@ impl RenderTask {
 				.map(|n| n.get())
 				.unwrap_or(1)
 				.max(1),
+			audio_override: (None, None),
 		}
 	}
 
@@ -218,6 +221,15 @@ impl RenderTask {
 	/// Enable or disable video ticket generation.
 	pub fn set_video_enabled(&mut self, enabled: bool) {
 		self.video_enabled = enabled;
+	}
+
+	/// Override the audio ticket's `(sample_rate, channel_layout)` when an
+	/// export targets a format different from the sequence default.
+	pub fn set_audio_params(&mut self, sample_rate: i32, channel_layout: u64) {
+		self.audio_override = (
+			(sample_rate > 0).then_some(sample_rate),
+			(channel_layout != 0).then_some(channel_layout),
+		);
 	}
 
 	/// Deliver black frames at and after the picture's end.
@@ -674,8 +686,9 @@ impl RenderTask {
 	/// single range; the C++ submits one ticket per audio range).
 	fn build_audio_ticket(&self, range: TimeRange) -> Result<AudioTicketParams> {
 		let (project, viewer_id) = &self.viewer;
-		let (sample_rate, channel_layout) =
-			crate::nodeops::sequence_audio_params(project, *viewer_id);
+		let (seq_rate, seq_layout) = crate::nodeops::sequence_audio_params(project, *viewer_id);
+		let sample_rate = self.audio_override.0.unwrap_or(seq_rate);
+		let channel_layout = self.audio_override.1.unwrap_or(seq_layout);
 		let montage = Self::audio_montage_in(project, *viewer_id, range.in_(), range.out());
 		Ok(AudioTicketParams {
 			viewer: viewer_id.identity(),
@@ -1912,7 +1925,7 @@ mod tests {
 		let list = track_list_with(&project, TrackType::Audio, vec![track]);
 		push_track_list(&project, sequence, list);
 
-		let task = RenderTask::new(
+		let mut task = RenderTask::new(
 			Task::new("t", None),
 			None,
 			(project.clone(), sequence),
@@ -1928,6 +1941,13 @@ mod tests {
 		assert_eq!(params.montage.len(), 1);
 		assert_eq!(params.montage[0].filename, "audio.mp4");
 		assert_eq!(params.range.in_(), Rational::new(0, 1));
+
+		task.set_audio_params(44100, 0x4);
+		let overridden = task
+			.build_audio_ticket(TimeRange::new(Rational::new(0, 1), Rational::new(1, 1)))
+			.unwrap();
+		assert_eq!(overridden.sample_rate, 44100);
+		assert_eq!(overridden.channel_layout, 0x4);
 
 		// A footage viewer still yields a ticket (with an empty montage).
 		let footage_task = RenderTask::new(

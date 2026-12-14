@@ -481,14 +481,37 @@ fn device_names(output: bool) -> Vec<String> {
 	}
 
 	let host = cpal::default_host();
+	// WASAPI can crash while enumerating every endpoint from the preferences
+	// dialog. The default device is sufficient there and uses the safe CPAL
+	// path; other platforms retain the complete device list.
+	#[cfg(target_os = "windows")]
+	let device = if output {
+		host.default_output_device()
+	} else {
+		host.default_input_device()
+	};
+	#[cfg(target_os = "windows")]
+	return device
+		.into_iter()
+		.filter_map(|device| {
+			device
+				.description()
+				.ok()
+				.map(|description| description.name().to_string())
+		})
+		.collect();
+
+	#[cfg(not(target_os = "windows"))]
 	let devices = if output {
 		host.output_devices()
 	} else {
 		host.input_devices()
 	};
+	#[cfg(not(target_os = "windows"))]
 	let Ok(devices) = devices else {
 		return Vec::new();
 	};
+	#[cfg(not(target_os = "windows"))]
 	devices
 		.filter_map(|device| {
 			device

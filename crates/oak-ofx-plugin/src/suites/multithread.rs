@@ -52,7 +52,7 @@ pub struct MultiThreadSuiteV1 {
 	/// multiThreadIndex：当前线程的 OFX 线程索引（宿主线程为 -1）。
 	pub index: unsafe extern "C" fn(*mut c_int) -> c_int,
 	/// multiThreadIsSpawnedThread：当前线程是否插件线程。
-	pub is_spawned: unsafe extern "C" fn(*mut c_int) -> c_int,
+	pub is_spawned: unsafe extern "C" fn() -> c_int,
 	/// mutexCreate：`count` 是初始可用计数（>1 时是信号量语义）。
 	pub mutex_create: unsafe extern "C" fn(*mut *mut c_void, c_int) -> c_int,
 	/// mutexDestroy
@@ -124,14 +124,8 @@ unsafe extern "C" fn multi_thread_index(out: *mut c_int) -> c_int {
 	})
 }
 
-unsafe extern "C" fn multi_thread_is_spawned(out: *mut c_int) -> c_int {
-	caught(|| {
-		if out.is_null() {
-			return status::ERR_VALUE;
-		}
-		unsafe { *out = THREAD_INDEX.with(|t| t.get().is_some()) as c_int };
-		status::OK
-	})
+unsafe extern "C" fn multi_thread_is_spawned() -> c_int {
+	std::panic::catch_unwind(|| THREAD_INDEX.with(|t| t.get().is_some()) as c_int).unwrap_or(0)
 }
 
 // ---- 互斥锁（OfxMultiThreadSuiteV1 的 mutex* 函数组）-----------------------
@@ -299,11 +293,10 @@ mod tests {
 	unsafe extern "C" fn query_worker(_index: c_uint, _count: c_uint, _arg: *mut c_void) {
 		let s = suite_v1();
 		let mut i = 0;
-		let mut sp = 1;
-		unsafe {
+		let sp = unsafe {
 			let _ = (s.index)(&mut i);
-			let _ = (s.is_spawned)(&mut sp);
-		}
+			(s.is_spawned)()
+		};
 		*SPAWNED_RESULT.lock().unwrap_or_else(|e| e.into_inner()) = Some((i, sp));
 	}
 
@@ -311,13 +304,11 @@ mod tests {
 	fn index_and_spawned() {
 		let s = suite_v1();
 		let mut i = 0;
-		let mut spawned = 1;
 		unsafe {
 			// 宿主线程：index = -1，isSpawned = 0。
 			assert_eq!((s.index)(&mut i), status::OK);
 			assert_eq!(i, -1);
-			assert_eq!((s.is_spawned)(&mut spawned), status::OK);
-			assert_eq!(spawned, 0);
+			assert_eq!((s.is_spawned)(), 0);
 
 			// 插件线程内：index 正确、isSpawned = 1。
 			assert_eq!(

@@ -359,8 +359,33 @@ pub struct ParamDef {
 }
 
 impl ParamDef {
-	/// 按 OFX 类型构建定义（镜像 HS ofxhParam.cpp:224-352：
-	/// universalProps + addStandardParamProps 的分类型属性表）。
+	/// Build a parameter definition from an OFX type string and pre-populate the type's standard property tables.
+	///
+	/// Mirrors HS `ofxhParam.cpp:224-352`; writes into `props` in four layers:
+	/// 1. universalProps — `OfxParamPropType=kOfxParamTypeParameter`,
+	///    [`PROP_NAME`]/[`PROP_LABEL`]/short label/long label/script name all take
+	///    `name`; secret=0, hint empty, parent empty, enabled=1,
+	///    data pointer null, icon two empty strings;
+	/// 2. value-type invariants (when `kind_of_type` yields a value) — isAnimating=0,
+	///    isAutoKeying=0, persistant=1, evaluateOnChange=1, canUndo=1,
+	///    cache invalidation=kInvalidateValueChange, Animates per HS rules (custom/
+	///    string/boolean/choice are 0, all others 1), the default value uses
+	///    [`default_values`];
+	/// 3. numeric types (`is_numeric_type`) — the four display/min/max tables use
+	///    [`numeric_value`] (±`f64::MAX`/±`i32::MAX` sentinels, colours 0..1),
+	///    the double family gets increment=1.0/digits=2, plain type and canonical
+	///    coordinate system, 2D/3D append x/y/z dimension labels;
+	/// 4. type-specific (HS `addStandardParamProps`) — string single-line mode and
+	///    file-exists=1, choice pre-defines its standard option tables, custom's
+	///    interpolation pointer, the page child table, group open by default,
+	///    parametric's dimension=1/empty interact background/range (0,1); non-group/page types also get
+	///    the interact properties.
+	///
+	/// `name` is the OFX parameter identifier, stored verbatim without dedup or escaping; `ofx_type`
+	/// determines the `ofx_type` field and all type properties. Unknown types do not error; a definition
+	/// is still returned (`default` degrades to the `ParamValue::Container` placeholder), and the describe
+	/// layer is responsible for rejecting it. The default current value comes from `type_default` (e.g. parametric is
+	/// one (0,1) identity curve), stored separately from the property default.
 	pub(crate) fn new(name: &str, ofx_type: &str) -> Self {
 		let props = PropertySet::new();
 		let uname = name.to_string();
@@ -442,13 +467,10 @@ impl ParamDef {
 				props.set_one(P_STRING_FILE_EXISTS, Value::Int(1));
 			}
 			TYPE_CHOICE => {
-				// 维度 0：选项数由插件 SetN 决定。ChoiceEnum（枚举值映射）
-				// 与 ChoiceLabelOption（OFX 1.5 按值标签）同样预定义空
-				// 数组——新支持库读它们时不是"未知属性"（其强读会抛成
-				// PropertyUnknownToHost → MissingHostFeature）。
+				// Dimension 0: the option count is decided by the plugin's SetN.
+				// ChoiceEnum is the standardized 1.5 enumeration mapping.
 				props.define(P_CHOICE_OPTION, vec![]);
-				props.define("OfxParamPropChoiceEnum", vec![]);
-				props.define("OfxParamPropChoiceLabelOption", vec![]);
+				props.define(P_CHOICE_ENUM, vec![]);
 			}
 			TYPE_CUSTOM => {
 				props.set_one(P_CUSTOM_INTERP, Value::Pointer(std::ptr::null_mut()));
