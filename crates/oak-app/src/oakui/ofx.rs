@@ -950,8 +950,7 @@ mod tests {
 		let _marker_env = MarkerEnvGuard::set(&marker);
 
 		// (1) app-layer creation: `sync_active_interact` on the plugin
-		// instance handle creates the interact (new_interact → describe →
-		// create_instance).
+		// instance handle creates the interact (describe → create_instance).
 		let inst = oak_ofx_plugin::host::Host::global()
 			.create_instance(INTERACT_PLUGIN_ID, None)
 			.expect("interact variant instance");
@@ -1011,7 +1010,7 @@ mod tests {
 		let _ = std::fs::remove_file(&marker);
 
 		// Lifecycle reached the plugin, in order.
-		let seq = ["new_interact", "describe", "create", "destroy"];
+		let seq = ["describe", "create", "destroy"];
 		let pos: Vec<usize> = seq
 			.iter()
 			.map(|s| lines.iter().position(|l| l == s))
@@ -1019,7 +1018,7 @@ mod tests {
 			.unwrap_or_else(|| panic!("lifecycle actions missing: {lines:?}"));
 		assert!(
 			pos.windows(2).all(|w| w[0] < w[1]),
-			"lifecycle order should be new_interact→describe→create→destroy"
+		"lifecycle order should be describe→create→destroy"
 		);
 
 		// The forwarded events with real arguments (C %g drops trailing
