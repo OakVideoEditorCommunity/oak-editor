@@ -26,9 +26,14 @@ pkgdesc="Oak Video Editor — a free, open-source non-linear video editor"
 arch=('x86_64')
 url="https://github.com/OakVideoEditorCommunity/oak"
 license=('GPL-3.0-or-later')
+# The last group is the system half of the static FFmpeg link (sndio, bzip2,
+# libnuma and the VA-API/VDPAU/DRM probes); the release binaries carry direct
+# DT_NEEDED entries for them, so they must be declared even though the FFmpeg
+# archives themselves are bundled.
 depends=('glibc' 'gcc-libs' 'alsa-lib' 'libpipewire' 'libx11' 'libxcb'
          'libxkbcommon' 'libxkbcommon-x11' 'libglvnd' 'vulkan-icd-loader'
-         'fontconfig' 'freetype2')
+         'fontconfig' 'freetype2' 'sndio' 'bzip2' 'numactl' 'libva'
+         'libvdpau' 'libdrm')
 
 package() {
     install -Dm755 "$OAK_BIN/oak-editor" "$pkgdir/usr/bin/oak-editor"
