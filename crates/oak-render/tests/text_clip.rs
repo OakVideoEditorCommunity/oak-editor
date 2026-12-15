@@ -39,17 +39,22 @@ fn text_clip_project() -> (Arc<Mutex<Project>>, NodeId) {
 		core.set_standard_value(
 			"plain_text_in",
 			-1,
-			NodeValue::Text("O".to_string()),
+			NodeValue::Text("aaa哈".to_string()),
+		);
+		core.set_standard_value(
+			"font_family_in",
+			-1,
+			NodeValue::Text("FreeMono".to_string()),
 		);
 		core.set_standard_value(
 			"font_size_in",
 			-1,
-			NodeValue::Float(48.0),
+			NodeValue::Float(72.0),
 		);
 		core.set_standard_value(
 			"size_in",
 			-1,
-			NodeValue::Vec2([128.0, 128.0]),
+			NodeValue::Vec2([400.0, 300.0]),
 		);
 	}
 
@@ -104,7 +109,7 @@ fn text_clip_project() -> (Arc<Mutex<Project>>, NodeId) {
 }
 
 fn render(project: &Arc<Mutex<Project>>, sequence: NodeId, time: Rational) -> Texture {
-	oak_render::eval::render_graph_frame(project, sequence, time, (320, 240), PixelFormat::F32)
+	oak_render::eval::render_graph_frame(project, sequence, time, (640, 360), PixelFormat::F32)
 		.expect("render the sequence containing the text clip")
 }
 
@@ -141,6 +146,19 @@ fn timeline_text_clip_rasters_visible_glyph_pixels() {
 	let (snapshot, id_map) =
 		oak_node::serializer::load_with_id_map(&xml).expect("load the worker-style snapshot");
 	let snapshot_sequence = id_map[&sequence.identity()];
+	assert!(xml.contains("aaa哈"), "XML lost the original Unicode text");
+	{
+		let project = snapshot.lock().unwrap();
+		for id in project.graph.node_ids() {
+			let node = project.graph.get(id).unwrap();
+			if node.behavior.type_id() == "org.olivevideoeditor.Olive.text3" {
+				assert_eq!(
+					node.core.standard_value("plain_text_in", -1),
+					NodeValue::Text("aaa哈".to_string())
+				);
+			}
+		}
+	}
 
 	let inside = ink_pixels(&render(&snapshot, snapshot_sequence, Rational::new(1, 2)));
 	assert!(
