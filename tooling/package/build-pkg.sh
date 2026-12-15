@@ -22,24 +22,28 @@
 set -euo pipefail
 
 VERSION="${1:?usage: build-pkg.sh <version>}"
-WORK=target/pkg/arch
+# Resolve paths from the script location: the non-root makepkg run chdirs
+# into $WORK, so a $PWD-relative OAK_BIN/OAK_ROOT would point inside the
+# staging directory instead of at the built release binaries.
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="$ROOT/target/pkg/arch"
 rm -rf "$WORK"
 mkdir -p "$WORK"
-sed "s/@VERSION@/$VERSION/" tooling/package/PKGBUILD > "$WORK/PKGBUILD"
+sed "s/@VERSION@/$VERSION/" "$ROOT/tooling/package/PKGBUILD" > "$WORK/PKGBUILD"
 
 # OCIO is linked dynamically whenever the build used the system package
 # (Arch ships no static libOpenColorIO); declare the dependency then.
-if ldd target/release/oak-editor 2>/dev/null | grep -q libOpenColorIO; then
-	sed -i "s/'fontconfig' 'freetype2')/'fontconfig' 'freetype2' 'opencolorio')/" "$WORK/PKGBUILD"
+if ldd "$ROOT/target/release/oak-editor" 2>/dev/null | grep -q libOpenColorIO; then
+	sed -i "s/'fontconfig' 'freetype2'/'fontconfig' 'freetype2' 'opencolorio'/" "$WORK/PKGBUILD"
 fi
 
 if [ "$(id -u)" = "0" ]; then
 	useradd -m builder 2>/dev/null || true
-	chown -R builder:builder "$WORK" target/release
-	su builder -c "cd '$PWD/$WORK' && OAK_BIN='$PWD/target/release' OAK_ROOT='$PWD' makepkg -f --nodeps"
+	chown -R builder:builder "$WORK" "$ROOT/target/release"
+	su builder -c "cd '$WORK' && OAK_BIN='$ROOT/target/release' OAK_ROOT='$ROOT' makepkg -f --nodeps"
 else
-	(cd "$WORK" && OAK_BIN="$PWD/target/release" OAK_ROOT="$PWD" makepkg -f --nodeps)
+	(cd "$WORK" && OAK_BIN="$ROOT/target/release" OAK_ROOT="$ROOT" makepkg -f --nodeps)
 fi
 
-find "$WORK" -name '*.pkg.tar.zst' -exec mv {} target/release/ \;
-ls target/release/*.pkg.tar.zst
+find "$WORK" -name '*.pkg.tar.zst' -exec mv {} "$ROOT/target/release/" \;
+ls "$ROOT"/target/release/*.pkg.tar.zst
