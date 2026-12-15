@@ -65,6 +65,21 @@ fn main() {
 	println!("cargo:rustc-link-search=native={}", deps.display());
 	println!("cargo:rustc-link-search=native={}", profile_dir.display());
 
+	// A cdylib-only path dependency does not reliably propagate `links`
+	// metadata to this build script on Windows. The final engine artifacts
+	// still have a stable package/hash/out layout, so add every engine OUT_DIR
+	// explicitly. It is enough for these directories to exist now: Cargo may
+	// write the DLL and import library only after this build script has run.
+	let engine_build = profile_dir.join("build").join("oak-engine");
+	if let Ok(entries) = std::fs::read_dir(engine_build) {
+		for entry in entries.flatten() {
+			let out = entry.path().join("out");
+			if out.is_dir() {
+				println!("cargo:rustc-link-search=native={}", out.display());
+			}
+		}
+	}
+
 	// MSVC needs the import library as well as the runtime DLL. With Cargo's
 	// build-directory layout the two can be under an engine-specific nested
 	// OUT_DIR rather than directly in deps, and the DLL may be found before
