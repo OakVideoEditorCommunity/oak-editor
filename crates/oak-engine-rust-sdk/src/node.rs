@@ -11,7 +11,6 @@ use std::ffi::c_void;
 use crate::codec::string_out;
 use crate::types::{Rational, TimeRange};
 
-#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_node_id_invalid() -> u64;

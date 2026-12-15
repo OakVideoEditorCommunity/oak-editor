@@ -6,7 +6,6 @@ use thiserror::Error;
 
 use crate::codec::string_out;
 
-#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_core_colormath_working_to_display_target(

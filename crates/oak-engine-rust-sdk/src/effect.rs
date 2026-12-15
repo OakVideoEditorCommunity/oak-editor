@@ -27,10 +27,6 @@
 use crate::codec::string_out;
 use crate::node::{NodeId, Project};
 
-#[cfg_attr(
-	windows,
-	link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim")
-)]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_effect_factory_count() -> i32;

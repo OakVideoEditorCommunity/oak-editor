@@ -7,7 +7,6 @@
 
 use std::cmp::Ordering;
 
-#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_core_rational_new(num: i64, den: i64) -> Rational;

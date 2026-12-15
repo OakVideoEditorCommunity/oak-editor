@@ -10,10 +10,6 @@ use thiserror::Error;
 use crate::codec::string_out;
 use crate::node::Project;
 
-#[cfg_attr(
-	windows,
-	link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim")
-)]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_storage_open(uri: *const u8, uri_len: usize, version_info: *mut i32) -> *mut c_void;

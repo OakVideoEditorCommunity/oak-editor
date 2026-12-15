@@ -17,10 +17,6 @@ use std::ffi::c_void;
 
 use crate::codec::string_out;
 
-#[cfg_attr(
-	windows,
-	link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim")
-)]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_otio_document_add_ref(doc: *const c_void);

@@ -24,7 +24,6 @@ struct OakPluginDescriptor {
 
 type CommandFn = unsafe extern "C" fn(command_id: *const std::ffi::c_char, userdata: *mut c_void);
 
-#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_plugin_register(

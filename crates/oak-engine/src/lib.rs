@@ -16,3 +16,6 @@ pub mod task;
 pub mod timeline;
 pub mod undo;
 pub mod vecs;
+
+/// Keeps the rlib linked when a Windows SDK consumer only references the C ABI.
+pub fn force_link() {}

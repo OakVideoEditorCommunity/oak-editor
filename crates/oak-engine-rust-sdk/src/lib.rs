@@ -1,9 +1,9 @@
 //! Safe Rust SDK over the oak-engine C ABI.
 //!
-//! The engine ships as a cdylib; the SDK links it dynamically
-//! (`#[link]`) and talks to it exclusively through its exported
-//! `extern "C"` symbols — the same surface a C consumer sees — wrapped
-//! in idiomatic Rust types and error handling.
+//! The SDK talks to the engine exclusively through its exported `extern "C"`
+//! symbols — the same surface a C consumer sees. Windows links the rlib so it
+//! does not depend on Cargo's MSVC import-library layout; the other platforms
+//! retain the relocatable cdylib linkage.
 
 pub mod audio;
 pub mod codec;
@@ -22,3 +22,7 @@ pub mod timeline;
 pub mod types;
 pub mod utils;
 pub mod vecs;
+
+#[cfg(windows)]
+#[used]
+static OAK_ENGINE_RLIB: fn() = oak_engine::force_link;

@@ -34,7 +34,6 @@ macro_rules! define_vec {
 		unsafe impl Sync for $name {}
 
 		const _: () = {
-			#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 			#[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 			unsafe extern "C" {
 				#[link_name = concat!($prefix, "_init")]
@@ -143,7 +142,6 @@ macro_rules! define_vec {
 		unsafe impl Sync for $name {}
 
 		const _: () = {
-			#[cfg_attr(windows, link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim"))]
 			#[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 			unsafe extern "C" {
 				#[link_name = concat!($prefix, "_init")]

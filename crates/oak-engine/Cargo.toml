@@ -6,7 +6,7 @@ links = "oak_engine_native"
 
 [lib]
 path = "src/lib.rs"
-crate-type = ["cdylib"]
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 oak-audio = { path = "../oak-audio" }

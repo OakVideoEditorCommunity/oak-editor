@@ -11,10 +11,6 @@ use std::ffi::c_void;
 use crate::node::{NodeId, Project};
 use crate::types::Rational;
 
-#[cfg_attr(
-	windows,
-	link(name = "oak_engine.dll.lib", kind = "dylib", modifiers = "+verbatim")
-)]
 #[cfg_attr(not(windows), link(name = "oak_engine", kind = "dylib"))]
 unsafe extern "C" {
 	fn oak_timeline_block_split(project: *const c_void, block: u64, point: Rational) -> bool;
