@@ -44,6 +44,7 @@
 "menu.edit.nest": "Verschachteln"
 "menu.edit.select_all": "Alles auswählen"
 "menu.edit.deselect_all": "Auswahl aufheben"
+"menu.edit.select_after_playhead": "Clips nach dem Abspielkopf auswählen"
 "menu.edit.insert": "Einsetzen"
 "menu.edit.overwrite": "Überschreiben"
 "menu.edit.ripple_to_in": "Ripple zum Einstiegspunkt"

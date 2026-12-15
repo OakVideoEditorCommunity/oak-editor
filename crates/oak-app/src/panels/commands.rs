@@ -103,6 +103,9 @@ pub trait PanelCommandHandler: Sized {
 	fn deselect_all(&mut self, _cx: &mut Context<Self>) -> bool {
 		false
 	}
+	fn select_after_playhead(&mut self, _cx: &mut Context<Self>) -> bool {
+		false
+	}
 
 	// --- editing -------------------------------------------------------------
 	fn cut_selected(&mut self, _cx: &mut Context<Self>) -> bool {
@@ -259,6 +262,7 @@ pub fn dispatch_to<P: PanelCommandHandler>(
 		ActionId::ClearInOut => panel.clear_in_out(cx),
 		ActionId::SelectAll => panel.select_all(cx),
 		ActionId::DeselectAll => panel.deselect_all(cx),
+		ActionId::SelectAfterPlayhead => panel.select_after_playhead(cx),
 		ActionId::Cut => panel.cut_selected(cx),
 		ActionId::Copy => panel.copy_selected(cx),
 		ActionId::Paste => panel.paste(cx),

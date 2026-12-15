@@ -1538,6 +1538,14 @@ impl<D: TimelineDataSource> Render for TimelineView<D> {
 				cx.listener(|this, event: &MouseDownEvent, _window, cx| {
 					let local = event.position - this.clip_area_origin;
 					match this.tool {
+							TimelineTool::Select => {
+								// A press that reaches the clip area itself hit no clip
+								// (clip handlers stop propagation): clear both the visual
+								// selection and the engine's copy through SelectionChanged.
+								this.state.clear_selection();
+								cx.emit(TimelineEvent::SelectionChanged);
+								cx.notify();
+							}
 						TimelineTool::Zoom => {
 							// Zoom in on the pointed frame; secondary (ctrl/cmd)
 							// zooms out instead. Anchored at the cursor, like
@@ -1923,6 +1931,7 @@ impl<D: TimelineDataSource> Render for TimelineView<D> {
 																);
 																cx.notify();
 															}
+															cx.stop_propagation();
 														}
 														TimelineTool::Razor => {
 															// Split the clip at the clicked frame (only inside the clip;
@@ -2744,6 +2753,51 @@ mod tests {
 				.any(|e| matches!(e, TimelineEvent::TrackSelected { .. })),
 			"the toggle click must not bubble into a track selection"
 		);
+	}
+
+	#[test]
+	fn empty_clip_area_click_clears_selection() {
+		use gpui_kit::{size, Modifiers, TestAppContext, VisualTestContext};
+		use std::ops::Deref;
+
+		let mut test_app = TestAppContext::single();
+		test_app.update(|cx| cx.init_colors());
+		let window = test_app.open_window(size(px(800.), px(200.)), |window, cx| {
+			let source = cx.new(|_cx| OneTrackSource);
+			let timeline = cx.new(|cx| TimelineView::new(source, window, cx));
+			let host = Host {
+				events: Vec::new(),
+				timeline,
+			};
+			cx.subscribe(
+				&host.timeline,
+				|host: &mut Host,
+				 _t: Entity<TimelineView<OneTrackSource>>,
+				 event: &TimelineEvent,
+				 _cx: &mut Context<Host>| {
+					host.events.push(event.clone());
+				},
+			)
+			.detach();
+			host
+		});
+		let any_window = *window.deref();
+		let host = window.root(&mut test_app).expect("host root");
+		let cx = VisualTestContext::from_window(any_window, &test_app).into_mut();
+		let timeline = cx.read(|app| host.read(app).timeline.clone());
+		cx.update(|_window, cx| {
+			timeline.update(cx, |timeline, _cx| {
+				timeline.state.select_range([ClipId(1), ClipId(2)]);
+			});
+		});
+
+		cx.simulate_click(gpui_kit::point(px(400.0), px(100.0)), Modifiers::none());
+		cx.run_until_parked();
+
+		assert!(cx.read(|app| timeline.read(app).state.selection.is_empty()));
+		assert!(cx
+			.read(|app| host.read(app).events.clone())
+			.contains(&TimelineEvent::SelectionChanged));
 	}
 }
 

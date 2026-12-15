@@ -44,6 +44,7 @@
 "menu.edit.nest": "ネスト"
 "menu.edit.select_all": "すべて選択"
 "menu.edit.deselect_all": "選択を解除"
+"menu.edit.select_after_playhead": "再生ヘッド以降を選択"
 "menu.edit.insert": "挿入"
 "menu.edit.overwrite": "上書き"
 "menu.edit.ripple_to_in": "イン点までリップル"

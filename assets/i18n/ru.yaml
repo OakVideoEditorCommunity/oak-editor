@@ -44,6 +44,7 @@
 "menu.edit.nest": "Вложить"
 "menu.edit.select_all": "Выделить всё"
 "menu.edit.deselect_all": "Снять выделение"
+"menu.edit.select_after_playhead": "Выбрать клипы после позиции воспроизведения"
 "menu.edit.insert": "Вставка"
 "menu.edit.overwrite": "Перезаписать"
 "menu.edit.ripple_to_in": "Со сдвигом до точки входа"

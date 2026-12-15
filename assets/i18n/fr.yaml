@@ -44,6 +44,7 @@
 "menu.edit.nest": "Imbriquer"
 "menu.edit.select_all": "Tout sélectionner"
 "menu.edit.deselect_all": "Désélectionner tout"
+"menu.edit.select_after_playhead": "Sélectionner après la tête de lecture"
 "menu.edit.insert": "Insérer"
 "menu.edit.overwrite": "Écraser"
 "menu.edit.ripple_to_in": "Ondulation jusqu'à l'entrée"

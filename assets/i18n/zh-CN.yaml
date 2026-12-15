@@ -44,6 +44,7 @@
 "menu.edit.nest": "嵌套"
 "menu.edit.select_all": "全选"
 "menu.edit.deselect_all": "取消全选"
+"menu.edit.select_after_playhead": "选择播放头之后的全部剪辑"
 "menu.edit.insert": "插入"
 "menu.edit.overwrite": "覆盖"
 "menu.edit.ripple_to_in": "波纹修剪到入点"

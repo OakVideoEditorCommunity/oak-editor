@@ -44,6 +44,7 @@
 "menu.edit.nest": "Nest"
 "menu.edit.select_all": "Select All"
 "menu.edit.deselect_all": "Deselect All"
+"menu.edit.select_after_playhead": "Select After Playhead"
 "menu.edit.insert": "Insert"
 "menu.edit.overwrite": "Overwrite"
 "menu.edit.ripple_to_in": "Ripple to In"

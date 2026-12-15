@@ -44,6 +44,7 @@
 "menu.edit.nest": "Aninhar"
 "menu.edit.select_all": "Selecionar tudo"
 "menu.edit.deselect_all": "Desmarcar tudo"
+"menu.edit.select_after_playhead": "Selecionar após o cursor de reprodução"
 "menu.edit.insert": "Inserir"
 "menu.edit.overwrite": "Sobrescrever"
 "menu.edit.ripple_to_in": "Ondulação até a entrada"

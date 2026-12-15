@@ -843,6 +843,32 @@ impl<E: AppEngine> PanelCommandHandler for TimelinePanel<E> {
 			.update(cx, |engine, cx| engine.set_selected_clips(Vec::new(), cx));
 		true
 	}
+	fn select_after_playhead(&mut self, cx: &mut Context<Self>) -> bool {
+		let playhead = self.engine.read(cx).clock_frame(Monitor::Program, cx);
+		let ids: Vec<ClipId> = {
+			let engine = self.engine.read(cx);
+			let mut ids = Vec::new();
+			for index in 0..engine.track_count() {
+				if let Some(track) = engine.track(index) {
+					ids.extend(
+						track
+							.clips()
+							.iter()
+							.filter(|clip| clip.range().end > playhead)
+							.map(|clip| clip.id()),
+					);
+				}
+			}
+			ids
+		};
+		self.timeline.update(cx, |view, cx| {
+			view.state.select_range(ids.iter().copied());
+			cx.notify();
+		});
+		self.engine
+			.update(cx, |engine, cx| engine.set_selected_clips(ids, cx));
+		true
+	}
 
 	// --- editing ---
 	fn cut_selected(&mut self, cx: &mut Context<Self>) -> bool {
@@ -2847,6 +2873,19 @@ mod tests {
 		// no-ops; delete/split touch its demo tracks).
 		cx.update(|_window, app| {
 			panel.update(app, |panel, cx| {
+				panel.engine.update(cx, |engine, cx| {
+					engine.pause(Monitor::Program, cx);
+					engine.request_frame(Monitor::Program, Frame(250), cx)
+				});
+				assert_eq!(
+					panel.engine.read(cx).clock_frame(Monitor::Program, cx),
+					Frame(250)
+				);
+				assert!(panel.select_after_playhead(cx));
+				let selection = panel.timeline.read(cx).selection();
+				assert!(selection.contains(&ClipId(13)) && selection.contains(&ClipId(14)));
+				assert!(!selection.contains(&ClipId(11)));
+				assert!(panel.deselect_all(cx));
 				assert!(panel.select_all(cx));
 				assert!(panel.deselect_all(cx));
 				assert!(panel.delete_selected(cx), "an empty selection is handled");
