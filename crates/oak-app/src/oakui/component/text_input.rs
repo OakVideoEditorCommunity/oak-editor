@@ -38,7 +38,9 @@ use gpui_kit::{
 /// Install gpui-kit's input keymap after Oak's global shortcuts so the
 /// focused field's editing bindings (arrows, Home/End, Delete, …) win.
 pub fn install_text_input_bindings(cx: &mut App) {
-	gpui_kit::init(cx);
+	// Re-run only the base layer: gpui_kit::init would also reset the
+	// component theme that OakApp has just configured.
+	gpui_kit::base::init(cx);
 }
 
 /// The app's text input component.
@@ -125,4 +127,23 @@ pub fn set_input_text(state: &Entity<InputState>, text: &str, cx: &mut App) {
 			state.update(cx, |state, cx| state.set_value(text, window, cx));
 		});
 	});
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[gpui_kit::test]
+	async fn installing_input_bindings_preserves_the_component_theme(
+		cx: &mut gpui_kit::TestAppContext,
+	) {
+		cx.update(|cx| {
+			use gpui_kit::component::theme::{Theme, ThemeMode};
+
+			gpui_kit::init(cx);
+			Theme::change(ThemeMode::Dark, None, cx);
+			install_text_input_bindings(cx);
+			assert_eq!(Theme::global(cx).mode, ThemeMode::Dark);
+		});
+	}
 }
