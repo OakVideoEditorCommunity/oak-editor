@@ -13,9 +13,29 @@ fn write_solid(path: &std::path::Path, rgba: [u8; 4]) {
 		.expect("write RGBA test image");
 }
 
+fn configure_worker() {
+	if std::env::var_os("OAK_WORKER_BIN").is_some_and(|path| std::path::Path::new(&path).is_file())
+	{
+		return;
+	}
+	let suffix = format!("oak-worker{}", std::env::consts::EXE_SUFFIX);
+	for profile in ["debug", "release"] {
+		let candidate = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../../target")
+			.join(profile)
+			.join(&suffix);
+		if candidate.is_file() {
+			unsafe { std::env::set_var("OAK_WORKER_BIN", candidate) };
+			return;
+		}
+	}
+	panic!("oak-worker binary not found; build it with `cargo build -p oak-worker`");
+}
+
 #[test]
 fn every_video_and_audio_track_contributes_to_playback() {
 	let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+	configure_worker();
 	assert!(ensure_render_manager());
 	let project = graphops::create_project();
 	let seq = graphops::create_sequence(&project, "Multi-track playback");
