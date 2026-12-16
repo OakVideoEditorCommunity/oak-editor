@@ -1693,11 +1693,7 @@ impl RealEngine {
 		// re-renders it: `last_consumed` would otherwise suppress the
 		// re-push of the very frame still on screen.
 		let frame = self.program_clock.read(cx).transport.frame().0;
-		let mut st = self
-			.audio_prefetch
-			.lock()
-			.unwrap_or_else(|e| e.into_inner());
-		st.reset(frame, 1);
+		self.reset_audio_prefetch(frame);
 	}
 
 	/// Builds an engine with no project open.
@@ -2657,6 +2653,34 @@ impl RealEngine {
 		self.clear_multicam_frames();
 	}
 
+	/// Restart audio prefetch at `frame` and detach every completion channel
+	/// cloned by already-running jobs. A late chunk from the old montage can
+	/// therefore never win the timestamp dedup against the new mix.
+	fn reset_audio_prefetch(&mut self, frame: i64) {
+		self.audio_prefetch
+			.lock()
+			.unwrap_or_else(|e| e.into_inner())
+			.reset(frame, 1);
+		let (audio_tx, audio_rx) = mpsc::channel();
+		*self.audio_tx.lock().unwrap_or_else(|e| e.into_inner()) = audio_tx;
+		*self.audio_rx.lock().unwrap_or_else(|e| e.into_inner()) = audio_rx;
+	}
+
+	/// Timeline edits also invalidate audio which was rendered or queued ahead
+	/// of the playhead. Without this, a newly added track stays silent until a
+	/// seek and a removed track can keep playing from the old prefetch window.
+	fn invalidate_audio_after_edit(&mut self, cx: &mut Context<Self>) {
+		let frame = self.clock_frame(Monitor::Program, cx).0.max(0);
+		self.audio_playback = None;
+		if self.program_playing {
+			if let Some(manager) = oak_audio::manager::instance() {
+				let _ = manager.clear_buffered_output();
+				let _ = manager.reset_output_clock();
+			}
+		}
+		self.reset_audio_prefetch(frame);
+	}
+
 	/// The bin entry's proxy badge (角标): the footage's proxy lifecycle
 	/// mapped onto the widget's badge enum; folders and footage without
 	/// proxy state get none.
@@ -3533,10 +3557,7 @@ impl RealEngine {
 		self.sequence = None;
 		// The audio prefetch belongs to the dropped project's sequence time:
 		// invalidate it so the next playback restarts the submission cursor.
-		self.audio_prefetch
-			.lock()
-			.unwrap_or_else(|e| e.into_inner())
-			.reset(0, 1);
+		self.reset_audio_prefetch(0);
 		// The sequence an in-flight full-res job may still be rendering is
 		// gone (the job holds its own project `Arc`, so it stays valid, but
 		// its frame belongs to the dropped project): mark it stale.
@@ -3695,6 +3716,7 @@ impl RealEngine {
 		self.refresh_sequence_info();
 		self.rebuild_timeline();
 		self.invalidate_rendered_frames();
+		self.invalidate_audio_after_edit(cx);
 		self.push_graph_snapshot();
 		cx.notify();
 	}
@@ -3970,6 +3992,7 @@ impl RealEngine {
 	/// Applies an edit command's result, then refreshes the snapshots and
 	/// repaints.
 	fn apply_edit(&mut self, result: Result<(), String>, what: &str, cx: &mut Context<Self>) {
+		let changed = result.is_ok();
 		if let Err(error) = result {
 			println!("[real engine] {what} failed: {error}");
 		}
@@ -3979,6 +4002,9 @@ impl RealEngine {
 		// and so are any in-flight full-res renders and pre-render windows
 		// (M12 P5a / M15 S2).
 		self.invalidate_rendered_frames();
+		if changed {
+			self.invalidate_audio_after_edit(cx);
+		}
 		self.push_graph_snapshot();
 		cx.notify();
 	}
@@ -4037,11 +4063,7 @@ impl EngineGateway for RealEngine {
 				let _ = manager.clear_buffered_output();
 				let _ = manager.reset_output_clock();
 			}
-			let mut st = self
-				.audio_prefetch
-				.lock()
-				.unwrap_or_else(|e| e.into_inner());
-			st.reset(frame.0, 1);
+			self.reset_audio_prefetch(frame.0);
 		}
 		self.mirror_program_playhead(cx);
 		self.update_ofx_viewer_time(cx);
@@ -10299,6 +10321,257 @@ mod tests {
 
 		oak_undo::global::clear().unwrap();
 		let _ = std::fs::remove_file(&media);
+	}
+
+	#[gpui_kit::test]
+	async fn dropped_clips_on_every_track_reach_the_viewer_and_mixer(
+		cx: &mut gpui_kit::TestAppContext,
+	) {
+		fn write_tone_wav(path: &std::path::Path) {
+			const RATE: u32 = 48_000;
+			const FRAMES: u32 = 4_800;
+			let mut pcm = Vec::with_capacity(FRAMES as usize * 4);
+			for i in 0..FRAMES {
+				let sample = ((i as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin()
+					* 0.5
+					* i16::MAX as f32) as i16;
+				pcm.extend_from_slice(&sample.to_le_bytes());
+				pcm.extend_from_slice(&sample.to_le_bytes());
+			}
+			let mut wav = Vec::new();
+			wav.extend_from_slice(b"RIFF");
+			wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+			wav.extend_from_slice(b"WAVEfmt ");
+			wav.extend_from_slice(&16u32.to_le_bytes());
+			wav.extend_from_slice(&1u16.to_le_bytes());
+			wav.extend_from_slice(&2u16.to_le_bytes());
+			wav.extend_from_slice(&RATE.to_le_bytes());
+			wav.extend_from_slice(&(RATE * 4).to_le_bytes());
+			wav.extend_from_slice(&4u16.to_le_bytes());
+			wav.extend_from_slice(&16u16.to_le_bytes());
+			wav.extend_from_slice(b"data");
+			wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+			wav.extend_from_slice(&pcm);
+			std::fs::write(path, wav).expect("write stereo WAV");
+		}
+
+		let _media = media_lock();
+		let _worker = WorkerBinGuard::set();
+		let engine = cx.update(|cx| cx.new(RealEngine::create));
+		cx.update(|app| engine.update(app, |engine, cx| engine.new_project(cx)));
+		let green =
+			std::env::temp_dir().join(format!("oakapp_mt_ui_green_{}.mp4", std::process::id()));
+		let red = std::env::temp_dir().join(format!("oakapp_mt_ui_red_{}.mp4", std::process::id()));
+		let blue =
+			std::env::temp_dir().join(format!("oakapp_mt_ui_blue_{}.mp4", std::process::id()));
+		let tone =
+			std::env::temp_dir().join(format!("oakapp_mt_ui_tone_{}.wav", std::process::id()));
+		oak_codec::testmedia::write_test_clip_solid(&green, 64, 64, 10, 10, [0.0, 1.0, 0.0, 1.0])
+			.expect("green clip");
+		oak_codec::testmedia::write_test_clip_solid(&red, 64, 64, 10, 10, [1.0, 0.0, 0.0, 1.0])
+			.expect("red clip");
+		oak_codec::testmedia::write_test_clip_solid(&blue, 64, 64, 10, 10, [0.0, 0.0, 1.0, 1.0])
+			.expect("blue clip");
+		write_tone_wav(&tone);
+
+		let (green_id, red_id, blue_id, tone_id) = cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine
+					.import_footage(green.clone(), cx)
+					.expect("green import");
+				engine.import_footage(red.clone(), cx).expect("red import");
+				engine
+					.import_footage(blue.clone(), cx)
+					.expect("blue import");
+				engine
+					.import_footage(tone.clone(), cx)
+					.expect("tone import");
+				let entry_id = |path: &std::path::Path| {
+					let name = path.file_name().unwrap().to_string_lossy().into_owned();
+					engine
+						.roots()
+						.into_iter()
+						.find(|entry| entry.name.as_ref() == name)
+						.expect("imported footage is listed")
+						.id
+				};
+				(
+					entry_id(&green),
+					entry_id(&red),
+					entry_id(&blue),
+					entry_id(&tone),
+				)
+			})
+		});
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.add_track(TrackKind::Video, cx);
+				engine.add_track(TrackKind::Audio, cx);
+				engine.drop_footage(green_id, TrackKind::Video, 0, Frame(0), cx);
+				engine.drop_footage(red_id, TrackKind::Video, 1, Frame(0), cx);
+				engine.drop_footage(blue_id, TrackKind::Video, 2, Frame(0), cx);
+				engine.drop_footage(tone_id, TrackKind::Audio, 0, Frame(0), cx);
+				engine.drop_footage(tone_id, TrackKind::Audio, 4, Frame(0), cx);
+				engine.drop_footage(tone_id, TrackKind::Audio, 5, Frame(0), cx);
+			})
+		});
+		let top = cx.read(|app| {
+			let engine = engine.read(app);
+			let project = engine.project.clone().unwrap();
+			let seq = engine.sequence.unwrap();
+			let tracks =
+				graphops::track_ids(&graphops::lock(&project).graph, seq, TrackType::Video);
+			[tracks[1], tracks[2]]
+		});
+		for top in top {
+			cx.read(|app| {
+				let engine = engine.read(app);
+				let project = engine.project.clone().unwrap();
+				let track = graphops::track_behavior(&graphops::lock(&project).graph, top)
+					.expect("top track")
+					.blocks[0];
+				let opacity = crate::oakui::effectchain::insert(
+					&project,
+					track,
+					usize::MAX,
+					"org.olivevideoeditor.Olive.opacity",
+				)
+				.expect("opacity on the top track");
+				crate::oakui::effectchain::set_input_value(
+					&project,
+					opacity,
+					"opacity_in",
+					oak_node::value::NodeValue::Float(0.5),
+				)
+				.expect("half opacity");
+			});
+		}
+
+		let mut pumps = 0usize;
+		loop {
+			pumps += 1;
+			cx.update(|app| engine.update(app, |engine, cx| engine.tick(cx)));
+			let bytes = cx.read(|app| {
+				engine
+					.read(app)
+					.cpu_frame(Monitor::Program, app)
+					.as_bytes(0)
+					.expect("frame bytes")
+					.to_vec()
+			});
+			if bytes
+				.chunks_exact(4)
+				.all(|px| px[0] > 20 && px[1] > 20 && px[2] > 20)
+			{
+				break;
+			}
+			assert!(
+				pumps < 5000,
+				"the viewer never displayed all three video tracks after {pumps} ticks: {:?}",
+				bytes.chunks_exact(4).take(4).collect::<Vec<_>>()
+			);
+			std::thread::sleep(Duration::from_millis(10));
+		}
+
+		let (project, seq, tb) = cx.read(|app| {
+			let engine = engine.read(app);
+			let project = engine.project.clone().unwrap();
+			let seq = engine.sequence.unwrap();
+			let tb = graphops::sequence_time_base(&graphops::lock(&project).graph, seq).unwrap();
+			(project, seq, tb)
+		});
+		let audio_tracks =
+			graphops::track_ids(&graphops::lock(&project).graph, seq, TrackType::Audio);
+		let clip_counts: Vec<usize> = audio_tracks
+			.iter()
+			.map(|track| {
+				graphops::track_behavior(&graphops::lock(&project).graph, *track)
+					.expect("audio track")
+					.blocks
+					.len()
+			})
+			.collect();
+		assert_eq!(
+			clip_counts,
+			vec![1, 1, 1],
+			"all audio drops must land on distinct tracks"
+		);
+		assert_eq!(
+			crate::oakui::renderops::audio_montage(
+				&project,
+				seq,
+				oak_core::TimeRange::new(
+					graphops::ts_to_rational(0, tb),
+					graphops::ts_to_rational(1, tb),
+				),
+			)
+			.len(),
+			3,
+			"all audio drops must reach the montage"
+		);
+		let both = crate::oakui::renderops::render_audio_range(&project, seq, 0, 1, tb)
+			.expect("mix both audio tracks");
+		let audio_tracks =
+			graphops::track_ids(&graphops::lock(&project).graph, seq, TrackType::Audio);
+		graphops::remove_track(&project, audio_tracks[1]).expect("remove the second audio track");
+		graphops::remove_track(&project, audio_tracks[2]).expect("remove the third audio track");
+		let one = crate::oakui::renderops::render_audio_range(&project, seq, 0, 1, tb)
+			.expect("mix one audio track");
+		let energy = |audio: &crate::oakui::renderops::RenderedAudio| {
+			audio.data.iter().map(|sample| sample * sample).sum::<f32>()
+		};
+		assert!(
+			energy(&both) > energy(&one) * 2.0,
+			"the second audio track must add audible energy (one={}, both={})",
+			energy(&one),
+			energy(&both)
+		);
+		oak_undo::global::clear().unwrap();
+		let _ = std::fs::remove_file(&green);
+		let _ = std::fs::remove_file(&red);
+		let _ = std::fs::remove_file(&blue);
+		let _ = std::fs::remove_file(&tone);
+	}
+
+	#[gpui_kit::test]
+	async fn timeline_edits_invalidate_audio_already_in_flight(
+		cx: &mut gpui_kit::TestAppContext,
+	) {
+		let _media = media_lock();
+		let engine = cx.update(|cx| cx.new(RealEngine::create));
+		cx.update(|app| engine.update(app, |engine, cx| engine.new_project(cx)));
+		let stale_tx = cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				let silent = super::super::renderops::RenderedAudio {
+					data: vec![0.0; 1920],
+					sample_rate: 48_000,
+					channel_count: 2,
+				};
+				let mut prefetch = engine.audio_prefetch.lock().unwrap();
+				prefetch.reset(0, 1);
+				prefetch.next_submit = AUDIO_PREFETCH_CHUNKS;
+				prefetch.insert(0, silent);
+				drop(prefetch);
+				let stale_tx = engine.audio_tx.lock().unwrap().clone();
+				engine.apply_edit(Ok(()), "multi-track content edit", cx);
+				stale_tx
+			})
+		});
+		cx.read(|app| {
+			let engine = engine.read(app);
+			let prefetch = engine.audio_prefetch.lock().unwrap();
+			assert_eq!(prefetch.next_submit, 0);
+			assert!(prefetch.buffered.is_empty());
+		});
+		let late_silence = super::super::renderops::RenderedAudio {
+			data: vec![0.0; 1920],
+			sample_rate: 48_000,
+			channel_count: 2,
+		};
+		assert!(
+			stale_tx.send((0, late_silence)).is_err(),
+			"a chunk rendered from the pre-edit montage must not enter the new prefetch"
+		);
 	}
 
 	/// A fresh sequence starts with the default 2 video + 2 audio track
