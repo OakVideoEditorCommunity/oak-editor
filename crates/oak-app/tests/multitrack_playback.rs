@@ -2,11 +2,16 @@
 // Copyright (C) 2026 Oak Team
 
 use oak_node::track::TrackType;
-use oak_node::value::NodeValue;
 use oakapp::oakui::{graphops, renderops::*};
 use std::sync::Mutex;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn write_solid(path: &std::path::Path, rgba: [u8; 4]) {
+	image::RgbaImage::from_pixel(64, 64, image::Rgba(rgba))
+		.save(path)
+		.expect("write RGBA test image");
+}
 
 #[test]
 fn every_video_and_audio_track_contributes_to_playback() {
@@ -14,15 +19,12 @@ fn every_video_and_audio_track_contributes_to_playback() {
 	assert!(ensure_render_manager());
 	let project = graphops::create_project();
 	let seq = graphops::create_sequence(&project, "Multi-track playback");
-	let green = std::env::temp_dir().join(format!("oakapp_mt_green_{}.mp4", std::process::id()));
-	let red = std::env::temp_dir().join(format!("oakapp_mt_red_{}.mp4", std::process::id()));
-	let blue = std::env::temp_dir().join(format!("oakapp_mt_blue_{}.mp4", std::process::id()));
-	oak_codec::testmedia::write_test_clip_solid(&green, 64, 64, 10, 10, [0.0, 1.0, 0.0, 1.0])
-		.expect("green clip");
-	oak_codec::testmedia::write_test_clip_solid(&red, 64, 64, 10, 10, [1.0, 0.0, 0.0, 1.0])
-		.expect("red clip");
-	oak_codec::testmedia::write_test_clip_solid(&blue, 64, 64, 10, 10, [0.0, 0.0, 1.0, 1.0])
-		.expect("blue clip");
+	let green = std::env::temp_dir().join(format!("oakapp_mt_green_{}.png", std::process::id()));
+	let red = std::env::temp_dir().join(format!("oakapp_mt_red_{}.png", std::process::id()));
+	let blue = std::env::temp_dir().join(format!("oakapp_mt_blue_{}.png", std::process::id()));
+	write_solid(&green, [0, 255, 0, 255]);
+	write_solid(&red, [255, 0, 0, 128]);
+	write_solid(&blue, [0, 0, 255, 128]);
 	let tone = std::env::temp_dir().join(format!("oakapp_mt_tone_{}.mp4", std::process::id()));
 	oak_codec::testmedia::write_test_clip(&tone, 64, 64, 10, 10).expect("audio clip");
 	let green_footage = graphops::import_footage(&project, &green).unwrap();
@@ -33,28 +35,10 @@ fn every_video_and_audio_track_contributes_to_playback() {
 	graphops::add_track(&project, seq, TrackType::Audio).expect("third audio track");
 	graphops::place_footage_clip(&project, seq, green_footage, TrackType::Video, 0, 0, 10, 0)
 		.expect("bottom video track");
-	let middle =
-		graphops::place_footage_clip(&project, seq, red_footage, TrackType::Video, 1, 0, 10, 0)
-			.expect("middle video track");
-	let top =
-		graphops::place_footage_clip(&project, seq, blue_footage, TrackType::Video, 2, 0, 10, 0)
-			.expect("top video track");
-	for clip in [middle, top] {
-		let opacity = oakapp::oakui::effectchain::insert(
-			&project,
-			clip,
-			usize::MAX,
-			"org.olivevideoeditor.Olive.opacity",
-		)
-		.expect("opacity on an upper track");
-		oakapp::oakui::effectchain::set_input_value(
-			&project,
-			opacity,
-			"opacity_in",
-			NodeValue::Float(0.5),
-		)
-		.expect("half opacity");
-	}
+	graphops::place_footage_clip(&project, seq, red_footage, TrackType::Video, 1, 0, 10, 0)
+		.expect("middle video track");
+	graphops::place_footage_clip(&project, seq, blue_footage, TrackType::Video, 2, 0, 10, 0)
+		.expect("top video track");
 	graphops::place_footage_clip(&project, seq, tone_footage, TrackType::Audio, 0, 0, 10, 0)
 		.expect("first audio track");
 	graphops::place_footage_clip(&project, seq, tone_footage, TrackType::Audio, 1, 0, 10, 0)

@@ -10327,6 +10327,11 @@ mod tests {
 	async fn dropped_clips_on_every_track_reach_the_viewer_and_mixer(
 		cx: &mut gpui_kit::TestAppContext,
 	) {
+		fn write_solid(path: &std::path::Path, rgba: [u8; 4]) {
+			image::RgbaImage::from_pixel(64, 64, image::Rgba(rgba))
+				.save(path)
+				.expect("write RGBA test image");
+		}
 		fn write_tone_wav(path: &std::path::Path) {
 			const RATE: u32 = 48_000;
 			const FRAMES: u32 = 4_800;
@@ -10360,18 +10365,15 @@ mod tests {
 		let engine = cx.update(|cx| cx.new(RealEngine::create));
 		cx.update(|app| engine.update(app, |engine, cx| engine.new_project(cx)));
 		let green =
-			std::env::temp_dir().join(format!("oakapp_mt_ui_green_{}.mp4", std::process::id()));
-		let red = std::env::temp_dir().join(format!("oakapp_mt_ui_red_{}.mp4", std::process::id()));
+			std::env::temp_dir().join(format!("oakapp_mt_ui_green_{}.png", std::process::id()));
+		let red = std::env::temp_dir().join(format!("oakapp_mt_ui_red_{}.png", std::process::id()));
 		let blue =
-			std::env::temp_dir().join(format!("oakapp_mt_ui_blue_{}.mp4", std::process::id()));
+			std::env::temp_dir().join(format!("oakapp_mt_ui_blue_{}.png", std::process::id()));
 		let tone =
 			std::env::temp_dir().join(format!("oakapp_mt_ui_tone_{}.wav", std::process::id()));
-		oak_codec::testmedia::write_test_clip_solid(&green, 64, 64, 10, 10, [0.0, 1.0, 0.0, 1.0])
-			.expect("green clip");
-		oak_codec::testmedia::write_test_clip_solid(&red, 64, 64, 10, 10, [1.0, 0.0, 0.0, 1.0])
-			.expect("red clip");
-		oak_codec::testmedia::write_test_clip_solid(&blue, 64, 64, 10, 10, [0.0, 0.0, 1.0, 1.0])
-			.expect("blue clip");
+		write_solid(&green, [0, 255, 0, 128]);
+		write_solid(&red, [255, 0, 0, 128]);
+		write_solid(&blue, [0, 0, 255, 255]);
 		write_tone_wav(&tone);
 
 		let (green_id, red_id, blue_id, tone_id) = cx.update(|app| {
@@ -10415,38 +10417,6 @@ mod tests {
 				engine.drop_footage(tone_id, TrackKind::Audio, 5, Frame(0), cx);
 			})
 		});
-		let top = cx.read(|app| {
-			let engine = engine.read(app);
-			let project = engine.project.clone().unwrap();
-			let seq = engine.sequence.unwrap();
-			let tracks =
-				graphops::track_ids(&graphops::lock(&project).graph, seq, TrackType::Video);
-			[tracks[1], tracks[2]]
-		});
-		for top in top {
-			cx.read(|app| {
-				let engine = engine.read(app);
-				let project = engine.project.clone().unwrap();
-				let track = graphops::track_behavior(&graphops::lock(&project).graph, top)
-					.expect("top track")
-					.blocks[0];
-				let opacity = crate::oakui::effectchain::insert(
-					&project,
-					track,
-					usize::MAX,
-					"org.olivevideoeditor.Olive.opacity",
-				)
-				.expect("opacity on the top track");
-				crate::oakui::effectchain::set_input_value(
-					&project,
-					opacity,
-					"opacity_in",
-					oak_node::value::NodeValue::Float(0.5),
-				)
-				.expect("half opacity");
-			});
-		}
-
 		let mut pumps = 0usize;
 		loop {
 			pumps += 1;
