@@ -872,6 +872,7 @@
 "project.context.new": "Создать"
 "project.new_sequence": "Новая последовательность"
 "project.add_text_footage": "Add Text Footage"
+"timeline.context.select_before_playhead": "Select All Clips Before Playhead"
 "timeline.context.add_adjustment_layer": "Add Adjustment Layer"
 "project.context.reveal_in_finder": "Показать в Finder"
 "project.context.replace_footage": "Заменить медиафайлы"

@@ -870,6 +870,7 @@
 "project.context.new": "新建"
 "project.new_sequence": "新建序列"
 "project.add_text_footage": "添加文本素材"
+"timeline.context.select_before_playhead": "选择播放头前的所有片段"
 "timeline.context.add_adjustment_layer": "添加调整图层"
 "project.context.reveal_in_finder": "在 Finder 中显示"
 "project.context.replace_footage": "替换素材"

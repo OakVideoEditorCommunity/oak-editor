@@ -872,6 +872,7 @@
 "project.context.new": "Novo"
 "project.new_sequence": "Nova sequência"
 "project.add_text_footage": "Add Text Footage"
+"timeline.context.select_before_playhead": "Select All Clips Before Playhead"
 "timeline.context.add_adjustment_layer": "Add Adjustment Layer"
 "project.context.reveal_in_finder": "Revelar no Finder"
 "project.context.replace_footage": "Substituir mídia"

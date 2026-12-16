@@ -1315,9 +1315,40 @@ fn wire_controls<E: AppEngine>(view: &OfxParamsView<E>, cx: &mut Context<OfxPara
 					TextEditor::Line(state) => {
 						let dirty = dirty_text.clone();
 						let id = input_id.clone();
-						cx.subscribe(state, move |_, _, event: &InputEvent, _cx| {
-							if matches!(event, InputEvent::Change) {
-								dirty.borrow_mut().insert(id.clone());
+						let engine = engine.clone();
+						cx.subscribe(state, move |_, state, event: &InputEvent, cx| {
+							match event {
+								InputEvent::Change => {
+									dirty.borrow_mut().insert(id.clone());
+								}
+								InputEvent::PressEnter { .. } | InputEvent::Blur => {
+									if !dirty.borrow().contains(&id) {
+										return;
+									}
+									let text = state.read(cx).value().to_string();
+									let result = engine.update(cx, |engine, cx| {
+										engine.set_effect_param(
+											effect,
+											&id,
+											NodeValue::Text(text),
+											cx,
+										)
+									});
+									if result.is_ok() {
+										dirty.borrow_mut().remove(&id);
+										// Input commits its transaction after PressEnter and can emit
+										// one final Change for that same edit. Clear it after dispatch
+										// so the following Blur does not create a second undo entry.
+										let dirty = dirty.clone();
+										let id = id.clone();
+										cx.defer(move |_| {
+											dirty.borrow_mut().remove(&id);
+										});
+									} else if let Err(err) = &result {
+										eprintln!("[ofx params] set {id:?} failed: {err}");
+									}
+								}
+								_ => {}
 							}
 						})
 						.detach();
@@ -1325,9 +1356,38 @@ fn wire_controls<E: AppEngine>(view: &OfxParamsView<E>, cx: &mut Context<OfxPara
 					TextEditor::Area(state) => {
 						let dirty = dirty_text.clone();
 						let id = input_id.clone();
-						cx.subscribe(state, move |_, _, event: &InputEvent, _cx| {
-							if matches!(event, InputEvent::Change) {
-								dirty.borrow_mut().insert(id.clone());
+						let engine = engine.clone();
+						cx.subscribe(state, move |_, state, event: &InputEvent, cx| {
+							match event {
+								InputEvent::Change => {
+									dirty.borrow_mut().insert(id.clone());
+								}
+								// A multiline Enter inserts a newline; only Blur commits.
+								InputEvent::Blur => {
+									if !dirty.borrow().contains(&id) {
+										return;
+									}
+									let text = state.read(cx).value().to_string();
+									let result = engine.update(cx, |engine, cx| {
+										engine.set_effect_param(
+											effect,
+											&id,
+											NodeValue::Text(text),
+											cx,
+										)
+									});
+									if result.is_ok() {
+										dirty.borrow_mut().remove(&id);
+										let dirty = dirty.clone();
+										let id = id.clone();
+										cx.defer(move |_| {
+											dirty.borrow_mut().remove(&id);
+										});
+									} else if let Err(err) = &result {
+										eprintln!("[ofx params] set {id:?} failed: {err}");
+									}
+								}
+								_ => {}
 							}
 						})
 						.detach();
@@ -1392,6 +1452,35 @@ fn patch_component(value: &NodeValue, channel: usize, component: f64) -> NodeVal
 		_ => {}
 	}
 	out
+}
+
+/// A standalone Text-node editor using the exact same parameter controls as
+/// the inspector (opened by double-clicking text in the project browser).
+pub struct TextNodeWindow<E: AppEngine> {
+	params: Entity<OfxParamsView<E>>,
+}
+
+impl<E: AppEngine> TextNodeWindow<E> {
+	/// Opens the parameter set of `effect` without requiring a timeline clip.
+	pub fn new(
+		effect: EffectId,
+		engine: Entity<E>,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) -> Self {
+		let params = cx.new(|cx| OfxParamsView::new(effect, engine, window, cx));
+		Self { params }
+	}
+}
+
+impl<E: AppEngine> Render for TextNodeWindow<E> {
+	fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+		div()
+			.size_full()
+			.id("text-node-window")
+			.overflow_y_scroll()
+			.child(self.params.clone())
+	}
 }
 
 impl<E: AppEngine> Render for OfxParamsView<E> {
@@ -1580,6 +1669,9 @@ impl<E: AppEngine> Render for OfxParamsView<E> {
 										colors.text,
 									))
 									.on_click(move |_event: &ClickEvent, _window, cx| {
+										if !dirty_text.borrow().contains(&input_id) {
+											return;
+										}
 										let text = editor_commit.value(cx);
 										let result = engine.update(cx, |engine, cx| {
 											let result = engine.set_effect_param(
@@ -5589,6 +5681,189 @@ mod tests {
 				.any(|(_, id, value)| id == "render_text_in" && value.contains("edited")),
 			"the text commit routes to set_effect_param: {sets:?}"
 		);
+	}
+
+	#[gpui_kit::test]
+	async fn single_line_text_enter_and_blur_commit_and_caret_moves(cx: &mut TestAppContext) {
+		let (window, view) = open_params_view(cx, 420.0, 240.0);
+		let visual = gpui_kit::VisualTestContext::from_window(window.into(), cx).into_mut();
+		visual.update(|_window, cx| {
+			let engine = view.read(cx).engine.clone();
+			engine.update(cx, |engine, _| engine.set_effect_param_ok(true));
+		});
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		let params = vec![mk_param(
+			"render_text_in",
+			ValueType::Text,
+			NodeValue::Text("value".into()),
+			Vec::new(),
+		)];
+		let extras = build_in_view(&view, visual, params);
+		let editor = visual.read(|cx| {
+			extras
+				.iter()
+				.find(|control| control.input_id == "render_text_in")
+				.map(|control| match &control.kind {
+					ControlKind::Text { editor, .. } => editor.clone(),
+					_ => panic!("render_text_in should be text"),
+				})
+				.expect("text editor")
+		});
+		visual.update(|window, cx| {
+			view.update(cx, |view, cx| {
+				view.controls = extras;
+				wire_controls(&view, cx);
+			});
+			editor.set_text("edited", window, cx);
+			match &editor {
+				TextEditor::Line(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+				TextEditor::Area(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+			}
+			let handle = editor.focus_handle(cx);
+			window.focus(&handle, cx);
+		});
+		let before = visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).cursor_position().character,
+			TextEditor::Area(_) => unreachable!(),
+		});
+		visual.simulate_keystrokes("left");
+		let left = visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).cursor_position().character,
+			TextEditor::Area(_) => unreachable!(),
+		});
+		assert!(left < before, "Left moves the caret: {before} -> {left}");
+		visual.simulate_keystrokes("right");
+		let right = visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).cursor_position().character,
+			TextEditor::Area(_) => unreachable!(),
+		});
+		assert_eq!(right, before, "Right restores the caret");
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		let field = visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).text_bounds().expect("text input bounds"),
+			TextEditor::Area(_) => unreachable!(),
+		});
+		assert!(visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).cursor_layout().is_some(),
+			TextEditor::Area(_) => unreachable!(),
+		}));
+		visual.simulate_click(
+			Point::new(field.origin.x + px(1.0), field.center().y),
+			Modifiers::none(),
+		);
+		visual.run_until_parked();
+		let clicked = visual.read(|cx| match &editor {
+			TextEditor::Line(state) => state.read(cx).cursor_position().character,
+			TextEditor::Area(_) => unreachable!(),
+		});
+		assert!(
+			clicked < before,
+			"a mouse click positions the caret: {before} -> {clicked}"
+		);
+		visual.simulate_keystrokes("enter");
+		let sets = cx.read(|cx| view.read(cx).engine.read(cx).effect_param_attempts());
+		assert_eq!(sets.len(), 1, "Enter commits once: {sets:?}");
+		assert!(!visual.read(|cx| view.read(cx).dirty_text.borrow().contains("render_text_in")));
+		visual.update(|_window, cx| match &editor {
+			TextEditor::Line(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Blur);
+			}),
+			TextEditor::Area(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Blur);
+			}),
+		});
+		let sets = cx.read(|cx| view.read(cx).engine.read(cx).effect_param_attempts());
+		assert_eq!(
+			sets.len(),
+			1,
+			"the following Blur does not duplicate it: {sets:?}"
+		);
+		visual.update(|window, cx| {
+			editor.set_text("again", window, cx);
+			match &editor {
+				TextEditor::Line(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+				TextEditor::Area(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+			}
+		});
+		visual.update(|_window, cx| match &editor {
+			TextEditor::Line(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Blur);
+			}),
+			TextEditor::Area(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Blur);
+			}),
+		});
+		let sets = cx.read(|cx| view.read(cx).engine.read(cx).effect_param_attempts());
+		assert_eq!(sets.len(), 2, "a later edit commits on Blur: {sets:?}");
+		assert!(sets.iter().any(|(_, _, value)| value.contains("again")));
+	}
+
+	#[gpui_kit::test]
+	async fn multiline_enter_inserts_a_newline_and_blur_commits(cx: &mut TestAppContext) {
+		let (window, view) = open_params_view(cx, 420.0, 240.0);
+		let visual = gpui_kit::VisualTestContext::from_window(window.into(), cx).into_mut();
+		visual.update(|_window, cx| {
+			let engine = view.read(cx).engine.clone();
+			engine.update(cx, |engine, _| engine.set_effect_param_ok(true));
+		});
+		let extras = build_in_view(
+			&view,
+			visual,
+			vec![mk_param(
+				"render_text_in",
+				ValueType::Text,
+				NodeValue::Text("value".into()),
+				vec![("multiline", NodeValue::Boolean(true))],
+			)],
+		);
+		let editor = visual.read(|_cx| match &extras[0].kind {
+			ControlKind::Text { editor, .. } => editor.clone(),
+			_ => panic!("render_text_in should be text"),
+		});
+		visual.update(|window, cx| {
+			view.update(cx, |view, cx| {
+				view.controls = extras;
+				wire_controls(&view, cx);
+			});
+			editor.set_text("first", window, cx);
+			match &editor {
+				TextEditor::Area(state) => state.update(cx, |_state, cx| {
+					cx.emit(InputEvent::Change);
+				}),
+				TextEditor::Line(_) => unreachable!(),
+			}
+			let handle = editor.focus_handle(cx);
+			window.focus(&handle, cx);
+		});
+		visual.simulate_keystrokes("enter");
+		assert_eq!(visual.read(|cx| editor.value(cx)), "\nfirst");
+		assert!(
+			visual
+				.read(|cx| view.read(cx).engine.read(cx).effect_param_attempts())
+				.is_empty()
+		);
+		visual.update(|_window, cx| match &editor {
+			TextEditor::Area(state) => state.update(cx, |_state, cx| {
+				cx.emit(InputEvent::Blur);
+			}),
+			TextEditor::Line(_) => unreachable!(),
+		});
+		visual.run_until_parked();
+		let sets = visual.read(|cx| view.read(cx).engine.read(cx).effect_param_attempts());
+		assert_eq!(sets.len(), 1, "Blur commits the multiline edit: {sets:?}");
+		assert!(sets[0].2.contains("\\nfirst"));
 	}
 
 	/// Every wired control event routes through its engine callback:

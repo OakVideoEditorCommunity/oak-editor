@@ -938,6 +938,12 @@ impl Render for ComboBox {
 				}),
 			)
 			.on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+				if event.keystroke.key == "space"
+					&& this.searchable
+					&& this.search.read(cx).focus_handle(cx).is_focused(_window)
+				{
+					return;
+				}
 				match event.keystroke.key.as_str() {
 					"down" | "up" => {
 						let dir = if event.keystroke.key.as_str() == "down" { 1 } else { -1 };
@@ -2292,6 +2298,13 @@ mod tests {
 			.expect("font search input");
 		visual.simulate_click(search.center(), Modifiers::none());
 		assert!(visual.read(|app| combo.read(app).open));
+		visual.simulate_keystrokes("space");
+		assert!(visual.read(|app| combo.read(app).open));
+		assert_eq!(
+			visual.read(|app| combo.read(app).search.read(app).value()),
+			" "
+		);
+		assert_eq!(visual.read(|app| combo.read(app).selected()), None);
 		visual.update(|_window, app| {
 			combo.update(app, |combo, cx| {
 				combo.search.update(cx, |search, cx| {

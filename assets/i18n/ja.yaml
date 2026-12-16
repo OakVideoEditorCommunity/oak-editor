@@ -872,6 +872,7 @@
 "project.context.new": "新規"
 "project.new_sequence": "新規シーケンス"
 "project.add_text_footage": "Add Text Footage"
+"timeline.context.select_before_playhead": "Select All Clips Before Playhead"
 "timeline.context.add_adjustment_layer": "Add Adjustment Layer"
 "project.context.reveal_in_finder": "Finderに表示"
 "project.context.replace_footage": "素材を置き換え"

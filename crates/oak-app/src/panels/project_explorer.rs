@@ -63,7 +63,9 @@ impl<E: AppEngine> ProjectExplorerPanel<E> {
 					// A sequence entry opens in the timeline (the
 					// double-click on a sequence acts like opening it);
 					// footage entries select into the source viewer.
-					if this.engine.read(cx).entry_is_sequence(*id) {
+					if this.engine.read(cx).entry_is_text(*id) {
+						cx.emit(TextEditRequested(*id));
+					} else if this.engine.read(cx).entry_is_sequence(*id) {
 						this.engine
 							.update(cx, |engine, cx| engine.open_sequence_id(*id, cx));
 					} else {
@@ -359,7 +361,11 @@ impl<E: AppEngine> EventEmitter<RenameRequested> for ProjectExplorerPanel<E> {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeleteRequested(pub u64);
 
+/// A Text generator was double-clicked in the project browser.
+pub struct TextEditRequested(pub u64);
+
 impl<E: AppEngine> EventEmitter<DeleteRequested> for ProjectExplorerPanel<E> {}
+impl<E: AppEngine> EventEmitter<TextEditRequested> for ProjectExplorerPanel<E> {}
 
 /// The project explorer asked the shell to open the 导出序列 dialog for
 /// the given sequence entry.

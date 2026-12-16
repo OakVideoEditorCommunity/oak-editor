@@ -313,6 +313,12 @@ impl<E: AppEngine> TimelinePanel<E> {
 					}
 				}
 			}
+			LOCAL_SELECT_BEFORE_PLAYHEAD => {
+				self.select_before_playhead(cx);
+			}
+			LOCAL_SELECT_AFTER_PLAYHEAD => {
+				self.select_after_playhead(cx);
+			}
 			LOCAL_CACHE_ALL | LOCAL_CACHE_IN_OUT | LOCAL_CACHE_DISCARD => {
 				println!("[timeline] cache action {item} (not implemented yet)");
 			}
@@ -393,8 +399,8 @@ impl<E: AppEngine> TimelinePanel<E> {
 			return None;
 		}
 		let clip_x = f32::from(now.x - px(HEADER_WIDTH)).max(0.0);
-		let clip_y = now.y - px(RULER_HEIGHT);
 		let state = self.timeline.read(cx).state.clone();
+		let clip_y = now.y - px(RULER_HEIGHT) + state.scroll_offset.y;
 		// No upper clamp: dropping past the sequence end is how the
 		// timeline extends (the old clamp to the sequence length squashed
 		// every drop onto an empty/near-empty timeline to frame zero).
@@ -443,7 +449,8 @@ impl<E: AppEngine> TimelinePanel<E> {
 			length: event
 				.dragged_item()
 				.downcast_ref::<FootageDrag>()
-				.and_then(|drag| self.engine.read(cx).footage_length_frames(drag.0))
+				.and_then(|drag| drag.0.first().copied())
+				.and_then(|id| self.engine.read(cx).footage_length_frames(id))
 				.unwrap_or(1),
 		});
 		cx.notify();
@@ -601,9 +608,13 @@ impl<E: AppEngine> TimelinePanel<E> {
 			time,
 			..
 		} = target;
+		let Some(first) = drag.0.first().copied() else {
+			return;
+		};
 		if self.engine.read(cx).current_sequence().is_none() {
 			cx.emit(FootageDropNeedsSequence {
-				footage_id: drag.0,
+				footage_id: first,
+				footage_ids: drag.0.clone(),
 				track_kind,
 				track_index,
 				time,
@@ -611,8 +622,14 @@ impl<E: AppEngine> TimelinePanel<E> {
 			cx.notify();
 			return;
 		}
+		let ids = drag.0.clone();
 		self.engine.update(cx, |engine, cx| {
-			engine.drop_footage(drag.0, track_kind, track_index, time, cx);
+			let mut at = time;
+			for id in ids {
+				engine.drop_footage(id, track_kind, track_index, at, cx);
+				let length = engine.footage_length_frames(id).unwrap_or(1).max(1);
+				at = Frame(at.0 + length);
+			}
 		});
 		cx.notify();
 	}
@@ -1442,7 +1459,7 @@ impl<E: AppEngine> Render for TimelinePanel<E> {
 									let x = px(HEADER_WIDTH) + state.point_at_frame(target.time);
 									let width = px(target.length as f32 * state.zoom).max(px(4.0));
 									let engine = self.engine.read(cx);
-									let mut y = px(RULER_HEIGHT);
+									let mut y = px(RULER_HEIGHT) - state.scroll_offset.y;
 									let mut row_h = px(64.0);
 									for index in 0..=target.track_index {
 										let Some(track) = engine.track(index) else {
@@ -1504,6 +1521,32 @@ pub enum TimelineDialogRequest {
 impl<E: AppEngine> EventEmitter<TimelineDialogRequest> for TimelinePanel<E> {}
 
 impl<E: AppEngine> TimelinePanel<E> {
+	fn select_before_playhead(&mut self, cx: &mut Context<Self>) -> bool {
+		let playhead = self.engine.read(cx).clock_frame(Monitor::Program, cx);
+		let ids: Vec<ClipId> = {
+			let engine = self.engine.read(cx);
+			let mut ids = Vec::new();
+			for index in 0..engine.track_count() {
+				if let Some(track) = engine.track(index) {
+					ids.extend(
+						track
+							.clips()
+							.iter()
+							.filter(|clip| clip.range().start < playhead)
+							.map(|clip| clip.id()),
+					);
+				}
+			}
+			ids
+		};
+		self.timeline.update(cx, |view, cx| {
+			view.state.select_range(ids.iter().copied());
+			cx.notify();
+		});
+		self.engine
+			.update(cx, |engine, cx| engine.set_selected_clips(ids, cx));
+		true
+	}
 	/// Test access to the timeline widget (shell-level regression tests
 	/// drive the selection through it).
 	#[cfg(test)]
@@ -1520,10 +1563,12 @@ impl<E: AppEngine> EventEmitter<ContextMenuTriggered> for TimelinePanel<E> {}
 /// placed. Re-issued by the shell through
 /// [`AppEngine::drop_footage`](crate::oakui::AppEngine::drop_footage) once
 /// the sequence exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FootageDropNeedsSequence {
 	/// The footage's project-explorer entry id (the drag payload).
 	pub footage_id: u64,
+	/// Every selected footage id, in drop order.
+	pub footage_ids: Vec<u64>,
 	/// The pointed display track kind.
 	pub track_kind: TrackKind,
 	/// The pointed display track index.
@@ -1589,6 +1634,22 @@ const LOCAL_TIMECODE_MILLISECONDS: usize = 2127;
 const LOCAL_ADD_VIDEO_TRACK: usize = 2130;
 const LOCAL_ADD_AUDIO_TRACK: usize = 2131;
 const LOCAL_ADD_ADJUSTMENT_LAYER: usize = 2132;
+const LOCAL_SELECT_BEFORE_PLAYHEAD: usize = 2133;
+const LOCAL_SELECT_AFTER_PLAYHEAD: usize = 2134;
+
+fn playhead_selection_items() -> Vec<MenuItem> {
+	vec![
+		MenuItem::new(
+			LOCAL_SELECT_BEFORE_PLAYHEAD,
+			i18n::tr("timeline.context.select_before_playhead"),
+		),
+		MenuItem::new(
+			LOCAL_SELECT_AFTER_PLAYHEAD,
+			i18n::tr("menu.edit.select_after_playhead"),
+		)
+		.separated(),
+	]
+}
 
 /// A registry-backed item shown under a "Properties" label (the C++ clip
 /// and sequence "Properties" entries open the Speed/Duration and Sequence
@@ -1629,6 +1690,7 @@ pub(crate) fn clip_menu(
 	multicam: Option<MulticamMenuState>,
 ) -> Menu {
 	let mut items = menu::edit_section(true);
+	items.splice(0..0, playhead_selection_items());
 	// The C++ puts a separator between the edit section and the color
 	// labels, and another after them.
 	if let Some(last) = items.last_mut() {
@@ -1763,7 +1825,7 @@ pub(crate) fn empty_area_menu() -> Menu {
 		)
 		.with_checked(false),
 	]);
-	Menu::new(vec![
+	let mut menu = Menu::new(vec![
 		MenuItem::new(
 			LOCAL_USE_AUDIO_TIME_UNITS,
 			i18n::tr("timeline.context.use_audio_time_units"),
@@ -1781,7 +1843,9 @@ pub(crate) fn empty_area_menu() -> Menu {
 		)
 		.separated(),
 		properties_item(ActionId::SequenceSettings),
-	])
+	]);
+	menu.items.splice(0..0, playhead_selection_items());
+	menu
 }
 
 /// The track-header context menu (`TrackViewItem`): delete this track, or
@@ -1897,13 +1961,13 @@ mod tests {
 				.flex_col()
 				.child(
 					source("footage-drag-source")
-						.on_drag(FootageDrag(3), |_drag, _offset, _window, cx| {
+						.on_drag(FootageDrag(vec![3]), |_drag, _offset, _window, cx| {
 							cx.new(|_| DropGhost)
 						}),
 				)
 				.child(
 					source("footage-drag-source-missing").on_drag(
-						FootageDrag(9999),
+						FootageDrag(vec![9999]),
 						|_drag, _offset, _window, cx| cx.new(|_| DropGhost),
 					),
 				)
@@ -2979,7 +3043,7 @@ mod tests {
 		// No pending footage drop.
 		cx.update(|_window, app| {
 			panel.update(app, |panel, cx| {
-				panel.finish_footage_drop(&FootageDrag(3), cx);
+				panel.finish_footage_drop(&FootageDrag(vec![3]), cx);
 			});
 		});
 		assert!(cx.read(|app| panel.read(app).engine.read(app).footage_drops().is_empty()));
@@ -2988,13 +3052,31 @@ mod tests {
 		cx.update(|_window, app| {
 			panel.update(app, |panel, cx| {
 				panel.footage_drop = Some(target());
-				panel.finish_footage_drop(&FootageDrag(3), cx);
+				panel.finish_footage_drop(&FootageDrag(vec![3]), cx);
 			});
 		});
 		cx.read(|app| {
 			let panel = panel.read(app);
 			assert!(panel.footage_drop.is_none(), "the target is consumed");
 			assert_eq!(panel.engine.read(app).footage_drops().len(), 1);
+		});
+		cx.update(|_window, app| {
+			panel.update(app, |panel, cx| {
+				panel.footage_drop = Some(target());
+				panel.finish_footage_drop(&FootageDrag(vec![10, 11]), cx);
+			});
+		});
+		cx.read(|app| {
+			let drops = panel.read(app).engine.read(app).footage_drops();
+			let multiple = &drops[drops.len() - 2..];
+			assert_eq!(
+				multiple.iter().map(|drop| drop.id).collect::<Vec<_>>(),
+				[10, 11]
+			);
+			assert_eq!(
+				multiple.iter().map(|drop| drop.time).collect::<Vec<_>>(),
+				[Frame(20), Frame(270)]
+			);
 		});
 
 		let generator =
@@ -3107,6 +3189,21 @@ mod tests {
 			.expect("below the ruler");
 		assert_eq!((kind, index), (TrackKind::Video, 1));
 		assert_eq!(frame, Frame::ZERO);
+
+		cx.update(|_window, app| {
+			panel.update(app, |panel, cx| {
+				panel.timeline.update(cx, |timeline, _| {
+					timeline.state.scroll_offset.y = px(64.0);
+				});
+				let (_, index, _) = panel
+					.resolve_drop_point(gpui_kit::point(px(600.0), px(100.0)), cx)
+					.expect("scrolled clip area");
+				assert_eq!(index, 2, "drop targeting includes the vertical scroll");
+				panel.timeline.update(cx, |timeline, _| {
+					timeline.state.scroll_offset.y = px(0.0);
+				});
+			});
+		});
 
 		// Below every track clamps to the last one.
 		let (kind, index, _) = cx
@@ -3468,7 +3565,7 @@ mod tests {
 					time: Frame(5),
 					length: 1,
 				});
-				panel.finish_footage_drop(&FootageDrag(3), cx);
+				panel.finish_footage_drop(&FootageDrag(vec![3]), cx);
 			});
 		});
 		assert!(

@@ -588,6 +588,13 @@ impl<E: AppEngine> OakApp<E> {
 		dock_skin.set_close_button_visible(true, cx);
 
 		let project = cx.new(|cx| ProjectExplorerPanel::new(engine.clone(), window, cx));
+		cx.subscribe(
+			&project,
+			|this, _panel, event: &crate::panels::project_explorer::TextEditRequested, cx| {
+				this.open_text_node_editor(event.0, cx);
+			},
+		)
+		.detach();
 		let effect_library = cx.new(|cx| EffectLibraryPanel::new(engine.clone(), window, cx));
 		let source_viewer =
 			cx.new(|cx| SourceViewerPanel::new(engine.clone(), source_clock.clone(), window, cx));
@@ -720,7 +727,7 @@ impl<E: AppEngine> OakApp<E> {
 		cx.subscribe(
 			&panels.timeline,
 			|this, _panel, event: &FootageDropNeedsSequence, cx| {
-				this.on_footage_drop_needs_sequence(*event, cx);
+				this.on_footage_drop_needs_sequence(event.clone(), cx);
 			},
 		)
 		.detach();
@@ -1717,6 +1724,36 @@ impl<E: AppEngine> OakApp<E> {
 			},
 		);
 		self.rebuild_menu_bar(cx);
+	}
+
+	fn open_text_node_editor(&mut self, id: u64, cx: &mut Context<Self>) {
+		let engine = self.engine.clone();
+		let _ = cx.open_window(
+			WindowOptions {
+				window_bounds: Some(WindowBounds::Windowed(Bounds {
+					origin: gpui_kit::point(px(160.0), px(120.0)),
+					size: size(px(720.0), px(640.0)),
+				})),
+				titlebar: Some(TitlebarOptions {
+					title: Some(crate::i18n::tr("node.text3.name").into()),
+					appears_transparent: false,
+					traffic_light_position: None,
+				}),
+				focus: true,
+				show: true,
+				..Default::default()
+			},
+			move |window, cx| {
+				cx.new(|cx| {
+					crate::panels::ofx_params::TextNodeWindow::new(
+						crate::widgets::effect_stack::EffectId(id),
+						engine.clone(),
+						window,
+						cx,
+					)
+				})
+			},
+		);
 	}
 
 	fn close_floating_panel(&mut self, id: PanelId, cx: &mut Context<Self>) {
@@ -2916,11 +2953,16 @@ impl<E: AppEngine> OakApp<E> {
 			// the engine's auto-create behaviour.
 			println!("[shell] drop while a modal is up: using the footage probe params");
 			self.engine.update(cx, |engine, cx| {
-				engine.drop_footage(drop.footage_id, drop.track_kind, drop.track_index, drop.time, cx);
+				let mut at = drop.time;
+				for id in drop.footage_ids.iter().copied() {
+					engine.drop_footage(id, drop.track_kind, drop.track_index, at, cx);
+					let length = engine.footage_length_frames(id).unwrap_or(1).max(1);
+					at = Frame(at.0 + length);
+				}
 			});
 			return;
 		}
-		self.pending_drop = Some(drop);
+		self.pending_drop = Some(drop.clone());
 		let probe = self.engine.read(cx).footage_video_params(drop.footage_id);
 		self.spawn_modal(cx, move |window, app| {
 			let content = app.new(|_cx| crate::dialogs::DropSequenceChoiceContent::new(probe));
@@ -2962,14 +3004,19 @@ impl<E: AppEngine> OakApp<E> {
 				// from the footage's probed video stream (the NLE
 				// convention); close the choice and place the clip.
 				self.engine.update(cx, |engine, cx| {
-					engine.drop_footage(drop.footage_id, drop.track_kind, drop.track_index, drop.time, cx);
+					let mut at = drop.time;
+					for id in drop.footage_ids.iter().copied() {
+						engine.drop_footage(id, drop.track_kind, drop.track_index, at, cx);
+						let length = engine.footage_length_frames(id).unwrap_or(1).max(1);
+						at = Frame(at.0 + length);
+					}
 				});
 				self.close_modal(cx);
 			}
 			DropSequenceChoice::SpecifyManually => {
 				// The manual path re-stashes the drop; the new-sequence
 				// dialog's OK resumes it through the same commit below.
-				self.pending_drop = Some(drop);
+				self.pending_drop = Some(drop.clone());
 				self.close_modal(cx);
 				self.open_new_sequence_for_footage(drop, cx);
 			}
@@ -2984,7 +3031,12 @@ impl<E: AppEngine> OakApp<E> {
 			return;
 		};
 		self.engine.update(cx, |engine, cx| {
-			engine.drop_footage(drop.footage_id, drop.track_kind, drop.track_index, drop.time, cx);
+			let mut at = drop.time;
+			for id in drop.footage_ids.iter().copied() {
+				engine.drop_footage(id, drop.track_kind, drop.track_index, at, cx);
+				let length = engine.footage_length_frames(id).unwrap_or(1).max(1);
+				at = Frame(at.0 + length);
+			}
 		});
 	}
 
@@ -6359,6 +6411,23 @@ mod tests {
 		(window, root)
 	}
 
+	#[gpui_kit::test]
+	async fn text_edit_request_opens_a_parameter_window(cx: &mut TestAppContext) {
+		let _guard = crate::i18n::lang_test_lock()
+			.lock()
+			.unwrap_or_else(|e| e.into_inner());
+		let (_window, root) = mock_shell(cx);
+		let project = cx.read(|app| root.read(app).panels.project.clone());
+		let before = cx.read(|app| app.windows().len());
+		cx.update(|app| {
+			project.update(app, |_panel, cx| {
+				cx.emit(crate::panels::project_explorer::TextEditRequested(900));
+			});
+		});
+		cx.run_until_parked();
+		assert_eq!(cx.read(|app| app.windows().len()), before + 1);
+	}
+
 	/// Whether `id`'s panel is open (in the dock; the timeline strip reads
 	/// its shell flag).
 	fn dock_panel_open(app: &App, root: &Entity<OakApp<MockEngine>>, id: PanelId) -> bool {
@@ -6866,6 +6935,7 @@ mod tests {
 			app.on_footage_drop_needs_sequence(
 				FootageDropNeedsSequence {
 					footage_id: 3,
+					footage_ids: vec![3],
 					track_kind: crate::widgets::timeline::TrackKind::Video,
 					track_index: 0,
 					time: Frame(0),
@@ -8348,6 +8418,7 @@ mod tests {
 		let (_window, root) = mock_shell(cx);
 		let drop = FootageDropNeedsSequence {
 			footage_id: 3,
+			footage_ids: vec![3],
 			track_kind: crate::widgets::timeline::TrackKind::Video,
 			track_index: 0,
 			time: Frame(10),
@@ -8364,7 +8435,7 @@ mod tests {
 		cx.run_until_parked();
 		let before = drops(cx);
 		cx.update(|app| {
-			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop, cx))
+			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop.clone(), cx))
 		});
 		cx.run_until_parked();
 		assert_eq!(drops(cx), before + 1);
@@ -8374,7 +8445,7 @@ mod tests {
 
 		// No modal: the choice dialog pauses the drop.
 		cx.update(|app| {
-			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop, cx))
+			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop.clone(), cx))
 		});
 		cx.run_until_parked();
 		assert!(cx.read(|app| matches!(
@@ -8404,7 +8475,7 @@ mod tests {
 		// "Specify manually": the new-sequence dialog opens with the drop
 		// still paused.
 		cx.update(|app| {
-			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop, cx))
+			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop.clone(), cx))
 		});
 		cx.run_until_parked();
 		cx.update(|app| {
@@ -8443,7 +8514,7 @@ mod tests {
 
 		// The choice dialog's cancel button abandons the drop too.
 		cx.update(|app| {
-			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop, cx))
+			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop.clone(), cx))
 		});
 		cx.run_until_parked();
 		cx.update(|app| {
@@ -8463,7 +8534,7 @@ mod tests {
 
 		// Escape on the choice dialog abandons the paused drop as well.
 		cx.update(|app| {
-			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop, cx))
+			root.update(app, |app, cx| app.on_footage_drop_needs_sequence(drop.clone(), cx))
 		});
 		cx.run_until_parked();
 		cx.update(|app| {
@@ -9049,6 +9120,7 @@ mod tests {
 				timeline.update(cx, |_panel, cx| {
 					cx.emit(FootageDropNeedsSequence {
 						footage_id: 3,
+						footage_ids: vec![3],
 						track_kind: crate::widgets::timeline::TrackKind::Video,
 						track_index: 0,
 						time: Frame(0),
@@ -9643,6 +9715,7 @@ mod tests {
 			root.update(app, |app, _cx| {
 				app.pending_drop = Some(FootageDropNeedsSequence {
 					footage_id: 3,
+					footage_ids: vec![3],
 					track_kind: crate::widgets::timeline::TrackKind::Video,
 					track_index: 0,
 					time: Frame(0),

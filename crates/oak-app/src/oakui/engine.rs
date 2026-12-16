@@ -1119,6 +1119,12 @@ pub trait AppEngine:
 		false
 	}
 
+	/// Whether the project-explorer entry is a Text generator node.
+	fn entry_is_text(&self, id: u64) -> bool {
+		let _ = id;
+		false
+	}
+
 	/// Opens the sequence `id` in the timeline (the project-explorer
 	/// double-click on a sequence entry). Default no-op for engines
 	/// without sequence tabs.

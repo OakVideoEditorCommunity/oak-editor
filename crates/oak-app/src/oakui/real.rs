@@ -4694,13 +4694,21 @@ impl AppEngine for RealEngine {
 			return Vec::new();
 		};
 		let guard = graphops::lock(&project);
-		match guard.graph.endpoints() {
+		let mut protected = match guard.graph.endpoints() {
 			Some((input, output)) => vec![
 				crate::widgets::node_graph::NodeId(input.identity()),
 				crate::widgets::node_graph::NodeId(output.identity()),
 			],
 			None => Vec::new(),
+		};
+		for node in guard.graph.node_ids() {
+			if effect_node_is_source(&guard.graph, node) {
+				protected.push(crate::widgets::node_graph::NodeId(node.identity()));
+			}
 		}
+		protected.sort_unstable_by_key(|node| node.0);
+		protected.dedup();
+		protected
 	}
 
 	fn addable_effects(&self) -> Vec<crate::oakui::engine::EffectEntry> {
@@ -6503,6 +6511,17 @@ impl AppEngine for RealEngine {
 		};
 		let guard = graphops::lock(project);
 		graphops::sequence_behavior(&guard.graph, node).is_some()
+	}
+
+	fn entry_is_text(&self, id: u64) -> bool {
+		let Some(project) = self.project_ref() else {
+			return false;
+		};
+		let Some(node) = graphops::id_of(id) else {
+			return false;
+		};
+		graphops::node_type_id(&graphops::lock(project).graph, node)
+			== graphops::TEXT_FOOTAGE_TYPE_ID
 	}
 
 	fn open_sequence_id(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -11208,6 +11227,7 @@ mod tests {
 			graphops::create_text_footage_node(&project).expect("text source")
 		});
 		let text_id = text.identity();
+		assert!(cx.read(|app| engine.read(app).entry_is_text(text_id)));
 		cx.update(|app| {
 			engine.update(app, |engine, cx| {
 				engine.drop_footage(text_id, TrackKind::Video, 1, Frame(0), cx)
@@ -11251,6 +11271,11 @@ mod tests {
 				.iter()
 				.any(|card| card.id() == ordinary)
 		);
+		let protected = cx.read(|app| engine.read(app).protected_graph_nodes());
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(entry)));
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(text_id)));
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(video.0)));
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(audio.0)));
 	}
 
 	#[gpui_kit::test]
@@ -15171,7 +15196,9 @@ mod tests {
 
 		// Protected endpoints + connection policy read the real graph.
 		let protected = cx.read(|app| engine.read(app).protected_graph_nodes());
-		assert_eq!(protected.len(), 2, "the sequence endpoints are protected");
+		assert!(protected.len() >= 2, "the sequence endpoints are protected");
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(entry)));
+		assert!(protected.contains(&crate::widgets::node_graph::NodeId(clip.0)));
 		assert!(!cx.read(|app| {
 			engine
 				.read(app)
