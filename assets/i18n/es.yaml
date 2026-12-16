@@ -625,6 +625,7 @@
 "effect_stack.add": "+ Añadir efecto"
 "inspector.params": "No hay parámetros editables"
 "inspector.add_effect": "Añadir efecto"
+"inspector.font_search": "Buscar fuentes…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "Progreso del complemento OpenFX"
 "ofx.color.hex": "Hexadecimal"

@@ -625,6 +625,7 @@
 "effect_stack.add": "+ Добавить эффект"
 "inspector.params": "Нет редактируемых параметров"
 "inspector.add_effect": "Добавить эффект"
+"inspector.font_search": "Поиск шрифтов…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "Выполнение плагина OpenFX"
 "ofx.color.hex": "Шестнадцатеричный"

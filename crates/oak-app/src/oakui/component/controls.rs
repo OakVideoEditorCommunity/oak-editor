@@ -787,6 +787,8 @@ pub struct ComboBox {
 	open: bool,
 	highlight: usize,
 	focus: FocusHandle,
+	search: Entity<InputState>,
+	searchable: bool,
 }
 
 impl ComboBox {
@@ -794,9 +796,19 @@ impl ComboBox {
 	pub fn new(
 		control: usize,
 		options: Vec<ComboBoxOption>,
-		_window: &mut Window,
+		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> Self {
+		let search = cx.new(|cx| {
+			InputState::new(window, cx).placeholder(crate::i18n::tr("inspector.font_search"))
+		});
+		cx.subscribe(&search, |this, _state, event: &InputEvent, cx| {
+			if matches!(event, InputEvent::Change) {
+				this.highlight = 0;
+				cx.notify();
+			}
+		})
+		.detach();
 		Self {
 			control,
 			options,
@@ -805,12 +817,20 @@ impl ComboBox {
 			open: false,
 			highlight: 0,
 			focus: cx.focus_handle(),
+			search,
+			searchable: false,
 		}
 	}
 
 	/// The placeholder shown while nothing is selected.
 	pub fn with_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
 		self.placeholder = placeholder.into();
+		self
+	}
+
+	/// Enables the popup's live label filter (used by the long font list).
+	pub fn searchable(mut self, searchable: bool) -> Self {
+		self.searchable = searchable;
 		self
 	}
 
@@ -849,6 +869,18 @@ impl ComboBox {
 		let next = ((current as i32 + dir).rem_euclid(self.options.len() as i32)) as usize;
 		self.select(next, cx);
 	}
+
+	fn filtered_options(&self, query: &str) -> Vec<ComboBoxOption> {
+		let query = query.trim().to_lowercase();
+		if !self.searchable || query.is_empty() {
+			return self.options.clone();
+		}
+		self.options
+			.iter()
+			.filter(|option| option.label.to_lowercase().contains(&query))
+			.cloned()
+			.collect()
+	}
 }
 
 impl EventEmitter<ComboBoxEvent> for ComboBox {}
@@ -863,9 +895,15 @@ impl Render for ComboBox {
 			.map(|o| o.label.clone())
 			.unwrap_or_else(|| self.placeholder.clone());
 		let open = self.open;
-		let options = self.options.clone();
+		let options = if open {
+			self.filtered_options(&self.search.read(cx).value())
+		} else {
+			self.options.clone()
+		};
 		let highlight = self.highlight;
 		let selected = self.selected;
+		let searchable = self.searchable;
+		let search = self.search.clone();
 
 		let mut root = div()
 			.id(ElementId::named_usize("oak-combo", control))
@@ -884,29 +922,31 @@ impl Render for ComboBox {
 			.on_mouse_down(
 				MouseButton::Left,
 				cx.listener(|this, _event: &MouseDownEvent, window, cx| {
-					window.focus(&this.focus, cx);
-					this.open = !this.open;
+					let opening = !this.open;
+					this.open = opening;
 					this.highlight = this.selected.unwrap_or(0);
+					if opening && this.searchable {
+						this.search.update(cx, |search, cx| {
+							search.set_value("", window, cx);
+						});
+						let focus = this.search.read(cx).focus_handle(cx);
+						window.focus(&focus, cx);
+					} else {
+						window.focus(&this.focus, cx);
+					}
 					cx.notify();
 				}),
 			)
-			// A click anywhere outside the combo closes the open popup (the
-			// dropdown-dismiss users expect; the toggle click above is inside,
-			// so it never triggers this).
-			.on_mouse_down_out(cx.listener(|this, _event: &MouseDownEvent, _window, cx| {
-				if this.open {
-					this.open = false;
-					cx.notify();
-				}
-			}))
 			.on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
 				match event.keystroke.key.as_str() {
 					"down" | "up" => {
 						let dir = if event.keystroke.key.as_str() == "down" { 1 } else { -1 };
 						if this.open {
-							if !this.options.is_empty() {
+							let query = this.search.read(cx).value();
+							let options = this.filtered_options(&query);
+							if !options.is_empty() {
 								this.highlight = ((this.highlight as i32 + dir)
-									.rem_euclid(this.options.len() as i32))
+									.rem_euclid(options.len() as i32))
 									as usize;
 								cx.notify();
 							}
@@ -916,7 +956,9 @@ impl Render for ComboBox {
 					}
 					"enter" | "space" => {
 						if this.open {
-							if let Some(opt) = this.options.get(this.highlight) {
+							let query = this.search.read(cx).value();
+							let options = this.filtered_options(&query);
+							if let Some(opt) = options.get(this.highlight) {
 								this.select(opt.index, cx);
 							}
 						} else {
@@ -960,9 +1002,40 @@ impl Render for ComboBox {
 						// a plain deferred div, not an anchored element, so it
 						// gets no automatic BlockMouse hitbox).
 						.occlude()
+						// The deferred popup has its own hitbox: dismiss only
+						// when the pointer is outside it, not outside the
+						// much smaller combo button.
+						.on_mouse_down_out(cx.listener(|this, _event: &MouseDownEvent, _window, cx| {
+							if this.open {
+								this.open = false;
+								cx.notify();
+							}
+						}))
 						.max_h(px(240.0))
 						.overflow_y_scroll()
 						.py_1()
+						.when(searchable, |popup| {
+							popup.child(
+								div()
+									.debug_selector(move || format!("oak-combo-search-{control}"))
+									.px_1()
+									.pb_1()
+									.on_mouse_down(
+										MouseButton::Left,
+										cx.listener(|_this, _event: &MouseDownEvent, _window, cx| {
+											cx.stop_propagation();
+										}),
+									)
+									.child(
+										crate::oakui::component::text_input(
+											ElementId::named_usize("oak-combo-search", control),
+											cx,
+										)
+										.state(search.downgrade())
+										.accepts_input(true),
+									),
+							)
+						})
 						.children(options.iter().enumerate().map(|(i, opt)| {
 						let highlighted = i == highlight;
 						div()
@@ -2181,6 +2254,69 @@ mod tests {
 		visual.simulate_keystrokes("down");
 		visual.simulate_keystrokes("enter");
 		assert_eq!(visual.read(|app| combo.read(app).selected()), None);
+	}
+
+	#[gpui_kit::test]
+	async fn combobox_search_filters_the_popup_and_selects_the_original_value(cx: &mut TestAppContext) {
+		cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+		});
+		let window = cx.open_window(size(px(240.0), px(200.0)), |window, cx| {
+			let combo = cx.new(|cx| {
+				ComboBox::new(
+					3,
+					vec![
+						ComboBoxOption::new(0, "One"),
+						ComboBoxOption::new(1, "Two"),
+						ComboBoxOption::new(2, "Three"),
+					],
+					window,
+					cx,
+				)
+				.searchable(true)
+			});
+			ComboProbe { combo }
+		});
+		cx.run_until_parked();
+		let probe = window.root(cx).expect("combo probe");
+		let visual = VisualTestContext::from_window(window.into(), cx).into_mut();
+		let combo = visual.read(|app| probe.read(app).combo.clone());
+		visual.simulate_click(gpui_kit::point(px(20.0), px(12.0)), Modifiers::none());
+		assert!(visual.read(|app| combo.read(app).open));
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		let search = visual
+			.debug_bounds("oak-combo-search-3")
+			.expect("font search input");
+		visual.simulate_click(search.center(), Modifiers::none());
+		assert!(visual.read(|app| combo.read(app).open));
+		visual.update(|_window, app| {
+			combo.update(app, |combo, cx| {
+				combo.search.update(cx, |search, cx| {
+					search.set_value("tWo".to_string(), _window, cx);
+				});
+			});
+		});
+		visual.update(|window, cx| {
+			window.draw(cx).clear(cx);
+		});
+		assert!(visual.debug_bounds("oak-combo-search-3").is_some());
+		assert!(visual.debug_bounds("oak-combo-option-30000").is_some());
+		assert!(visual.debug_bounds("oak-combo-option-30001").is_none());
+		let filtered = visual.read(|app| {
+			let combo = combo.read(app);
+			combo.filtered_options(&combo.search.read(app).value())
+		});
+		assert_eq!(filtered.len(), 1);
+		assert_eq!(filtered[0].index, 1);
+		let option = visual
+			.debug_bounds("oak-combo-option-30000")
+			.expect("the filtered font row");
+		visual.simulate_click(option.center(), Modifiers::none());
+		assert_eq!(visual.read(|app| combo.read(app).selected()), Some(1));
+		assert!(!visual.read(|app| combo.read(app).open));
 	}
 
 	#[gpui_kit::test]

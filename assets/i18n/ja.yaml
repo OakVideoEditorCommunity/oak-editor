@@ -625,6 +625,7 @@
 "effect_stack.add": "+ エフェクトを追加"
 "inspector.params": "編集可能なパラメーターはありません"
 "inspector.add_effect": "エフェクトを追加"
+"inspector.font_search": "フォントを検索…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "OpenFX プラグインの進捗"
 "ofx.color.hex": "16進"

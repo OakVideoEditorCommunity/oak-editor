@@ -1061,6 +1061,25 @@ struct RealEffect {
 	/// The persistent-message badge count (plugin nodes only; `None`
 	/// otherwise).
 	badge: Option<usize>,
+	removable: bool,
+	reorderable: bool,
+}
+
+/// Media and block nodes are the stack's editable source, not effects that
+/// can be removed or reordered. Keep their cards expandable so text and
+/// footage parameters remain editable in the inspector.
+fn effect_node_is_source(graph: &oak_node::graph::Graph, node: NodeId) -> bool {
+	if graphops::block_core_of(graph, node).is_some()
+		|| graphops::footage_behavior(graph, node).is_some()
+	{
+		return true;
+	}
+	matches!(
+		graphops::node_type_id(graph, node).as_str(),
+		graphops::TEXT_FOOTAGE_TYPE_ID
+			| "org.olivevideoeditor.Olive.text2"
+			| "org.olivevideoeditor.Olive.textgenerator"
+	)
 }
 
 impl EffectData for RealEffect {
@@ -1090,6 +1109,14 @@ impl EffectData for RealEffect {
 
 	fn badge_count(&self) -> Option<usize> {
 		self.badge
+	}
+
+	fn is_removable(&self) -> bool {
+		self.removable
+	}
+
+	fn is_reorderable(&self) -> bool {
+		self.reorderable
 	}
 }
 
@@ -3984,6 +4011,8 @@ impl RealEngine {
 				enabled: super::effectchain::is_enabled(&guard.graph, node),
 				expanded: self.expanded_effects.contains(&identity),
 				badge,
+				removable: !effect_node_is_source(&guard.graph, node),
+				reorderable: !effect_node_is_source(&guard.graph, node),
 			}) as Arc<dyn EffectData>);
 		}
 		out
@@ -4824,6 +4853,10 @@ impl AppEngine for RealEngine {
 					cx.notify();
 					return;
 				};
+				if effect_node_is_source(&graphops::lock(&project).graph, node) {
+					cx.notify();
+					return;
+				}
 				let result = super::effectchain::remove(&project, host, node);
 				self.apply_edit(result, "remove effect", cx);
 			}
@@ -11092,6 +11125,222 @@ mod tests {
 		assert_eq!(starts(cx, v2, video_idx), Some(600));
 		assert_eq!(starts(cx, a1, audio_idx), Some(40));
 		assert_eq!(starts(cx, a2, audio_idx), Some(600));
+	}
+
+	#[gpui_kit::test]
+	async fn media_and_text_source_cards_cannot_be_removed(
+		cx: &mut gpui_kit::TestAppContext,
+	) {
+		let _media = media_lock();
+		let engine = cx.update(|cx| cx.new(RealEngine::create));
+		cx.update(|app| engine.update(app, |engine, cx| engine.new_project(cx)));
+		let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/demo.mp4");
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.import_footage(media.clone(), cx).expect("import")
+			})
+		});
+		let name = media.file_name().unwrap().to_string_lossy().into_owned();
+		let entry = cx
+			.read(|app| {
+				engine
+					.read(app)
+					.roots()
+					.into_iter()
+					.find(|e| e.name.as_ref() == name)
+			})
+			.expect("imported footage is listed")
+			.id;
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.drop_footage(entry, TrackKind::Video, 0, Frame(0), cx)
+			})
+		});
+		let (video, audio) = cx.read(|app| {
+			let engine = engine.read(app);
+			let video = engine
+				.tracks
+				.iter()
+				.filter(|track| track.kind == TrackKind::Video)
+				.find_map(|track| track.clips.first())
+				.expect("video clip")
+				.id;
+			let audio = engine
+				.tracks
+				.iter()
+				.filter(|track| track.kind == TrackKind::Audio)
+				.find_map(|track| track.clips.first())
+				.expect("audio clip")
+				.id;
+			(video, audio)
+		});
+		let assert_protected = |cx: &mut gpui_kit::TestAppContext, clip, source| {
+			cx.update(|app| {
+				engine.update(app, |engine, cx| engine.set_selected_clips(vec![clip], cx))
+			});
+			let cards = cx.read(|app| engine.read(app).selected_effect_cards());
+			let card = cards
+				.iter()
+				.find(|card| card.id() == EffectId(source))
+				.expect("the media source has a card");
+			assert_eq!(card.kind(), EffectCardKind::Effect, "parameters stay editable");
+			assert!(!card.is_removable());
+			assert!(!card.is_reorderable());
+			let history = cx.read(|app| engine.read(app).history_index());
+			cx.update(|app| {
+				engine.update(app, |engine, cx| {
+					engine.apply_effect_event(&EffectStackEvent::RemoveRequested(EffectId(source)), cx)
+				})
+			});
+			assert_eq!(cx.read(|app| engine.read(app).history_index()), history);
+			assert!(
+				cx.read(|app| engine.read(app).selected_effect_cards())
+					.iter()
+					.any(|card| card.id() == EffectId(source))
+			);
+		};
+		assert_protected(cx, video, entry);
+		assert_protected(cx, audio, entry);
+
+		let text = cx.read(|app| {
+			let engine = engine.read(app);
+			let project = engine.project.clone().unwrap();
+			graphops::create_text_footage_node(&project).expect("text source")
+		});
+		let text_id = text.identity();
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.drop_footage(text_id, TrackKind::Video, 1, Frame(0), cx)
+			})
+		});
+		let text_clip = cx.read(|app| {
+			engine
+				.read(app)
+				.tracks
+				.iter()
+				.filter(|track| track.kind == TrackKind::Video)
+				.flat_map(|track| track.clips.iter())
+				.map(|clip| clip.id)
+				.find(|id| *id != video)
+				.expect("text clip")
+		});
+		assert_protected(cx, text_clip, text_id);
+
+		let added = cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.add_effect(usize::MAX, "org.olivevideoeditor.Olive.opacity", cx)
+			})
+		});
+		assert!(added.is_ok(), "an ordinary effect can still be added");
+		let ordinary = cx.read(|app| {
+			engine
+				.read(app)
+				.selected_effect_cards()
+				.into_iter()
+				.find(|card| card.is_removable())
+				.expect("ordinary effects remain removable")
+				.id()
+		});
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.apply_effect_event(&EffectStackEvent::RemoveRequested(ordinary), cx)
+			})
+		});
+		assert!(
+			!cx.read(|app| engine.read(app).selected_effect_cards())
+				.iter()
+				.any(|card| card.id() == ordinary)
+		);
+	}
+
+	#[gpui_kit::test]
+	async fn moving_overlapping_selection_restores_the_original_layout_on_undo(
+		cx: &mut gpui_kit::TestAppContext,
+	) {
+		let _media = media_lock();
+		let engine = cx.update(|cx| cx.new(RealEngine::create));
+		cx.update(|app| engine.update(app, |engine, cx| engine.new_project(cx)));
+		let media = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/demo.mp4");
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.import_footage(media.clone(), cx).expect("import")
+			})
+		});
+		let name = media
+			.file_name()
+			.unwrap()
+			.to_string_lossy()
+			.into_owned();
+		let entry = cx
+			.read(|app| {
+				engine
+					.read(app)
+					.roots()
+					.into_iter()
+					.find(|e| e.name.as_ref() == name)
+			})
+			.expect("imported footage is listed")
+			.id;
+		let clips = cx.update(|app| {
+			engine.update(app, |engine, _cx| {
+			let project = engine.project.clone().unwrap();
+			let seq = engine.sequence.unwrap();
+			let footage = graphops::id_of(entry).unwrap();
+			let clips = [0, 30, 60].map(|start| {
+				graphops::place_footage_clip(
+					&project,
+					seq,
+					footage,
+					TrackType::Video,
+					0,
+					start,
+					start + 20,
+					0,
+				)
+				.expect("place a 20-frame clip")
+			});
+			engine.rebuild_timeline();
+			clips
+			})
+		});
+		let ids = clips.map(|clip| ClipId(clip.identity()));
+		let video_idx = cx.read(|app| {
+			engine
+				.read(app)
+				.tracks
+				.iter()
+				.position(|track| track.kind == TrackKind::Video && track.clips.len() == 3)
+				.expect("video track with three clips")
+		});
+		let layout = |cx: &mut gpui_kit::TestAppContext| {
+			cx.read(|app| {
+				let mut clips = engine.read(app).tracks[video_idx]
+					.clips
+					.iter()
+					.map(|clip| (clip.range.start.0, clip.id))
+					.collect::<Vec<_>>();
+				clips.sort();
+				clips
+			})
+		};
+		cx.update(|app| {
+			engine.update(app, |engine, cx| {
+				engine.set_selected_clips(ids.to_vec(), cx);
+				engine.apply_timeline_event(
+					&TimelineEvent::ClipMoveRequested {
+						clip: ids[0],
+						new_track: video_idx,
+						new_start: Frame(20),
+					},
+					cx,
+				);
+			})
+		});
+		assert_eq!(layout(cx), vec![(20, ids[0]), (50, ids[1]), (80, ids[2])]);
+		cx.update(|app| engine.update(app, |engine, cx| engine.undo(cx)));
+		assert_eq!(layout(cx), vec![(0, ids[0]), (30, ids[1]), (60, ids[2])]);
+		cx.update(|app| engine.update(app, |engine, cx| engine.redo(cx)));
+		assert_eq!(layout(cx), vec![(20, ids[0]), (50, ids[1]), (80, ids[2])]);
 	}
 
 	#[gpui_kit::test]

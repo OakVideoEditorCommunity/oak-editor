@@ -990,7 +990,9 @@ fn build_control<E: AppEngine>(
 					.enumerate()
 					.map(|(i, label)| ComboBoxOption::new(i, label.clone()))
 					.collect();
-				let combo = cx.new(|cx| ComboBox::new(*next_id, options, window, cx));
+				let searchable = param.input_id == "font_family_in";
+				let combo = cx
+					.new(|cx| ComboBox::new(*next_id, options, window, cx).searchable(searchable));
 				let index = combo_index_for(param);
 				combo.update(cx, |combo, cx| combo.set_selected(Some(index), cx));
 				*next_id += 1;

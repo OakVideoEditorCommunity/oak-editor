@@ -623,6 +623,7 @@
 "effect_stack.add": "+ Add Effect"
 "inspector.params": "No editable parameters"
 "inspector.add_effect": "Add Effect"
+"inspector.font_search": "Search fonts…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "OpenFX Plugin Progress"
 "ofx.color.hex": "Hex"

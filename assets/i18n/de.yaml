@@ -625,6 +625,7 @@
 "effect_stack.add": "+ Effekt hinzufügen"
 "inspector.params": "Keine bearbeitbaren Parameter"
 "inspector.add_effect": "Effekt hinzufügen"
+"inspector.font_search": "Schriftarten suchen…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "OpenFX-Plugin-Fortschritt"
 "ofx.color.hex": "Hexadezimal"

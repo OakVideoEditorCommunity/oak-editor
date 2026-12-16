@@ -625,6 +625,7 @@
 "effect_stack.add": "+ Ajouter un effet"
 "inspector.params": "Aucun paramètre modifiable"
 "inspector.add_effect": "Ajouter un effet"
+"inspector.font_search": "Rechercher des polices…"
 "inspector.badge.openfx": "OpenFX"
 "ofx.progress.title": "Progression du plugin OpenFX"
 "ofx.color.hex": "Hexadécimal"
