@@ -116,8 +116,13 @@ case "$(uname -s)" in
 			libxkbcommon-dev libxkbcommon-x11-dev
 			xvfb gdb file fonts-dejavu-core icc-profiles-free
 			dpkg-dev librsvg2-bin patchelf
-			libva-dev libdrm-dev libvpl-dev
+			libva-dev libdrm-dev
 		)
+		# Some openKylin releases omit libvpl-dev. Keep the remaining
+		# dependencies in one apt transaction on those runners.
+		if apt-cache show libvpl-dev >/dev/null 2>&1; then
+			PKGS+=(libvpl-dev)
+		fi
 		# A single unavailable package (e.g. pkgconf on openKylin, which
 		# ships pkg-config under its classic name) must not kill the whole
 		# install: degrade to installing the rest individually.

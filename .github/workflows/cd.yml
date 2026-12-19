@@ -175,15 +175,38 @@ jobs:
       - name: Install dependencies
         if: matrix.platform != 'windows'
         shell: bash
-        run: tooling/install-deps.sh
-
-      - name: Install dependencies (Windows)
-        if: matrix.platform == 'windows'
-        shell: bash
         run: |
-          export MSYSTEM=UCRT64
-          export PATH="/c/msys64/usr/bin:/c/msys64/ucrt64/bin:$PATH"
+          if [[ "${{ matrix.distro }}" == openkylin ]]; then
+            # The repository can time out mid-download. Keep dependency
+            # failures visible instead of losing individual tools silently.
+            printf 'Acquire::Retries "5";\nAcquire::http::Timeout "90";\n' > /etc/apt/apt.conf.d/80oak-retries
+          fi
           tooling/install-deps.sh
+          if [[ "${{ matrix.distro }}" == openkylin ]]; then
+            apt-get install -y clang libclang-dev meson ninja-build libasound2-dev libpulse-dev libsndfile1-dev
+          fi
+
+      - name: Install prebuilt FFmpeg (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+          $asset = "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg-prebuilt"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -Uri "$base/checksums.sha256" -OutFile "$dir\checksums.sha256"
+          $line = Select-String -Path "$dir\checksums.sha256" -Pattern ([regex]::Escape($asset) + "\s*$") |
+            Select-Object -First 1
+          if (-not $line) { throw "no checksum for $asset in the release's checksums.sha256" }
+          $expected = $line.Line.Split()[0].ToLowerInvariant()
+          Invoke-WebRequest -Uri "$base/$asset" -OutFile "$dir\$asset"
+          $actual = (Get-FileHash "$dir\$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "FFmpeg checksum mismatch: expected $expected, got $actual" }
+          $root = "$env:GITHUB_WORKSPACE\.cache"
+          Remove-Item "$root\ffmpeg", "$root\ffmpeg-extract" -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive -Path "$dir\$asset" -DestinationPath "$root\ffmpeg-extract" -Force
+          $inner = Get-ChildItem "$root\ffmpeg-extract" -Directory | Select-Object -First 1
+          Move-Item $inner.FullName "$root\ffmpeg"
 
       - name: Install pkg-config (Windows)
         if: matrix.platform == 'windows'
@@ -193,8 +216,8 @@ jobs:
           "PKG_CONFIG=C:/msys64/ucrt64/bin/pkgconf.exe" >> $env:GITHUB_ENV
 
       # ------------------------------------------------------------------
-      # FFmpeg — built from source on every platform, every codec library
-      # included statically;
+      # FFmpeg — static source builds on Linux and macOS. Windows uses
+      # the same checksum-verified shared GPL build as CI.
       # no caches
       # ------------------------------------------------------------------
       # The Linux/macOS jobs follow the local-build path (install-deps.sh
@@ -225,20 +248,24 @@ jobs:
         shell: bash
         run: tooling/ffmpeg/build-ffmpeg.sh
 
-      - name: Build static FFmpeg (Windows)
+      - name: Verify Windows hardware codecs
         if: matrix.platform == 'windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Compile static FFmpeg with MSVC
-        if: matrix.platform == 'windows'
-        shell: bash
+        shell: pwsh
         run: |
-          # Keep MSVC link.exe ahead of the MSYS coreutils namesake.
-          export PATH="$PATH:/c/msys64/usr/bin:/c/msys64/ucrt64/bin"
-          tooling/ffmpeg/build-ffmpeg.sh --msvc
+          $ffmpeg = ".\.cache\ffmpeg\bin\ffmpeg.exe"
+          $accels = & $ffmpeg -hide_banner -hwaccels
+          foreach ($name in 'd3d11va','dxva2','qsv') {
+            if ($accels -notcontains $name) { throw "Missing hardware acceleration: $name" }
+          }
+          $encoders = & $ffmpeg -hide_banner -encoders
+          foreach ($name in 'h264_mf','h264_qsv','h264_nvenc','h264_amf') {
+            if (-not ($encoders -match "\b$name\b")) { throw "Missing encoder: $name" }
+          }
+          $config = & $ffmpeg -hide_banner -buildconf 2>&1
+          if (-not ($config -match '--enable-libvpl')) { throw "Missing oneVPL" }
 
       - name: Verify hardware codec support
+        if: matrix.platform != 'windows'
         shell: bash
         run: |
           # configure writes enabled Make variables as =yes in the source tree.
@@ -253,9 +280,6 @@ jobs:
               ;;
             macos)
               required="CONFIG_VIDEOTOOLBOX"
-              ;;
-            windows)
-              required="CONFIG_D3D11VA CONFIG_DXVA2 CONFIG_MEDIAFOUNDATION CONFIG_LIBVPL"
               ;;
           esac
           for flag in $required; do
@@ -412,6 +436,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force target/pkg/win-dlls | Out-Null
+          Copy-Item "$env:FFMPEG_DIR\bin\*.dll" target/pkg/win-dlls/
           # The MSVC runtime: the build keeps the default dynamic CRT (see
           # the Build step), so ship the redistributable DLLs app-locally.
           $crt = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
