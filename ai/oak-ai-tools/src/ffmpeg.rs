@@ -301,6 +301,13 @@ pub struct Capture {
 	pub out: String,
 	/// Everything ffmpeg wrote to stderr (the log channel the filters log to).
 	pub err: String,
+	/// Either stream hit the 8 MiB capture cap: the bytes past it were
+	/// drained and dropped. Callers that parse a stream must treat it
+	/// as cut — `run_checked` refuses a truncated stderr outright.
+	pub truncated: bool,
+	/// stderr specifically hit the cap (the stream every analysis tool
+	/// parses). `truncated` is the OR of both streams.
+	pub stderr_truncated: bool,
 }
 
 /// Runs `ffmpeg` with `args` (each passed as one argv entry, no shell) and
@@ -365,6 +372,8 @@ pub fn run_within(
 		code: output.status.code(),
 		out: output.stdout,
 		err: output.stderr,
+		truncated: output.stdout_truncated || output.stderr_truncated,
+		stderr_truncated: output.stderr_truncated,
 	})
 }
 
@@ -376,6 +385,12 @@ pub struct BoundedOutput {
 	pub stdout: String,
 	/// stderr, truncated at [`MAX_CAPTURE_BYTES`].
 	pub stderr: String,
+	/// stdout hit the byte cap: the bytes past it were drained and
+	/// dropped. The stream is incomplete — callers that parse it must
+	/// treat the output as cut, never as a whole.
+	pub stdout_truncated: bool,
+	/// stderr hit the byte cap (same contract as [`Self::stdout_truncated`]).
+	pub stderr_truncated: bool,
 }
 
 /// Waits for `child` with a wall-clock ceiling and a per-stream byte cap.
@@ -393,22 +408,51 @@ pub fn wait_bounded(
 	let mut stderr = child.stderr.take();
 	// The reader threads drain both pipes while we wait: without them a
 	// chatty child fills the pipe and deadlocks against `try_wait`.
+	// Non-blocking reads + a hard deadline: a descendant that outlives
+	// the child and holds the pipe open must not pin the thread forever
+	// — silence ends the read at the deadline (bounded exit).
+	#[cfg(unix)]
+	{
+		use std::os::unix::io::AsRawFd;
+		if let Some(pipe) = stdout.as_ref() {
+			unsafe {
+				libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+			}
+		}
+		if let Some(pipe) = stderr.as_ref() {
+			unsafe {
+				libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+			}
+		}
+	}
+	let reader_deadline = Some(Instant::now() + timeout + Duration::from_millis(2_750));
 	let (tx, rx) = std::sync::mpsc::channel();
 	let out_tx = tx.clone();
 	std::thread::spawn(move || {
 		let mut buf = Vec::new();
-		let complete = stdout
-			.as_mut()
-			.is_none_or(|pipe| matches!(read_capped(pipe, &mut buf), Ok(false)));
-		let _ = out_tx.send((false, buf, complete));
+		// (io reached EOF without error, hit the byte cap): a truncated
+		// stream is *not* an io failure — the cut itself travels as its
+		// own flag instead of being folded into "incomplete".
+		let (io_ok, truncated) = match stdout.as_mut() {
+			None => (true, false),
+			Some(pipe) => match read_capped(pipe, &mut buf, reader_deadline) {
+				Ok(was_truncated) => (true, was_truncated),
+				Err(_) => (false, false),
+			},
+		};
+		let _ = out_tx.send((false, buf, io_ok, truncated));
 	});
 	let err_tx = tx.clone();
 	std::thread::spawn(move || {
 		let mut buf = Vec::new();
-		let complete = stderr
-			.as_mut()
-			.is_none_or(|pipe| matches!(read_capped(pipe, &mut buf), Ok(false)));
-		let _ = err_tx.send((true, buf, complete));
+		let (io_ok, truncated) = match stderr.as_mut() {
+			None => (true, false),
+			Some(pipe) => match read_capped(pipe, &mut buf, reader_deadline) {
+				Ok(was_truncated) => (true, was_truncated),
+				Err(_) => (false, false),
+			},
+		};
+		let _ = err_tx.send((true, buf, io_ok, truncated));
 	});
 	drop(tx);
 	let deadline = Instant::now() + timeout;
@@ -449,23 +493,37 @@ pub fn wait_bounded(
 	// descendant that outlives the child can keep a pipe open forever.
 	let mut out: Option<Vec<u8>> = None;
 	let mut err: Option<Vec<u8>> = None;
-	let mut incomplete = false;
+	let mut io_failed = false;
+	let mut stdout_truncated = false;
+	let mut stderr_truncated = false;
 	let grace = Instant::now() + Duration::from_millis(750);
 	while (out.is_none() || err.is_none()) && Instant::now() < grace {
 		match rx.recv_timeout(grace.saturating_duration_since(Instant::now())) {
-			Ok((is_err, buf, complete)) => {
-				incomplete |= !complete;
+			Ok((is_err, buf, io_ok, truncated)) => {
+				io_failed |= !io_ok;
 				if is_err {
-					err = Some(buf)
+					err = Some(buf);
+					stderr_truncated = truncated;
 				} else {
-					out = Some(buf)
+					out = Some(buf);
+					stdout_truncated = truncated;
 				}
 			}
 			Err(_) => break,
 		}
 	}
-	if status.success() && (incomplete || out.is_none() || err.is_none()) {
-		return Err(ToolError::new(crate::error::CODE_BACKEND, format!("{label} output incomplete or exceeded {MAX_CAPTURE_BYTES} bytes per stream. Analyze a shorter interval.")).with_tool(tool));
+	// A stream that never arrived (io error, descendant holding the
+	// pipe) is a real failure. A stream that arrived *cut* is not: the
+	// truncation flags travel on `BoundedOutput` so the caller can say
+	// "output truncated" instead of guessing.
+	if status.success() && (io_failed || out.is_none() || err.is_none()) {
+		return Err(ToolError::new(
+			crate::error::CODE_BACKEND,
+			format!(
+				"{label} output incomplete (a stream ended early or was held open). Analyze a shorter interval."
+			),
+		)
+		.with_tool(tool));
 	}
 	let stdout = out.unwrap_or_default();
 	let stderr = err.unwrap_or_default();
@@ -473,6 +531,8 @@ pub fn wait_bounded(
 		status,
 		stdout: String::from_utf8_lossy(&stdout).into_owned(),
 		stderr: String::from_utf8_lossy(&stderr).into_owned(),
+		stdout_truncated,
+		stderr_truncated,
 	})
 }
 
@@ -484,20 +544,59 @@ pub fn wait_bounded(
 /// own (a real failure for chatty output like ebur128). Bytes past the
 /// cap are discarded while the read continues, so the child always sees
 /// a live pipe and a normal exit.
-fn read_capped<R: Read>(reader: &mut R, buf: &mut Vec<u8>) -> std::io::Result<bool> {
+fn read_capped<R: Read>(
+	reader: &mut R,
+	buf: &mut Vec<u8>,
+	deadline: Option<Instant>,
+) -> std::io::Result<bool> {
 	let mut truncated = false;
 	let mut chunk = [0u8; 8192];
 	loop {
-		let n = reader.read(&mut chunk)?;
-		if n == 0 {
-			break;
+		match reader.read(&mut chunk) {
+			Ok(0) => break,
+			Ok(n) => {
+				// Only the bytes that still fit are kept; the rest is drained.
+				let take = n.min(MAX_CAPTURE_BYTES.saturating_sub(buf.len()));
+				truncated |= take < n;
+				buf.extend_from_slice(&chunk[..take]);
+			}
+			Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+				// The pipe is non-blocking (wait_bounded sets it) and
+				// silent: keep polling until the deadline instead of
+				// sleeping forever on a holder that never sends EOF.
+				if let Some(deadline) = deadline
+					&& Instant::now() >= deadline
+				{
+					return Err(std::io::Error::new(
+						std::io::ErrorKind::TimedOut,
+						"capture deadline reached with the pipe still open",
+					));
+				}
+				std::thread::sleep(Duration::from_millis(10));
+			}
+			Err(err) => return Err(err),
 		}
-		// Only the bytes that still fit are kept; the rest is drained.
-		let take = n.min(MAX_CAPTURE_BYTES.saturating_sub(buf.len()));
-		truncated |= take < n;
-		buf.extend_from_slice(&chunk[..take]);
 	}
 	Ok(truncated)
+}
+
+/// Refuses a capture whose stderr was cut at the byte cap: every
+/// analysis tool parses the stderr log (silence/scene/black markers,
+/// the ebur128 summary), so a truncated log is incomplete data, not a
+/// result. The message says "truncated" explicitly — the model and the
+/// user see why, instead of a silently wrong parse.
+fn check_stderr_truncation(cap: &Capture, tool: &str) -> Result<(), ToolError> {
+	if cap.stderr_truncated {
+		return Err(ToolError::new(
+			crate::error::CODE_BACKEND,
+			format!(
+				"{tool}: ffmpeg stderr exceeded the {MAX_CAPTURE_BYTES}-byte capture cap \
+				 and was truncated — the analysis log is incomplete. Analyze a shorter interval."
+			),
+		)
+		.with_tool(tool));
+	}
+	Ok(())
 }
 
 /// Runs ffmpeg and requires a zero exit; on failure the message carries the
@@ -532,6 +631,7 @@ pub fn run_checked_within(
 		}
 		None => run_within(args, run, tool, None)?,
 	};
+	check_stderr_truncation(&cap, tool)?;
 	if cap.code == Some(0) {
 		return Ok(cap);
 	}
@@ -838,7 +938,8 @@ mod tests {
 			assert_eq!(
 				read_capped(
 					&mut std::io::repeat(0).take((MAX_CAPTURE_BYTES + extra) as u64),
-					&mut buf
+					&mut buf,
+					None,
 				)
 				.unwrap(),
 				extra != 0
@@ -847,7 +948,7 @@ mod tests {
 	}
 	#[cfg(unix)]
 	#[test]
-	fn partial_markers_and_loudness_logs_fail_even_on_clean_exit() {
+	fn truncated_marker_logs_are_flagged_even_on_clean_exit() {
 		for label in ["scene", "loudness"] {
 			let child = std::process::Command::new("sh")
 				.args([
@@ -858,15 +959,69 @@ mod tests {
 				.stderr(Stdio::piped())
 				.spawn()
 				.unwrap();
-			assert!(wait_bounded(child, Duration::from_secs(5), label, label, None).is_err());
+			// The cut is not a wait failure any more: it travels as a
+			// flag so the caller can say "truncated" instead of losing
+			// the distinction between "held open" and "cut at the cap".
+			let output = wait_bounded(child, Duration::from_secs(5), label, label, None)
+				.expect("a clean exit with a cut stream must not fail the wait");
+			assert!(output.status.success(), "{label} exits 0");
+			assert!(
+				output.stderr_truncated,
+				"{label}: the 9 MiB stderr past the cap must be flagged"
+			);
+			assert!(!output.stdout_truncated, "{label}: stdout was empty");
 		}
+	}
+
+	/// Over-cap output on a clean exit: the call succeeds, the flag is
+	/// set, and the buffer stops exactly at the cap.
+	#[cfg(unix)]
+	#[test]
+	fn over_cap_output_is_flagged_not_failed() {
+		let child = std::process::Command::new("sh")
+			.arg("-c")
+			// 9 MiB of stdout, just past the 8 MiB cap; exits 0.
+			.arg("head -c 9000000 /dev/zero | tr '\\0' a")
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped())
+			.spawn()
+			.expect("spawn sh");
+		let output = wait_bounded(child, Duration::from_secs(10), "cap", "cap", None)
+			.expect("truncation must not fail the wait");
+		assert!(output.status.success());
+		assert!(output.stdout_truncated, "stdout cap must be flagged");
+		assert!(!output.stderr_truncated, "empty stderr is not truncated");
+		assert_eq!(output.stdout.len(), MAX_CAPTURE_BYTES, "capped exactly");
+	}
+
+	/// `run_checked` refuses a truncated stderr with an explicit
+	/// "truncated" message (the analysis log would be incomplete).
+	#[test]
+	fn run_checked_refuses_a_truncated_stderr() {
+		let mut cap = Capture {
+			code: Some(0),
+			out: String::new(),
+			err: String::new(),
+			truncated: false,
+			stderr_truncated: false,
+		};
+		check_stderr_truncation(&cap, "analysis.loudness").expect("intact stderr passes");
+		cap.stderr_truncated = true;
+		cap.truncated = true;
+		let err = check_stderr_truncation(&cap, "analysis.loudness").expect_err("cut log fails");
+		assert_eq!(err.code, crate::error::CODE_BACKEND);
+		assert!(
+			err.message.contains("truncated"),
+			"the message must say truncated: {}",
+			err.message
+		);
 	}
 	#[test]
 	fn read_capped_drains_to_eof_and_caps_cleanly() {
 		let big = vec![b'x'; MAX_CAPTURE_BYTES + 4096];
 		let mut cursor = std::io::Cursor::new(big);
 		let mut buf = Vec::new();
-		read_capped(&mut cursor, &mut buf).expect("drain");
+		read_capped(&mut cursor, &mut buf, None).expect("drain");
 		assert_eq!(
 			buf.len(),
 			MAX_CAPTURE_BYTES,
@@ -878,6 +1033,33 @@ mod tests {
 			MAX_CAPTURE_BYTES + 4096,
 			"reader must be drained past the cap"
 		);
+	}
+
+	/// A silent non-blocking pipe (no data, no EOF — a descendant holds
+	/// the write end) ends at the deadline instead of blocking forever:
+	/// this is the bounded exit wait_bounded wires in for its readers.
+	#[cfg(unix)]
+	#[test]
+	fn read_capped_honors_its_deadline_on_a_silent_pipe() {
+		let (mut reader, _writer) = std::io::pipe().expect("pipe");
+		use std::os::unix::io::AsRawFd;
+		unsafe {
+			libc::fcntl(reader.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+		}
+		let mut buf = Vec::new();
+		let started = Instant::now();
+		let err = read_capped(
+			&mut reader,
+			&mut buf,
+			Some(Instant::now() + Duration::from_millis(120)),
+		)
+		.expect_err("no data, no EOF: the deadline must end the read");
+		assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+		assert!(
+			started.elapsed() < Duration::from_secs(2),
+			"the read must end near the deadline, not hang"
+		);
+		assert!(buf.is_empty(), "no bytes arrived");
 	}
 
 	/// End-to-end: a child that writes far past the cap exits normally
@@ -896,7 +1078,7 @@ mod tests {
 			.expect("spawn sh");
 		let mut pipe = child.stdout.take().expect("stdout piped");
 		let mut buf = Vec::new();
-		read_capped(&mut pipe, &mut buf).expect("drain");
+		read_capped(&mut pipe, &mut buf, None).expect("drain");
 		let status = child.wait().expect("wait");
 		assert_eq!(status.code(), Some(0), "child must exit 0, not SIGPIPE");
 		assert_eq!(buf.len(), MAX_CAPTURE_BYTES, "buffer capped at MAX");
@@ -956,7 +1138,7 @@ mod tests {
 			.expect("spawn powershell");
 		let mut pipe = child.stdout.take().expect("stdout piped");
 		let mut buf = Vec::new();
-		read_capped(&mut pipe, &mut buf).expect("drain");
+		read_capped(&mut pipe, &mut buf, None).expect("drain");
 		let status = child.wait().expect("wait");
 		assert!(status.success(), "child must exit 0: {status:?}");
 		assert_eq!(buf.len(), MAX_CAPTURE_BYTES, "buffer capped at MAX");
