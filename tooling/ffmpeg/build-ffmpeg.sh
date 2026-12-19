@@ -66,7 +66,8 @@ while [ $# -gt 0 ]; do
 done
 export MSVC
 
-have_pkg() { pkg-config --exists "$1" 2>/dev/null; }
+PKG_CONFIG="${PKG_CONFIG:-pkg-config}"
+have_pkg() { "$PKG_CONFIG" --exists "$1" 2>/dev/null; }
 
 OS="$(uname -s)"
 
@@ -107,6 +108,7 @@ FLAGS=(
 	# Static closure: probe with --static so the installed .pc files
 	# carry the full transitive link line (Libs.private) that
 	# crates/oak-ffmpeg-link/build.rs forwards to cargo.
+	"--pkg-config=$PKG_CONFIG"
 	--pkg-config-flags=--static
 	# lame ships no .pc file; every external lives in this prefix.
 	"--extra-cflags=-I$PREFIX/include"
@@ -162,17 +164,18 @@ case "$OS" in
 		;;
 esac
 # NVIDIA (ffnvcodec headers are distribution-free; enable when present).
-if [ -d /usr/local/cuda ] || pkg-config --exists ffnvcodec 2>/dev/null; then
+if [ -d /usr/local/cuda ] || have_pkg ffnvcodec; then
 	FLAGS+=(--enable-nvdec --enable-nvenc --enable-cuda-llvm)
 	echo "  + nvdec/nvenc/cuda"
 else
 	echo "  - nvdec/nvenc/cuda (no ffnvcodec headers)"
 fi
-if have_pkg libvpl; then
+# FFmpeg 8.1 asks pkg-config for vpl >= 2.6, not libvpl.
+if have_pkg 'vpl >= 2.6'; then
 	FLAGS+=(--enable-libvpl)
 	echo "  + Intel QSV (libvpl)"
 else
-	echo "  - Intel QSV (no libvpl)"
+	echo "  - Intel QSV (no vpl >= 2.6)"
 fi
 if [ -f /usr/include/AMF/core/Factory.h ] || [ -f /ucrt64/include/AMF/core/Factory.h ] || [ -f /mingw64/include/AMF/core/Factory.h ]; then
 	FLAGS+=(--enable-amf)

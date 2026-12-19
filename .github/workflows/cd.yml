@@ -181,7 +181,8 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          export PATH="/c/msys64/usr/bin:$PATH"
+          export MSYSTEM=UCRT64
+          export PATH="/c/msys64/usr/bin:/c/msys64/ucrt64/bin:$PATH"
           tooling/install-deps.sh
 
       - name: Install pkg-config (Windows)
@@ -189,7 +190,7 @@ jobs:
         shell: pwsh
         run: |
           C:\msys64\usr\bin\pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-pkgconf
-          "PKG_CONFIG=C:\msys64\ucrt64\bin\pkgconf.exe" >> $env:GITHUB_ENV
+          "PKG_CONFIG=C:/msys64/ucrt64/bin/pkgconf.exe" >> $env:GITHUB_ENV
 
       # ------------------------------------------------------------------
       # FFmpeg — built from source on every platform, every codec library
@@ -200,10 +201,29 @@ jobs:
       # ran above; tooling/ffmpeg/build-ffmpeg.sh below); the release
       # policy is a from-scratch build, so nothing is restored from a
       # cache here.
+      # openKylin does not ship libvpl-dev on every architecture. Keep
+      # the dispatcher static so the DEB does not require a missing package.
+      - name: Supply oneVPL when unavailable (openKylin)
+        if: matrix.distro == 'openkylin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if pkg-config --exists 'vpl >= 2.6'; then exit 0; fi
+          prefix="$PWD/.cache/onevpl"
+          git clone --depth=1 --branch v2.14.0 https://github.com/intel/libvpl.git .cache/onevpl-src
+          test "$(git -C .cache/onevpl-src rev-parse HEAD)" = 025d43d086a3e663184cb49febe86152bf05409f
+          cmake -S .cache/onevpl-src -B .cache/onevpl-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF
+          cmake --build .cache/onevpl-build --parallel 4
+          cmake --install .cache/onevpl-build
+          test -f "$prefix/lib/libvpl.a"
+          test -f "$prefix/lib/pkgconfig/vpl.pc"
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Build FFmpeg
         if: matrix.platform != 'windows'
         shell: bash
-        run: tooling/ffmpeg/build-ffmpeg.sh --shared
+        run: tooling/ffmpeg/build-ffmpeg.sh
 
       - name: Build static FFmpeg (Windows)
         if: matrix.platform == 'windows'
@@ -214,13 +234,19 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          export PATH="/c/msys64/usr/bin:$PATH"
+          # Keep MSVC link.exe ahead of the MSYS coreutils namesake.
+          export PATH="$PATH:/c/msys64/usr/bin:/c/msys64/ucrt64/bin"
           tooling/ffmpeg/build-ffmpeg.sh --msvc
 
       - name: Verify hardware codec support
         shell: bash
         run: |
-          config=".cache/ffmpeg/ffbuild/config.mak"
+          # configure writes enabled Make variables as =yes in the source tree.
+          config=".cache/ffmpeg-src/ffbuild/config.mak"
+          if [ ! -f "$config" ]; then
+            echo "FFmpeg configure output not found: $config" >&2
+            exit 1
+          fi
           case "${{ matrix.platform }}" in
             linux)
               required="CONFIG_VAAPI CONFIG_LIBVPL"
@@ -233,18 +259,12 @@ jobs:
               ;;
           esac
           for flag in $required; do
-            grep -q "^${flag}=1" "$config" || {
+            grep -Fxq "${flag}=yes" "$config" || {
               echo "missing required hardware codec flag: $flag"
               exit 1
             }
           done
           grep -E '^CONFIG_(NVENC|NVDEC|QSV|AMF|VAAPI|LIBVPL|D3D11VA|DXVA2|MEDIAFOUNDATION|VIDEOTOOLBOX)=' "$config" || true
-
-      - name: Verify static FFmpeg linkage (Linux)
-        if: matrix.platform == 'linux'
-        shell: bash
-        run: |
-          ! ldd target/release/libquercus_engine.so | grep -E 'libav(codec|format|device|util|filter|swscale|swresample)'
 
       # ------------------------------------------------------------------
       # Build environment
@@ -265,7 +285,7 @@ jobs:
           bash tooling/ocio-env.sh >> "$GITHUB_ENV"
           ffmpeg="$PWD/.cache/ffmpeg"
           echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
           echo "$ffmpeg/bin" >> "$GITHUB_PATH"
 
@@ -278,7 +298,7 @@ jobs:
           bash tooling/ocio-env.sh >> "$GITHUB_ENV"
           ffmpeg="$PWD/.cache/ffmpeg"
           echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
           echo "DYLD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
           echo "$ffmpeg/bin" >> "$GITHUB_PATH"
 
@@ -323,6 +343,19 @@ jobs:
       - name: Build (release)
         run: cargo build --release --locked
 
+      - name: Verify static FFmpeg linkage (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for bin in target/release/{oak-editor,oak-cli,quercus-worker}; do
+            deps=$(ldd "$bin")
+            if grep -E 'lib(av(codec|format|device|util|filter)|swscale|swresample)\.so|=> not found' <<<"$deps"; then
+              echo "Unexpected runtime dependency in $bin" >&2
+              exit 1
+            fi
+          done
+
       # ------------------------------------------------------------------
       # Package
       # ------------------------------------------------------------------
@@ -334,6 +367,9 @@ jobs:
           # The release version lives in [workspace.package] of the root
           # Cargo.toml (single source of truth; tags do not carry it).
           VERSION=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          case "${{ matrix.distro }}" in
+            debian|openkylin) tooling/package/test-deb-version.sh ;;
+          esac
           case "${{ matrix.distro }}" in
             debian)
               # The general Debian-family package, labeled "+debian".

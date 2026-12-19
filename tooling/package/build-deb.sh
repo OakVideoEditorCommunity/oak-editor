@@ -20,7 +20,7 @@
 # of the build distro), and pack with dpkg-deb. Run from the repo root
 # after `cargo build --release`.
 #
-# Usage: tooling/package/build-deb.sh <version> [<variant>]
+# Usage: tooling/package/build-deb.sh <version> [<variant>] [--print-version]
 #   <variant> marks the build distro in the package version and file name:
 #   CD passes "debian" for the general build and "openkylin" for the
 #   openKylin builds. The "+" suffix is valid Debian version syntax and
@@ -29,10 +29,20 @@ set -euo pipefail
 
 VERSION="${1:?usage: build-deb.sh <version> [<variant>]}"
 VARIANT="${2:-}"
+# A literal '-' starts a Debian revision and sorts above the final
+# release. Convert only the prerelease part before appending the channel.
+DEB_VERSION="${VERSION%%-*}"
+if [[ "$VERSION" == *-* ]]; then
+	prerelease="${VERSION#*-}"
+	DEB_VERSION+="~${prerelease//-/.}"
+fi
 if [ -n "$VARIANT" ]; then
-	DEB_VERSION="${VERSION}+${VARIANT}"
-else
-	DEB_VERSION="$VERSION"
+	DEB_VERSION+="+${VARIANT}"
+fi
+dpkg --validate-version "$DEB_VERSION"
+if [[ "${3:-}" == --print-version ]]; then
+	printf '%s\n' "$DEB_VERSION"
+	exit 0
 fi
 ARCH="$(dpkg --print-architecture)"
 STAGING=target/pkg/deb
