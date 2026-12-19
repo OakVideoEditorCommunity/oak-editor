@@ -364,6 +364,20 @@ jobs:
       # Default dynamic CRT on Windows: the vendored OCIO is compiled /MD,
       # so forcing Rust to /MT fails with LNK2038 'RuntimeLibrary'
       # mismatch; the redistributable DLLs ship with the installer below.
+      - name: Use native C char pointers for OpenColorIO
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        shell: bash
+        run: bash tooling/package/prepare-ocio-arm64.sh
+
+      - name: Match FFmpeg import libraries and increase the bindgen stack
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          # The BtbN shared distribution provides import libraries.
+          sed -i 's/, features = \["ffmpeg-static"\]//g' crates/{oak-app,oak-cli}/Cargo.toml examples/sdk_editor/Cargo.toml
+          if grep -q ffmpeg-static crates/{oak-app,oak-cli}/Cargo.toml examples/sdk_editor/Cargo.toml; then exit 1; fi
+          echo 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS=-C link-arg=/STACK:33554432' >> "$GITHUB_ENV"
+
       - name: Build (release)
         run: cargo build --release --locked
 
