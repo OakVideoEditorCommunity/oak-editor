@@ -763,8 +763,14 @@ pub struct AiAssistantPanel<E: AppEngine> {
 	/// failed run can be retried without retyping — U2-2).
 	last_user_message: Option<String>,
 	/// A line composed while a run was busy: fired automatically when
-	/// the run finishes (U2-3, the queue holds at most one line).
+	/// the run finishes (U2-3, the queue holds at most one line). It is
+	/// already shown as a user bubble the moment it is queued, so the
+	/// flush must not push it twice.
 	queued_message: Option<String>,
+	/// True when the current `queued_message` replaced an earlier
+	/// queued line: the strip says so, because the replaced line stays
+	/// visible in the transcript but will never be sent (P2-1).
+	queued_replaced: bool,
 	/// Tool-bubble details the user expanded (U3-1): the index set of
 	/// details currently shown in full instead of one truncated line.
 	expanded_details: std::collections::HashSet<usize>,
@@ -814,6 +820,7 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			progress_text: None,
 			last_user_message: None,
 			queued_message: None,
+			queued_replaced: false,
 			expanded_details: std::collections::HashSet::new(),
 			error_detail: None,
 			show_settings: false,
@@ -987,6 +994,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		self.error = None;
 		self.copied = None;
 		self.pending_new_session = false;
+		// A new conversation must not inherit the previous one's
+		// expanded tool details (they index bubbles that no longer exist).
+		self.expanded_details.clear();
 		set_input_text(&self.input, "", cx);
 		cx.notify();
 	}
@@ -1017,11 +1027,28 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 	/// reading the composer back in the same tick would see stale text
 	/// (U2-2/U2-3).
 	fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
-		// Busy ⇒ queue (U2-3): the composer stays editable during a run;
-		// the queued line (at most one) fires from `on_agent_done`.
+		self.send_line(text, false, cx);
+	}
+
+	/// The send path with an explicit "already in the transcript" flag:
+	/// the composer and retry hand a fresh line (`shown = false`, push
+	/// it), while the post-run queue flush re-sends a line that was
+	/// already shown when it was queued (`shown = true`, no second
+	/// bubble — P2-1).
+	fn send_line(&mut self, text: String, shown: bool, cx: &mut Context<Self>) {
+		// Busy ⇒ queue (U2-3): the composer stays editable during a
+		// run. The line lands in the transcript immediately — the user
+		// always sees what they sent — and the strip reports the queue
+		// (or that this line replaced an earlier queued one, which stays
+		// visible but will never fire). The queued line (at most one)
+		// fires from `on_agent_done`.
 		if self.busy {
 			if !text.is_empty() {
-				self.queued_message = Some(text);
+				if !shown {
+					self.bubbles.push(Bubble::User(text.clone()));
+					set_input_text(&self.input, "", cx);
+				}
+				self.queued_replaced = self.queued_message.replace(text).is_some();
 				cx.notify();
 			}
 			return;
@@ -1085,10 +1112,14 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			self.agent = None;
 		}
 
-		self.bubbles.push(Bubble::User(text.clone()));
+		// The transcript entry: a queued line was already shown when it
+		// was queued (P2-1), so only a fresh line is pushed here.
+		if !shown {
+			self.bubbles.push(Bubble::User(text.clone()));
+			set_input_text(&self.input, "", cx);
+		}
 		// Kept for one-click retry after a failure (U2-2).
 		self.last_user_message = Some(text.clone());
-		set_input_text(&self.input, "", cx);
 		self.busy = true;
 		self.error = None;
 		self.error_detail = None;
@@ -1299,7 +1330,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		// already closing over their channels, so nothing races this
 		// synchronous restart.
 		if let Some(queued) = self.queued_message.take() {
-			self.send_text(queued, cx);
+			// `shown = true`: the bubble is already in the transcript
+			// from when the line was queued (P2-1).
+			self.send_line(queued, true, cx);
 		}
 		cx.notify();
 	}
@@ -1311,6 +1344,13 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			return;
 		};
 		self.send_text(text, cx);
+	}
+
+	/// Fills the composer with an empty-state example prompt (the
+	/// examples are tappable shortcuts, not sent lines).
+	pub fn use_example(&mut self, text: &str, cx: &mut Context<Self>) {
+		set_input_text(&self.input, text, cx);
+		cx.notify();
 	}
 
 	/// Toggles the full/one-line state of a tool bubble's detail (U3-1).
@@ -1361,6 +1401,7 @@ pub fn strip_body(
 	progress: Option<&str>,
 	error: Option<&str>,
 	error_detail: Option<&str>,
+	queued: Option<bool>,
 ) -> Option<String> {
 	if !configured {
 		return Some(crate::i18n::tr("ai.not_configured").to_owned());
@@ -1376,6 +1417,19 @@ pub fn strip_body(
 		}
 		return Some(text);
 	}
+	// P2-1: while a line waits in the queue the strip says so — and
+	// says it when this line replaced an earlier queued one (which
+	// stays in the transcript but will never be sent).
+	if let Some(replaced) = queued {
+		return Some(
+			crate::i18n::tr(if replaced {
+				"ai.queued_replaced"
+			} else {
+				"ai.queued"
+			})
+			.to_owned(),
+		);
+	}
 	if busy {
 		return Some(busy_text(progress));
 	}
@@ -1388,9 +1442,10 @@ fn status_strip(
 	progress: Option<&str>,
 	error: Option<&str>,
 	error_detail: Option<&str>,
+	queued: Option<bool>,
 	colors: &Colors,
 ) -> gpui_kit::Div {
-	let body = strip_body(configured, busy, progress, error, error_detail);
+	let body = strip_body(configured, busy, progress, error, error_detail, queued);
 	let Some(body) = body else {
 		return div().min_w_0();
 	};
@@ -1673,7 +1728,6 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 							.into_iter()
 							.map(|key| {
 								let text = crate::i18n::tr(key).to_owned();
-								let panel = this.clone();
 								div()
 									.id(format!("ai-assistant-{key}"))
 									.px_3()
@@ -1684,11 +1738,14 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 									.text_color(colors.disabled)
 									.text_xs()
 									.child(text.clone())
-									.on_click(move |_: &ClickEvent, _window, cx| {
-										panel.update(cx, |panel, cx| {
-											set_input_text(&panel.input, &text, cx);
-											cx.notify();
-										});
+									.on_click({
+										let text = text.clone();
+										let panel = this.clone();
+										move |_: &ClickEvent, _window, cx| {
+											panel.update(cx, |panel, cx| {
+												panel.use_example(&text, cx);
+											});
+										}
 									})
 									.into_any_element()
 							}),
@@ -1724,6 +1781,7 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 			self.progress_text.as_deref(),
 			error.as_deref(),
 			self.error_detail.as_deref(),
+			self.queued_message.as_ref().map(|_| self.queued_replaced),
 			colors,
 		);
 		let strip: AnyElement = if configured {

@@ -113,8 +113,10 @@ pub struct AgentReport {
 	pub readback_failures: usize,
 	pub readback_skipped: usize,
 	/// Set when the loop stopped at a round boundary because a cancel
-	/// request landed (tab closed / Stop pressed): no tool ran after
-	/// the request, so no undo group is open — the stack is free.
+	/// request landed (tab closed / Stop pressed): the previous round's
+	/// undo group is already committed and the next round never starts,
+	/// so at the boundary there is no *uncommitted* undo group — the
+	/// stack frees immediately.
 	pub cancelled: bool,
 }
 

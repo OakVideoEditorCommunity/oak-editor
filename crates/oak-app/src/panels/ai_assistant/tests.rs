@@ -167,6 +167,7 @@ fn strip_body_appends_the_error_detail() {
 		None,
 		Some("AI_API_ERROR"),
 		Some("HTTP 429 from provider"),
+		None,
 	)
 	.expect("error body");
 	assert!(
@@ -177,9 +178,11 @@ fn strip_body_appends_the_error_detail() {
 		with.contains("HTTP 429 from provider"),
 		"adds the facts: {with}"
 	);
-	let without = strip_body(true, false, None, Some("AI_API_ERROR"), None).expect("category only");
+	let without =
+		strip_body(true, false, None, Some("AI_API_ERROR"), None, None).expect("category only");
 	assert_eq!(without, crate::i18n::tr("ai.error.api"));
-	let busy = strip_body(true, true, Some("[1/2 50%] round"), None, None).expect("busy body");
+	let busy =
+		strip_body(true, true, Some("[1/2 50%] round"), None, None, None).expect("busy body");
 	assert!(
 		busy.contains("[1/2 50%] round"),
 		"progress rides along: {busy}"
@@ -3004,4 +3007,135 @@ async fn queue_retry_and_detail_toggle_mechanics(cx: &mut TestAppContext) {
 			assert!(panel.expanded_details.is_empty(), "second click collapses");
 		});
 	});
+}
+
+/// P2-1: a queued line is visible the moment it is queued (bubble in
+/// the transcript, composer cleared), a second queued line replaces
+/// the first with a stated notice, and both lines stay visible — the
+/// strip names the queue and the replacement.
+#[gpui_kit::test]
+async fn queued_lines_are_visible_and_replacement_is_stated(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+
+	// First line while busy: shown at once, composer cleared, no
+	// replacement flag.
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.busy = true;
+			set_input_text(&panel.input, "first line", cx);
+		});
+	});
+	cx.run_until_parked();
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.send(cx);
+			assert_eq!(panel.queued_message.as_deref(), Some("first line"));
+			assert!(
+				panel
+					.bubbles
+					.iter()
+					.any(|b| matches!(b, Bubble::User(t) if t == "first line")),
+				"the queued line must be visible at once"
+			);
+			assert!(!panel.queued_replaced, "the first queue has no predecessor");
+		});
+	});
+	cx.run_until_parked();
+	assert_eq!(
+		cx.update(|app| panel.read(app).input.read(app).value()),
+		"",
+		"the deferred composer clear must have landed"
+	);
+
+	// The strip names the queue, and the replacement, verbatim from i18n.
+	let queued = strip_body(true, true, Some("[1/2] round"), None, None, Some(false));
+	assert_eq!(
+		queued.as_deref(),
+		Some(crate::i18n::tr("ai.queued")),
+		"strip says the line is queued"
+	);
+	let replaced = strip_body(true, true, None, None, None, Some(true));
+	assert_eq!(
+		replaced.as_deref(),
+		Some(crate::i18n::tr("ai.queued_replaced")),
+		"strip must state that the previous queued line was not sent"
+	);
+
+	// Second line replaces the first: both stay visible, flag raised.
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			set_input_text(&panel.input, "second line", cx)
+		});
+	});
+	cx.run_until_parked();
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.send(cx);
+			assert_eq!(
+				panel.queued_message.as_deref(),
+				Some("second line"),
+				"the queue holds the latest line"
+			);
+			assert!(panel.queued_replaced, "the replacement must be flagged");
+			let users: Vec<&str> = panel
+				.bubbles
+				.iter()
+				.filter_map(|b| match b {
+					Bubble::User(t) => Some(t.as_str()),
+					_ => None,
+				})
+				.collect();
+			assert_eq!(
+				users,
+				vec!["first line", "second line"],
+				"both lines stay visible — nothing silently disappears"
+			);
+		});
+	});
+}
+
+/// A new conversation drops expanded tool details (they index bubbles
+/// that no longer exist), and an empty-state example fills the
+/// composer through the same method the tap uses.
+#[gpui_kit::test]
+async fn clear_drops_expanded_details_and_example_fills_the_composer(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.toggle_detail(2);
+			assert!(panel.expanded_details.contains(&2), "precondition");
+			panel.clear_conversation(cx);
+			assert!(
+				panel.expanded_details.is_empty(),
+				"a fresh conversation must not inherit expanded details"
+			);
+			panel.use_example("example prompt", cx);
+		});
+	});
+	cx.run_until_parked();
+	assert_eq!(
+		cx.update(|app| panel.read(app).input.read(app).value()),
+		"example prompt",
+		"the tapped example must land in the composer"
+	);
 }

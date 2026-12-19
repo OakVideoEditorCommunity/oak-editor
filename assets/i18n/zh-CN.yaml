@@ -222,6 +222,8 @@
 "ai.busy": "正在思考…"
 "ai.stop": "停止"
 "ai.retry": "重试"
+"ai.queued": "已排队——本轮结束后自动发送"
+"ai.queued_replaced": "新的排队消息已替换上一条——上一条未发送"
 "ai.empty": "开始一段对话吧"
 "ai.example.1": "把第一个片段裁到 5 秒"
 "ai.example.2": "给开头加淡入"

@@ -222,6 +222,8 @@
 "ai.busy": "Pensando…"
 "ai.stop": "Parar"
 "ai.retry": "Tentar novamente"
+"ai.queued": "Na fila — envia quando esta execução terminar"
+"ai.queued_replaced": "A nova mensagem na fila substituiu a anterior — a anterior não foi enviada"
 "ai.empty": "Inicie uma conversa"
 "ai.example.1": "Corta o primeiro clipe para 5 segundos"
 "ai.example.2": "Adiciona uma entrada gradual ao início"

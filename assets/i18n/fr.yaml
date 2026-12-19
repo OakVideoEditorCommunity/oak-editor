@@ -222,6 +222,8 @@
 "ai.busy": "Réflexion en cours…"
 "ai.stop": "Arrêter"
 "ai.retry": "Réessayer"
+"ai.queued": "En file d’attente — s’envoie à la fin de cette exécution"
+"ai.queued_replaced": "Le nouveau message en file a remplacé le précédent — le précédent n’a pas été envoyé"
 "ai.empty": "Commencez une conversation"
 "ai.example.1": "Raccourcir le premier clip à 5 secondes"
 "ai.example.2": "Ajouter un fondu en début de vidéo"

@@ -222,6 +222,8 @@
 "ai.busy": "Thinking…"
 "ai.stop": "Stop"
 "ai.retry": "Retry"
+"ai.queued": "Queued — sends when this run finishes"
+"ai.queued_replaced": "New queued message replaced the previous one — the previous one was not sent"
 "ai.empty": "Start a conversation"
 "ai.example.1": "Trim the first clip to 5 seconds"
 "ai.example.2": "Add a fade-in to the opening"

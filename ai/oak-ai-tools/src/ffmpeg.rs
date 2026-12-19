@@ -408,9 +408,14 @@ pub fn wait_bounded(
 	let mut stderr = child.stderr.take();
 	// The reader threads drain both pipes while we wait: without them a
 	// chatty child fills the pipe and deadlocks against `try_wait`.
-	// Non-blocking reads + a hard deadline: a descendant that outlives
-	// the child and holds the pipe open must not pin the thread forever
-	// — silence ends the read at the deadline (bounded exit).
+	// Non-blocking reads + a hard deadline — **unix only**: a
+	// descendant that outlives the child and holds the pipe open must
+	// not pin the thread forever — silence ends the read at the
+	// deadline (bounded exit). Without the `cfg(unix)` guard the
+	// non-blocking flag would not compile on Windows; non-unix keeps
+	// the original blocking read, where a silent descendant can still
+	// hold this reader past the deadline (pre-existing Windows
+	// behaviour, unchanged by this fix).
 	#[cfg(unix)]
 	{
 		use std::os::unix::io::AsRawFd;

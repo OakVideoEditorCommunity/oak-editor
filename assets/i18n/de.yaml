@@ -222,6 +222,8 @@
 "ai.busy": "Denke nach…"
 "ai.stop": "Stopp"
 "ai.retry": "Erneut"
+"ai.queued": "In die Warteschlange gelegt — wird gesendet, sobald dieser Lauf endet"
+"ai.queued_replaced": "Neue Warteschlangen-Nachricht ersetzt die vorherige — die vorherige wurde nicht gesendet"
 "ai.empty": "Beginnen Sie ein Gespräch"
 "ai.example.1": "Den ersten Clip auf 5 Sekunden kürzen"
 "ai.example.2": "Einen Einblendung am Anfang hinzufügen"
