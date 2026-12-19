@@ -99,6 +99,17 @@ pub fn error_i18n_key(code: &str) -> &'static str {
 		// without `ai/schema/tools`): the AI face degrades with this
 		// code instead of panicking on first use.
 		"SCHEMA_LOAD_FAILED" => "ai.error.schema_load",
+		// Tool-layer codes that used to fall through to `unknown` (U3-1):
+		// each group gets the wording a user can act on.
+		"TRANSACTION_FAILED" | "NOTHING_TO_UNDO" | "STATE_ERROR" => "ai.error.engine_state",
+		"IO_ERROR" => "ai.error.io",
+		"INVALID_PARAMS" | "SCHEMA_VALIDATION_FAILED" | "TIMECODE_INVALID" => {
+			"ai.error.bad_request"
+		}
+		"NOT_FOUND" | "UNKNOWN_TOOL" => "ai.error.tool_missing",
+		"OUTDIR_NOT_ALLOWED" => "ai.error.outdir",
+		"BACKEND_FAILED" | "INTERNAL_ERROR" => "ai.error.engine_failed",
+		"UNSUPPORTED" => "ai.error.unsupported",
 		_ => "ai.error.unknown",
 	}
 }
@@ -125,10 +136,18 @@ pub fn outcome_i18n_key(outcome: &str) -> &'static str {
 	}
 }
 
-/// Whether the send button is enabled: v1 allows exactly one run at a time
-/// and needs a key plus a non-empty draft.
-pub fn can_send(busy: bool, configured: bool, draft_nonempty: bool) -> bool {
-	!busy && configured && draft_nonempty
+/// Whether the send button is enabled: v1 needs a key plus a non-empty
+/// draft. Busy no longer blocks — a send during a run queues the line
+/// and fires it when the run ends (U2-3).
+pub fn can_send(configured: bool, draft_nonempty: bool) -> bool {
+	configured && draft_nonempty
+}
+
+/// The Enter key sends (U2-1): plain Enter with no pending confirm, so
+/// Shift+Enter is left to the composer and Enter during the new-session
+/// prompt stays the prompt's business.
+pub fn enter_sends(key: &str, shift: bool, pending_confirm: bool) -> bool {
+	key == "enter" && !shift && !pending_confirm
 }
 
 /// Strips Markdown markers so a bubble can be copied as readable plain text.
@@ -740,6 +759,19 @@ pub struct AiAssistantPanel<E: AppEngine> {
 	/// The latest progress line (`[2/5 40%] round`), shown in the strip
 	/// while busy; cleared when a new run starts.
 	progress_text: Option<String>,
+	/// The last line the user actually sent (kept across runs so a
+	/// failed run can be retried without retyping — U2-2).
+	last_user_message: Option<String>,
+	/// A line composed while a run was busy: fired automatically when
+	/// the run finishes (U2-3, the queue holds at most one line).
+	queued_message: Option<String>,
+	/// Tool-bubble details the user expanded (U3-1): the index set of
+	/// details currently shown in full instead of one truncated line.
+	expanded_details: std::collections::HashSet<usize>,
+	/// The free-form text behind the last error code (status/provider
+	/// for API errors), appended to the strip so the message carries
+	/// the facts instead of only the category (U3-1).
+	error_detail: Option<String>,
 }
 
 impl<E: AppEngine> AiAssistantPanel<E> {
@@ -780,6 +812,10 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			cancel_flag: None,
 			progress_rx: None,
 			progress_text: None,
+			last_user_message: None,
+			queued_message: None,
+			expanded_details: std::collections::HashSet::new(),
+			error_detail: None,
 			show_settings: false,
 			secrets: Box::new(crate::ai::secrets::KeyringStore),
 			secrets_writer: Box::new(crate::ai::secrets::KeyringStore),
@@ -972,7 +1008,25 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 	/// first frame never waits on the network.
 	fn send(&mut self, cx: &mut Context<Self>) {
 		let text = self.input.read(cx).value().trim().to_string();
-		if !can_send(self.busy, self.configured, !text.is_empty()) {
+		self.send_text(text, cx);
+	}
+
+	/// The send path itself, taking the line directly: `send` reads the
+	/// composer, while retry and the post-run queue flush hand over a
+	/// stored line — `set_input_text` defers through `cx.defer`, so
+	/// reading the composer back in the same tick would see stale text
+	/// (U2-2/U2-3).
+	fn send_text(&mut self, text: String, cx: &mut Context<Self>) {
+		// Busy ⇒ queue (U2-3): the composer stays editable during a run;
+		// the queued line (at most one) fires from `on_agent_done`.
+		if self.busy {
+			if !text.is_empty() {
+				self.queued_message = Some(text);
+				cx.notify();
+			}
+			return;
+		}
+		if !can_send(self.configured, !text.is_empty()) {
 			return;
 		}
 		// The key is read here, into memory only; a config error surfaces as
@@ -981,6 +1035,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			Ok(config) => config,
 			Err(err) => {
 				self.error = Some(err.code().to_string());
+				// The category alone drops the status/provider an API
+				// error carries; keep the full text for the strip (U3-1).
+				self.error_detail = Some(err.to_string());
 				cx.notify();
 				return;
 			}
@@ -993,6 +1050,7 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		if let Err(err) = oak_ai_tools::dispatch::try_default_schemas() {
 			log::error!("tool schema load failed: {err}");
 			self.error = Some(err.code.clone());
+			self.error_detail = Some(err.to_string());
 			cx.notify();
 			return;
 		}
@@ -1028,9 +1086,12 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		}
 
 		self.bubbles.push(Bubble::User(text.clone()));
+		// Kept for one-click retry after a failure (U2-2).
+		self.last_user_message = Some(text.clone());
 		set_input_text(&self.input, "", cx);
 		self.busy = true;
 		self.error = None;
+		self.error_detail = None;
 
 		// The conversation lives across runs: take it, run, hand it back.
 		// Under `Confirm` the run carries a live blocking confirmer: the
@@ -1229,9 +1290,34 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 					err.code()
 				)));
 				self.error = Some(err.code().to_string());
+				self.error_detail = Some(err.to_string());
 			}
 		}
+		// A line queued while busy fires now (U2-3): handed straight to
+		// the send path (the composer setter is deferred, so it must
+		// not be read back here). The finished run's pollers are
+		// already closing over their channels, so nothing races this
+		// synchronous restart.
+		if let Some(queued) = self.queued_message.take() {
+			self.send_text(queued, cx);
+		}
 		cx.notify();
+	}
+
+	/// One-click retry (U2-2): re-send the last user line through the
+	/// normal path without retyping. No-op when nothing was sent yet.
+	pub fn retry_last(&mut self, cx: &mut Context<Self>) {
+		let Some(text) = self.last_user_message.clone() else {
+			return;
+		};
+		self.send_text(text, cx);
+	}
+
+	/// Toggles the full/one-line state of a tool bubble's detail (U3-1).
+	pub fn toggle_detail(&mut self, index: usize) {
+		if !self.expanded_details.remove(&index) {
+			self.expanded_details.insert(index);
+		}
 	}
 
 	/// Shows the 「已复制」 confirmation on `index` for a moment, then clears
@@ -1266,24 +1352,58 @@ fn busy_text(progress: Option<&str>) -> String {
 }
 
 /// The status strip: setup guide (no key), busy notice, or last error.
+/// The strip's text: setup guide, error (category plus the concrete
+/// detail when there is one), busy line, or nothing. Split out from
+/// `status_strip` so the wording is testable without a `Colors`.
+pub fn strip_body(
+	configured: bool,
+	busy: bool,
+	progress: Option<&str>,
+	error: Option<&str>,
+	error_detail: Option<&str>,
+) -> Option<String> {
+	if !configured {
+		return Some(crate::i18n::tr("ai.not_configured").to_owned());
+	}
+	if let Some(code) = error {
+		let mut text = crate::i18n::tr(error_i18n_key(code)).to_owned();
+		// The category alone loses the status/provider an API error
+		// carries; append the concrete text when there is one (U3-1).
+		if let Some(detail) = error_detail
+			&& !detail.is_empty()
+		{
+			text = format!("{text} — {detail}");
+		}
+		return Some(text);
+	}
+	if busy {
+		return Some(busy_text(progress));
+	}
+	None
+}
+
 fn status_strip(
 	configured: bool,
 	busy: bool,
 	progress: Option<&str>,
 	error: Option<&str>,
+	error_detail: Option<&str>,
 	colors: &Colors,
 ) -> gpui_kit::Div {
-	let body = if !configured {
-		Some(crate::i18n::tr("ai.not_configured").to_owned())
-	} else if let Some(code) = error {
-		Some(crate::i18n::tr(error_i18n_key(code)).to_owned())
-	} else if busy {
-		Some(busy_text(progress))
-	} else {
-		None
-	};
+	let body = strip_body(configured, busy, progress, error, error_detail);
 	let Some(body) = body else {
 		return div().min_w_0();
+	};
+	// U3-2: an error must read as an error — its own warning colour,
+	// not the same text colour as a plain status. `Colors` has no red,
+	// so the hue is local to the panel (light/dark both clear 4.5:1
+	// against `container`).
+	let text_color = if error.is_some() && configured {
+		gpui_kit::rgb(0xc62828)
+	} else if configured {
+		colors.text
+	} else {
+		colors.disabled
 	};
 	// Header fix (see the `header` builder in `render`): the strip
 	// yields `min_w_0` and its text truncates, so a long status cannot
@@ -1297,11 +1417,7 @@ fn status_strip(
 		.bg(colors.container)
 		.text_xs()
 		.truncate()
-		.text_color(if configured {
-			colors.text
-		} else {
-			colors.disabled
-		})
+		.text_color(text_color)
 		.child(body)
 }
 
@@ -1388,6 +1504,7 @@ fn render_bubble<E: AppEngine>(
 	bubble: &Bubble,
 	colors: &Colors,
 	copied: bool,
+	expanded: bool,
 	panel: Entity<AiAssistantPanel<E>>,
 ) -> AnyElement {
 	match bubble {
@@ -1467,7 +1584,27 @@ fn render_bubble<E: AppEngine>(
 					.child(name.clone()),
 			)
 			.child(div().child(crate::i18n::tr(outcome_i18n_key(outcome))))
-			.child(div().truncate().child(detail.clone()))
+			.child({
+				// U3-1: one truncated line by default, full text (the
+				// stored, cap-bounded detail) once the row is clicked.
+				let detail_div = div()
+					.id(format!("ai-assistant-detail-{index}"))
+					.child(detail.clone());
+				let detail_div = if expanded {
+					detail_div
+				} else {
+					detail_div.truncate()
+				};
+				detail_div.on_click({
+					let panel = panel.clone();
+					move |_: &ClickEvent, _window, cx| {
+						panel.update(cx, |panel, cx| {
+							panel.toggle_detail(index);
+							cx.notify();
+						});
+					}
+				})
+			})
 			.child(copy_button::<E>(
 				index,
 				format!("{name}\n{detail}"),
@@ -1502,7 +1639,7 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 		let configured = self.configured;
 		let error = self.error.clone();
 		let draft_nonempty = !self.input.read(cx).value().trim().is_empty();
-		let enabled = can_send(busy, configured, draft_nonempty);
+		let enabled = can_send(configured, draft_nonempty);
 		let this = cx.entity();
 		// 「新会话」 is inert while a run is in flight (the run would refill
 		// the transcript right after the reset).
@@ -1522,6 +1659,41 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 					.text_color(colors.disabled)
 					.child(crate::i18n::tr("ai.empty").to_owned())
 					.into_any_element(),
+				// Empty-state examples (第7 条): tapping one fills the
+				// composer — a one-click way to see a real exchange.
+				div()
+					.flex()
+					.flex_col()
+					.items_center()
+					.gap_2()
+					.px_3()
+					.pb_6()
+					.children(
+						["ai.example.1", "ai.example.2", "ai.example.3"]
+							.into_iter()
+							.map(|key| {
+								let text = crate::i18n::tr(key).to_owned();
+								let panel = this.clone();
+								div()
+									.id(format!("ai-assistant-{key}"))
+									.px_3()
+									.py_1()
+									.rounded_md()
+									.border_1()
+									.border_color(colors.border)
+									.text_color(colors.disabled)
+									.text_xs()
+									.child(text.clone())
+									.on_click(move |_: &ClickEvent, _window, cx| {
+										panel.update(cx, |panel, cx| {
+											set_input_text(&panel.input, &text, cx);
+											cx.notify();
+										});
+									})
+									.into_any_element()
+							}),
+					)
+					.into_any_element(),
 			]
 		} else {
 			let snapshot = self.bubbles.clone();
@@ -1531,7 +1703,14 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 				.iter()
 				.enumerate()
 				.map(|(index, bubble)| {
-					render_bubble::<E>(index, bubble, &colors, copied == Some(index), panel.clone())
+					render_bubble::<E>(
+						index,
+						bubble,
+						colors,
+						copied == Some(index),
+						self.expanded_details.contains(&index),
+						panel.clone(),
+					)
 				})
 				.collect()
 		};
@@ -1544,7 +1723,8 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 			busy,
 			self.progress_text.as_deref(),
 			error.as_deref(),
-			&colors,
+			self.error_detail.as_deref(),
+			colors,
 		);
 		let strip: AnyElement = if configured {
 			strip.into_any_element()
@@ -1677,6 +1857,30 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 						move |_: &ClickEvent, _window, cx| {
 							this.update(cx, |this, cx| {
 								this.request_stop(cx);
+							});
+						}
+					}),
+			)
+		} else if self.error.is_some() && self.last_user_message.is_some() {
+			// U2-2: after a failed run, one click re-sends the last
+			// line — no retyping. Shown only where Stop is not.
+			header.child(
+				div()
+					.id("ai-assistant-retry")
+					.flex_shrink_0()
+					.px_3()
+					.py_1()
+					.rounded_md()
+					.bg(colors.container)
+					.border_1()
+					.border_color(colors.border)
+					.text_color(colors.text)
+					.child(crate::i18n::tr("ai.retry").to_owned())
+					.on_click({
+						let this = this.clone();
+						move |_: &ClickEvent, _window, cx| {
+							this.update(cx, |this, cx| {
+								this.retry_last(cx);
 							});
 						}
 					}),
@@ -1927,8 +2131,19 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 			// the mouse path; the keyboard path must reach them too, and at
 			// a narrow width they are the easy target to miss).
 			.on_key_down(cx.listener(move |this, event: &KeyDownEvent, _window, cx| {
-				if event.keystroke.key.as_str() == "escape" && this.pending_new_session {
+				let key = event.keystroke.key.as_str();
+				if key == "escape" && this.pending_new_session {
 					this.cancel_new_session(cx);
+				} else if enter_sends(
+					key,
+					event.keystroke.modifiers.shift,
+					this.pending_new_session,
+				) {
+					// U2-1: Enter sends. The composer never handles the
+					// key itself (text_input.rs has no key handling), so
+					// this root handler is the whole Enter path — the
+					// same chain the tested Escape handler rides.
+					this.send(cx);
 				}
 			}))
 			.child(header)
@@ -1963,7 +2178,10 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 					.child(
 						text_input("ai-assistant-input", cx)
 							.state(self.input.downgrade())
-							.accepts_input(!busy),
+							// U2-3: the composer stays editable during a
+							// run — a send then queues instead of being
+							// refused at the button.
+							.accepts_input(true),
 					),
 			)
 			.child(
