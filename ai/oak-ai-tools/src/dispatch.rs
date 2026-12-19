@@ -223,9 +223,24 @@ pub fn find(tool: &str) -> Option<&'static ToolDef> {
 }
 
 /// Process-wide compiled schema registry (frozen files, loaded once).
+///
+/// Returns an empty registry when the load fails — never panics. Callers
+/// that can degrade must check [`try_default_schemas`] first (the chat
+/// panel refuses to build an agent and shows the code instead).
 pub fn default_schemas() -> &'static SchemaRegistry {
-	static SCHEMAS: OnceLock<SchemaRegistry> = OnceLock::new();
-	SCHEMAS.get_or_init(SchemaRegistry::load_default)
+	static FALLBACK: OnceLock<SchemaRegistry> = OnceLock::new();
+	try_default_schemas().unwrap_or_else(|_| FALLBACK.get_or_init(SchemaRegistry::empty))
+}
+
+/// The real load result: `Err` when the frozen directory is missing or
+/// broken (a packaged build without `ai/schema/tools`), `Ok` otherwise.
+/// Loaded once per process; the error is cached with it.
+pub fn try_default_schemas() -> Result<&'static SchemaRegistry, ToolError> {
+	static SCHEMAS: OnceLock<Result<SchemaRegistry, ToolError>> = OnceLock::new();
+	SCHEMAS
+		.get_or_init(SchemaRegistry::load_default)
+		.as_ref()
+		.map_err(|err| err.clone())
 }
 
 /// Validates `args` against `tool`'s frozen schema.

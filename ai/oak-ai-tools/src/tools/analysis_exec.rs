@@ -888,6 +888,57 @@ struct StagingGuard {
 	finished: bool,
 }
 
+/// Removes `.oak-staging-*` leftovers in `outdir` that no live run can
+/// own. A `kill -9` / crash skips `Drop`, so without this every killed
+/// run leaves its staging directory behind forever. Liveness: on Unix
+/// the owner-pid file must name a dead process; without a pid file (or
+/// on platforms with no `/proc`) only a day-old mtime qualifies, so a
+/// concurrent export in another process is never swept mid-write.
+fn sweep_orphan_staging(outdir: &Path) {
+	let Ok(entries) = fs::read_dir(outdir) else {
+		return;
+	};
+	for entry in entries.flatten() {
+		let path = entry.path();
+		let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+			continue;
+		};
+		if !name.starts_with(".oak-staging-") || !path.is_dir() {
+			continue;
+		}
+		let owner = fs::read_to_string(path.join(".oak-owner"))
+			.ok()
+			.and_then(|text| text.trim().parse::<u32>().ok());
+		let mtime_old = path
+			.metadata()
+			.and_then(|meta| meta.modified())
+			.ok()
+			.and_then(|mtime| mtime.elapsed().ok())
+			.is_some_and(|age| age > std::time::Duration::from_secs(24 * 60 * 60));
+		if staging_is_orphan(owner, mtime_old) {
+			let _ = fs::remove_dir_all(&path);
+		}
+	}
+}
+
+/// The orphan decision, pure: a live owner keeps the directory; a dead
+/// owner (Unix `/proc`) frees it immediately; platforms that cannot
+/// probe liveness — and pre-pid leftovers — only free day-old dirs.
+fn staging_is_orphan(owner: Option<u32>, mtime_old: bool) -> bool {
+	#[cfg(unix)]
+	if let Some(pid) = owner {
+		return !process_alive(pid);
+	}
+	#[cfg(not(unix))]
+	let _ = owner;
+	mtime_old
+}
+
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+	std::path::Path::new("/proc").join(pid.to_string()).exists()
+}
+
 impl StagingGuard {
 	/// Prepares the staging directory inside `outdir`.
 	///
@@ -897,6 +948,10 @@ impl StagingGuard {
 	/// code instead of a pre-flight one. What matters is that the guard
 	/// exists before the first run, so `Drop` covers every later exit.
 	fn new(outdir: &Path) -> Self {
+		// A killed earlier run (kill -9 / crash) skipped `Drop`: sweep
+		// its corpse before making ours. Liveness comes from the owner
+		// file written below, so a concurrent export keeps its dir.
+		sweep_orphan_staging(outdir);
 		// Unique per *call*, not per process: two exports of the same
 		// outdir inside one process must never share a directory, or one
 		// guard's `Drop` would sweep away the other's frames mid-write.
@@ -922,6 +977,9 @@ impl StagingGuard {
 			let _ = fs::remove_dir_all(&dir);
 		}
 		let _ = fs::create_dir(&dir);
+		// Owner pid: the next sweep can tell a live export from a
+		// corpse left by kill -9.
+		let _ = fs::write(dir.join(".oak-owner"), std::process::id().to_string());
 		Self {
 			dir,
 			published: Vec::new(),
@@ -3139,5 +3197,52 @@ mod tests {
 			.parse()
 			.expect("float");
 		assert!((time - 0.04).abs() < 1e-9);
+	}
+
+	/// The sweep takes a corpse (owner pid that no longer exists) and
+	/// keeps a live export and a fresh pre-pid leftover: the "don't
+	/// delete what a concurrent run is writing" side of the contract.
+	#[test]
+	fn staging_sweep_takes_corpses_and_keeps_live_dirs() {
+		let outdir = std::env::temp_dir().join(format!("oak-staging-sweep-{}", std::process::id()));
+		let _ = fs::remove_dir_all(&outdir);
+		fs::create_dir_all(&outdir).expect("outdir");
+		// A corpse: u32::MAX can never be a live pid on Linux.
+		let corpse = outdir.join(".oak-staging-4294967295-0-0");
+		fs::create_dir(&corpse).expect("corpse dir");
+		fs::write(corpse.join(".oak-owner"), "4294967295").expect("owner");
+		// A live export: our own pid.
+		let live = outdir.join(format!(".oak-staging-{}-0-0", std::process::id()));
+		fs::create_dir(&live).expect("live dir");
+		fs::write(live.join(".oak-owner"), std::process::id().to_string()).expect("owner");
+		// A fresh leftover from a pre-pid build: too new to delete.
+		let fresh = outdir.join(".oak-staging-legacy-0-0");
+		fs::create_dir(&fresh).expect("fresh dir");
+
+		sweep_orphan_staging(&outdir);
+
+		assert!(!corpse.exists(), "a dead owner's dir must be swept");
+		assert!(live.exists(), "a live owner's dir must be kept");
+		assert!(fresh.exists(), "a fresh pre-pid dir must be kept");
+		let _ = fs::remove_dir_all(&outdir);
+	}
+
+	/// The pure decision: live owner keeps, dead owner frees, unknown
+	/// liveness falls back to age only.
+	#[test]
+	fn orphan_decision_is_conservative() {
+		assert!(staging_is_orphan(None, true), "old pre-pid leftover goes");
+		assert!(!staging_is_orphan(None, false), "fresh pre-pid stays");
+		#[cfg(unix)]
+		{
+			assert!(
+				staging_is_orphan(Some(4294967295), false),
+				"dead owner goes even when fresh"
+			);
+			assert!(
+				!staging_is_orphan(Some(std::process::id()), false),
+				"live owner stays even when old"
+			);
+		}
 	}
 }

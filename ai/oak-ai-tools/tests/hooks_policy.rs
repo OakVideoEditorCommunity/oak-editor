@@ -218,7 +218,7 @@ fn proposal_only_never_enters_the_backend_for_a_mutating_tool() {
 	let mut backend = MockBackend::new();
 	let clip = seed(&mut backend);
 
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let snapshot = backend.serialize_timeline();
 	let depth = backend.undo_depth();
 
@@ -268,7 +268,11 @@ fn proposal_only_never_enters_the_backend_for_a_mutating_tool() {
 	}
 
 	// The document, the timeline and the undo stack are untouched.
-	assert_eq!(backend.serialize(), state, "proposal-only changed state");
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state,
+		"proposal-only changed state"
+	);
 	assert_eq!(backend.serialize_timeline(), snapshot);
 	assert_eq!(backend.undo_depth(), depth, "proposal-only pushed a group");
 
@@ -288,7 +292,7 @@ fn proposal_only_never_enters_the_backend_for_a_mutating_tool() {
 fn proposal_only_still_runs_reads() {
 	let mut backend = MockBackend::new();
 	seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let depth = backend.undo_depth();
 
 	let mut hook = Recording::default();
@@ -309,7 +313,10 @@ fn proposal_only_still_runs_reads() {
 	// End the `spy` borrow of `backend` before touching `backend` again.
 	let _ = spy;
 	assert!(hook.gate.is_empty(), "the gate never sees a read");
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 	// A read commits its (empty) undo group, exactly as before hooks.
 	assert_eq!(backend.undo_depth(), depth + 1);
 }
@@ -318,7 +325,7 @@ fn proposal_only_still_runs_reads() {
 fn proposal_only_error_surface_is_structured() {
 	let mut backend = MockBackend::new();
 	seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 
 	// Through the old entry point a proposal is not "success": it must not
 	// look like an applied edit.
@@ -333,7 +340,10 @@ fn proposal_only_error_surface_is_structured() {
 	assert_eq!(error.code, hooks::CODE_PROPOSAL_ONLY);
 	assert_eq!(error.step.as_deref(), Some("confirm"));
 	assert!(error.txn.is_none());
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 }
 
 // ---------------------------------------------------------------------------
@@ -425,7 +435,7 @@ fn auto_never_asks_the_gate_and_keeps_the_old_behaviour() {
 fn reject_at_commit_aborts_and_restores_the_document() {
 	let mut backend = MockBackend::new();
 	let clip = seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let depth = backend.undo_depth();
 
 	let mut hook = Recording::default();
@@ -457,7 +467,11 @@ fn reject_at_commit_aborts_and_restores_the_document() {
 	// The body ran (the gate saw its result) but nothing survives.
 	assert_eq!(hook.gate.len(), 1);
 	assert!(hook.gate[0].has_result);
-	assert_eq!(backend.serialize(), state, "abort must restore the state");
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state,
+		"abort must restore the state"
+	);
 	assert_eq!(
 		backend.undo_depth(),
 		depth,
@@ -471,7 +485,7 @@ fn reject_at_commit_aborts_and_restores_the_document() {
 fn reject_before_invoke_leaves_no_trace_at_all() {
 	let mut backend = MockBackend::new();
 	seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let depth = backend.undo_depth();
 
 	let mut hook = Recording::default();
@@ -500,7 +514,10 @@ fn reject_before_invoke_leaves_no_trace_at_all() {
 	assert_eq!(spy.aborts, 0);
 	// End the `spy` borrow of `backend` before touching `backend` again.
 	let _ = spy;
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 	assert_eq!(backend.undo_depth(), depth);
 }
 
@@ -508,7 +525,7 @@ fn reject_before_invoke_leaves_no_trace_at_all() {
 fn proposed_at_commit_decides_without_applying() {
 	let mut backend = MockBackend::new();
 	let clip = seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let depth = backend.undo_depth();
 
 	let mut hook = Recording::default();
@@ -538,7 +555,10 @@ fn proposed_at_commit_decides_without_applying() {
 		hook.gate[0].has_result,
 		"the proposal comes after the preview"
 	);
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 	assert_eq!(backend.undo_depth(), depth);
 }
 

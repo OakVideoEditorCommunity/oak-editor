@@ -175,7 +175,7 @@ pub struct Counters {
 }
 
 impl Counters {
-	fn next(&mut self, kind: &str) -> u64 {
+	fn next(&mut self, kind: &str) -> Result<u64, ToolError> {
 		let slot = match kind {
 			"footage" => &mut self.footage,
 			"sequence" => &mut self.sequence,
@@ -184,10 +184,15 @@ impl Counters {
 			"node" => &mut self.node,
 			"marker" => &mut self.marker,
 			"transition" => &mut self.transition,
-			other => unreachable!("unknown id kind {other}"),
+			other => {
+				return Err(ToolError::new(
+					crate::error::CODE_INVALID_PARAMS,
+					format!("unknown id kind '{other}'"),
+				));
+			}
 		};
 		*slot += 1;
-		*slot
+		Ok(*slot)
 	}
 }
 
@@ -284,9 +289,15 @@ impl MockBackend {
 	}
 
 	/// Deterministic JSON serialisation of the whole mock state — the
-	/// value the E2E compares before and after a full undo.
-	pub fn serialize(&self) -> Value {
-		serde_json::to_value(&self.model).expect("mock state serialisation")
+	/// value the E2E compares before and after a full undo. A failure
+	/// is a structured error, never a panic on the test/E2E path.
+	pub fn serialize(&self) -> Result<Value, ToolError> {
+		serde_json::to_value(&self.model).map_err(|err| {
+			ToolError::new(
+				crate::error::CODE_INTERNAL,
+				format!("mock state serialisation failed: {err}"),
+			)
+		})
 	}
 
 	/// JSON serialisation of the timeline half (sequences + footage).
@@ -686,7 +697,7 @@ impl EngineBackend for MockBackend {
 		for path in &parsed.paths {
 			match fs::metadata(path) {
 				Ok(_) => {
-					let id = format!("footage-{}", project.counters.next("footage"));
+					let id = format!("footage-{}", project.counters.next("footage")?);
 					let footage = Footage {
 						id: id.clone(),
 						path: path.clone(),
@@ -734,7 +745,7 @@ impl EngineBackend for MockBackend {
 			}
 			None => seq.tracks.len(),
 		};
-		let id = format!("track-{}", project.counters.next("track"));
+		let id = format!("track-{}", project.counters.next("track")?);
 		let track = Track {
 			id: id.clone(),
 			kind: parsed.track_type.clone(),
@@ -788,7 +799,7 @@ impl EngineBackend for MockBackend {
 				track.id
 			)));
 		}
-		let id = format!("clip-{}", project.counters.next("clip"));
+		let id = format!("clip-{}", project.counters.next("clip")?);
 		let clip = Clip {
 			id: id.clone(),
 			footage: footage.id.clone(),
@@ -830,7 +841,7 @@ impl EngineBackend for MockBackend {
 		let media_split = original.media_in.checked_add(left_length)?;
 		let right_id = format!("clip-{}", {
 			let project = self.project_mut()?;
-			project.counters.next("clip")
+			project.counters.next("clip")?
 		});
 		let project = self.project_mut()?;
 		let track = &mut project.sequences[si].tracks[ti];
@@ -1003,7 +1014,7 @@ impl EngineBackend for MockBackend {
 			));
 		}
 		let project = self.project_mut()?;
-		let id = format!("transition-{}", project.counters.next("transition"));
+		let id = format!("transition-{}", project.counters.next("transition")?);
 		let transition = Transition {
 			id: id.clone(),
 			side: parsed.side.as_str().to_string(),
@@ -1031,7 +1042,7 @@ impl EngineBackend for MockBackend {
 			parsed.time,
 		)?;
 		let project = self.project_mut()?;
-		let id = format!("marker-{}", project.counters.next("marker"));
+		let id = format!("marker-{}", project.counters.next("marker")?);
 		let marker = Marker {
 			id: id.clone(),
 			time: at,
@@ -1056,7 +1067,7 @@ impl EngineBackend for MockBackend {
 		let parsed = tools::node::parse_add_effect(args)?;
 		let (si, ti, ci) = self.locate_clip(&parsed.clip)?;
 		let project = self.project_mut()?;
-		let id = format!("node-{}", project.counters.next("node"));
+		let id = format!("node-{}", project.counters.next("node")?);
 		let clip = &mut project.sequences[si].tracks[ti].clips[ci];
 		let index = match parsed.index {
 			Some(index) if index <= clip.effects.len() => index,
