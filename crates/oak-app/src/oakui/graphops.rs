@@ -707,8 +707,68 @@ pub fn workarea_set_undoable(
 
 /// The configured default library as an SDK client; `None` when storage is
 /// disabled (the manager shows an empty list, not an error).
-fn library_client() -> Option<ProjectLibrary> {
+pub(super) fn library_client() -> Option<ProjectLibrary> {
 	ProjectLibrary::configured().ok().flatten()
+}
+
+const DATABASE_KEY: &str = "Storage/SqlitePath";
+
+/// Never display connection strings or replace explicit URI overrides.
+pub(super) fn library_database() -> Option<(std::path::PathBuf, bool)> {
+	let config = quercus_engine_rs::state::Config::global();
+	if config
+		.get("Storage/LibraryUri")
+		.is_some_and(|s| !s.trim().is_empty())
+	{
+		return None;
+	}
+	let client = library_client()?;
+	Some((
+		client.uri().strip_prefix("quercusdb+sqlite://")?.into(),
+		config
+			.get(DATABASE_KEY)
+			.is_some_and(|s| !s.trim().is_empty()),
+	))
+}
+
+/// Probe and enumerate before committing a path. Existing editor sessions
+/// remain bound to their own library until another project is opened.
+pub(super) fn switch_database(path: Option<&Path>) -> Result<Vec<LibraryProject>, String> {
+	let invalid = || crate::i18n::tr("manager.invalid_database").to_string();
+	library_database().ok_or_else(invalid)?;
+	let config = quercus_engine_rs::state::Config::global();
+	let old = config.get(DATABASE_KEY).unwrap_or_default();
+	let (value, candidate) = match path {
+		Some(path) => {
+			let client = ProjectLibrary::existing_sqlite(path).map_err(|_| invalid())?;
+			(path.to_str().ok_or_else(invalid)?, client)
+		}
+		None => {
+			let dir = quercus_engine_rs::utils::configuration_location().ok_or_else(invalid)?;
+			let file = std::path::PathBuf::from(dir).join("library.db");
+			let client = if file.try_exists().map_err(|_| invalid())? {
+				ProjectLibrary::existing_sqlite(&file)
+			} else {
+				ProjectLibrary::new(format!("quercusdb+sqlite://{}", file.display()))
+			}
+			.map_err(|_| invalid())?;
+			("", client)
+		}
+	};
+	let rows = library_rows(&candidate)?;
+	config.set(DATABASE_KEY, value).map_err(|e| e.to_string())?;
+	let result = (|| {
+		let active = library_client().ok_or_else(invalid)?;
+		if std::path::Path::new(active.uri()) != std::path::Path::new(candidate.uri()) {
+			return Err(invalid());
+		}
+		config.save().map_err(|e| e.to_string())?;
+		Ok(rows)
+	})();
+	if result.is_err() {
+		config.set(DATABASE_KEY, &old).map_err(|e| e.to_string())?;
+	}
+	result
 }
 
 /// The library rows, most recently modified first (the project manager's
@@ -718,6 +778,10 @@ pub fn library_list() -> Result<Vec<LibraryProject>, String> {
 	let Some(client) = library_client() else {
 		return Ok(Vec::new());
 	};
+	library_rows(&client)
+}
+
+fn library_rows(client: &ProjectLibrary) -> Result<Vec<LibraryProject>, String> {
 	let infos = client.projects().map_err(|e| e.to_string())?;
 	Ok(infos
 		.into_iter()
@@ -1979,4 +2043,60 @@ pub fn nest_clips(p: &ProjectRef, seq: NodeId, clips: &[NodeId]) -> Result<NodeI
 		clips: clips.iter().copied().map(sdk_node).collect(),
 	})?;
 	primary(result)
+}
+
+/// Run with a private config store so this also tests persistence without
+/// touching a developer's library or racing other tests in the process.
+#[test]
+fn manager_database_roundtrip() {
+	use quercus_engine_rs::state::Config;
+	if std::env::var_os("OAK_DATABASE_TEST_CHILD").is_none() {
+		let dir = tempfile::tempdir().unwrap();
+		let status = std::process::Command::new(std::env::current_exe().unwrap())
+			.arg("manager_database_roundtrip")
+			.arg("--nocapture")
+			.env("QUERCUS_CONFIG_DIR", dir.path())
+			.env("OAK_DATABASE_TEST_CHILD", "1")
+			.status()
+			.unwrap();
+		assert!(status.success());
+		return;
+	}
+	let config = Config::global();
+	config.set("Storage/Backend", "sqlite").unwrap();
+	let dir = std::path::PathBuf::from(std::env::var_os("QUERCUS_CONFIG_DIR").unwrap());
+	let original = library_database().unwrap();
+	assert_eq!(original, (dir.join("library.db"), false));
+	library_create("Default").unwrap();
+	let path = dir.join("旧 library.db");
+	let other = ProjectLibrary::new(format!("quercusdb+sqlite://{}", path.display())).unwrap();
+	let id = other.create("Other").unwrap();
+	config.set("Storage/Backend", "database").unwrap();
+	assert_eq!(library_database(), Some(original.clone()));
+	let rows = switch_database(Some(&path)).unwrap();
+	assert_eq!(rows[0].uuid, id);
+	assert_eq!(library_database(), Some((path.clone(), true)));
+	config.set(DATABASE_KEY, "").unwrap();
+	config.load().unwrap();
+	assert_eq!(library_client(), Some(other.clone()));
+	library_rename(&id, "Changed").unwrap();
+	assert_eq!(other.projects().unwrap()[0].name, "Changed");
+	let missing = dir.join("missing.db");
+	assert!(switch_database(Some(&missing)).is_err());
+	assert!(!missing.exists());
+	std::fs::write(&missing, b"foreign").unwrap();
+	assert!(switch_database(Some(&missing)).is_err());
+	assert_eq!(std::fs::read(&missing).unwrap(), b"foreign");
+	assert_eq!(library_client(), Some(other));
+	assert_eq!(switch_database(None).unwrap()[0].name, "Default");
+	assert_eq!(library_database(), Some(original));
+	config
+		.set("Storage/LibraryUri", "example://private")
+		.unwrap();
+	assert!(library_database().is_none());
+	assert!(switch_database(Some(&path)).is_err());
+	assert_eq!(
+		config.get("Storage/LibraryUri").unwrap(),
+		"example://private"
+	);
 }

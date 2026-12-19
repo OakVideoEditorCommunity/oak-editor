@@ -58,6 +58,10 @@ pub enum ManagerEvent {
 	Delete(String),
 	/// Import a `.ove` / `.otio` / `.fcpxml` file as a new library row.
 	Import,
+	/// Choose another existing SQLite library.
+	ChooseDatabase,
+	/// Clear the custom path.
+	DefaultDatabase,
 	/// Export the project to a file.
 	Export(String),
 }
@@ -143,6 +147,13 @@ impl<E: AppEngine> ProjectManager<E> {
 		cx.notify();
 	}
 
+	/// A UUID from the previous database must never select a row here.
+	pub fn replace_database(&mut self, rows: Vec<LibraryProject>, cx: &mut Context<Self>) {
+		self.selected = None;
+		self.rows = rows;
+		self.set_status(None, cx);
+	}
+
 	/// The listed rows (tests).
 	#[cfg(test)]
 	pub fn rows(&self) -> &[LibraryProject] {
@@ -224,6 +235,7 @@ impl<E: AppEngine> Render for ProjectManager<E> {
 				.cursor_pointer()
 				.child(label)
 		};
+		let database = self.engine.read(cx).library_database();
 		let has_selection = self.selected.is_some();
 		let action = |id: &'static str, label: &'static str| -> gpui_kit::Stateful<gpui_kit::Div> {
 			let mut b = div().id(id).px_3().py_1().rounded_md();
@@ -364,6 +376,43 @@ impl<E: AppEngine> Render for ProjectManager<E> {
 							}),
 						)),
 				)
+				.children(database.map(|(path, custom)| {
+					div()
+						.flex()
+						.items_center()
+						.gap_2()
+						.w_full()
+						.child(
+							tool("manager-database", i18n::tr("manager.database")).on_click(
+								cx.listener(|this, _: &ClickEvent, _, cx| {
+									this.emit(ManagerEvent::ChooseDatabase, cx)
+								}),
+							),
+						)
+						.children(custom.then(|| {
+							tool("manager-default", i18n::tr("manager.default_database")).on_click(
+								cx.listener(|this, _: &ClickEvent, _, cx| {
+									this.emit(ManagerEvent::DefaultDatabase, cx)
+								}),
+							)
+						}))
+						.child(
+							div()
+								.flex_1()
+								.min_w_0()
+								.truncate()
+								.text_xs()
+								.id("manager-database-path")
+								.child(path.display().to_string())
+								.tooltip(move |window, cx| {
+									crate::widgets::tooltip::tooltip_view(
+										path.display().to_string().into(),
+										window,
+										cx,
+									)
+								}),
+						)
+				}))
 				.child(list)
 				.child(
 					div()

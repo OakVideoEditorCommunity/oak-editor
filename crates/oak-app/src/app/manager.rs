@@ -95,9 +95,63 @@ impl<E: AppEngine> OakApp<E> {
 				}
 			}
 			E::Delete(uuid) => self.open_manager_delete(uuid.clone(), cx),
+			E::DefaultDatabase => self.switch_database(None, cx),
+			E::ChooseDatabase => {
+				let ModalState::Manager { content, .. } = &self.modal else {
+					return;
+				};
+				let manager = content.entity_id();
+				let previous = self.engine.read(cx).library_database();
+				let receiver = cx.prompt_for_paths(PathPromptOptions {
+					files: true,
+					directories: false,
+					multiple: false,
+					prompt: Some(crate::i18n::tr("manager.database").into()),
+				});
+				cx.spawn(async move |this, cx| {
+					let result = receiver.await;
+					let _ = this.update(cx, |this, cx| {
+						let ModalState::Manager { content, .. } = &this.modal else {
+							return;
+						};
+						if content.entity_id() != manager
+							|| this.engine.read(cx).library_database() != previous
+						{
+							return;
+						}
+						match result {
+							Ok(Ok(Some(paths))) => {
+								if let Some(path) = paths.into_iter().next() {
+									this.switch_database(Some(path), cx);
+								}
+							}
+							Ok(Ok(None)) => {}
+							_ => this
+								.manager_status(crate::i18n::tr("manager.picker_error").into(), cx),
+						}
+					});
+				})
+				.detach();
+			}
 			E::Import => self.open_file_dialog(FileAction::ImportProject, cx),
 			E::Export(uuid) => self.open_manager_export(uuid.clone(), cx),
 		}
+	}
+
+	fn switch_database(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+		let ModalState::Manager { content, .. } = &self.modal else {
+			return;
+		};
+		let result = self
+			.engine
+			.update(cx, |engine, _| engine.switch_database(path));
+		if result.is_ok() {
+			self.pending_export = None;
+		}
+		content.update(cx, |manager, cx| match result {
+			Ok(rows) => manager.replace_database(rows, cx),
+			Err(err) => manager.set_status(Some(err), cx),
+		});
 	}
 
 	/// Refresh the open project manager's row list after a library mutation.

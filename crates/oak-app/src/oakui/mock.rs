@@ -2998,6 +2998,15 @@ impl AppEngine for MockEngine {
 		true
 	}
 
+	fn switch_database(&mut self, path: Option<PathBuf>) -> Result<Vec<LibraryProject>, String> {
+		self.library = match path {
+			None => demo_library(),
+			Some(p) if p.ends_with("valid.db") => demo_library().into_iter().take(1).collect(),
+			_ => return Err("invalid library".into()),
+		};
+		Ok(self.library.clone())
+	}
+
 	fn library_projects(&self) -> Result<Vec<LibraryProject>, String> {
 		let mut rows = self.library.clone();
 		rows.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));

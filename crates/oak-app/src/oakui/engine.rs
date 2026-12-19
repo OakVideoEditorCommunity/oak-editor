@@ -1205,6 +1205,16 @@ pub trait AppEngine:
 		None
 	}
 
+	/// Local database path and whether the user has overridden the default.
+	fn library_database(&self) -> Option<(PathBuf, bool)> {
+		None
+	}
+
+	/// Switch to a validated existing library, or restore the default.
+	fn switch_database(&mut self, _path: Option<PathBuf>) -> Result<Vec<LibraryProject>, String> {
+		Err("local database selection unavailable".into())
+	}
+
 	/// Lists the project library, most recently modified first (the
 	/// project manager's data source).
 	fn library_projects(&self) -> Result<Vec<LibraryProject>, String> {

@@ -1198,6 +1198,8 @@ pub use crate::oakui::nodegraph::{RealEdge, RealNode, RealPort};
 pub struct RealEngine {
 	/// The domain project (None before any project is open).
 	project: Option<ProjectRef>,
+	/// Save As duplicates a row by UUID, which is only unique within its library.
+	project_library: Option<quercus_engine_rs::storage::ProjectLibrary>,
 	/// The live editor session: the project, current sequence, marker and
 	/// work-area state and the write-through binding all live here.
 	session: Option<EditorSession>,
@@ -1575,6 +1577,7 @@ impl RealEngine {
 		let (multicam_tx, multicam_rx) = mpsc::channel::<MulticamAngleEvent>();
 		let (audio_tx, audio_rx) = mpsc::channel::<(i64, super::renderops::RenderedAudio)>();
 		Self {
+			project_library: None,
 			project: None,
 			session: None,
 			sequence: None,
@@ -3087,6 +3090,7 @@ impl RealEngine {
 			.expect("adopt the project into an editor session");
 		let _ = live.bind_project_to_library();
 		set_live_session(Some(live.clone()));
+		self.project_library = graphops::library_client();
 		self.project = Some(project.clone());
 		self.session = Some(live);
 		// The project's color pipeline properties (working colorspace +
@@ -3165,6 +3169,7 @@ impl RealEngine {
 		if let Some(session) = self.session.take() {
 			session.close();
 		}
+		self.project_library = None;
 		self.project = None;
 		self.sequence = None;
 		// The audio prefetch belongs to the dropped project's sequence time:
@@ -6825,6 +6830,14 @@ impl AppEngine for RealEngine {
 		self.editor_session()?.storage_last_error()
 	}
 
+	fn library_database(&self) -> Option<(PathBuf, bool)> {
+		graphops::library_database()
+	}
+
+	fn switch_database(&mut self, path: Option<PathBuf>) -> Result<Vec<LibraryProject>, String> {
+		graphops::switch_database(path.as_deref())
+	}
+
 	fn library_projects(&self) -> Result<Vec<LibraryProject>, String> {
 		graphops::library_list()
 	}
@@ -6860,6 +6873,9 @@ impl AppEngine for RealEngine {
 		let Some(project) = self.project.clone() else {
 			return Err("no project open".to_string());
 		};
+		if self.project_library != graphops::library_client() {
+			return Err(crate::i18n::tr("manager.other_library").into());
+		}
 		let current_uuid = project.uuid();
 		let new_uuid = graphops::library_duplicate(&current_uuid)
 			.map_err(|e| format!("duplicate failed: {e}"))?;

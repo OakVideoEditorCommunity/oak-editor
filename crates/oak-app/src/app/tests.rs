@@ -2573,6 +2573,48 @@ async fn manager_create_rename_duplicate_delete(cx: &mut TestAppContext) {
 	assert!(back, "a confirmed delete returns to the manager");
 }
 
+#[gpui_kit::test]
+async fn manager_database_picker(cx: &mut TestAppContext) {
+	use crate::manager::ManagerEvent;
+	let _guard = crate::i18n::lang_test_lock()
+		.lock()
+		.unwrap_or_else(|e| e.into_inner());
+	let (_window, root) = mock_shell(cx);
+	let content = open_manager(cx, &root);
+	let original = manager_rows(cx, &content);
+	let uuid = original[0].uuid.clone();
+	cx.update(|app| content.update(app, |m, cx| m.select(&uuid, cx)));
+	for path in [None, Some("bad.db"), Some("valid.db")] {
+		cx.update(|app| {
+			root.update(app, |app, cx| {
+				app.on_manager_event(&ManagerEvent::ChooseDatabase, cx)
+			})
+		});
+		cx.run_until_parked();
+		assert!(cx.did_prompt_for_paths());
+		cx.simulate_path_prompt_response(|opts| {
+			assert!(opts.files && !opts.directories && !opts.multiple);
+			path.map(|p| vec![PathBuf::from(p)])
+		});
+		cx.run_until_parked();
+		if path != Some("valid.db") {
+			assert_eq!(manager_rows(cx, &content), original);
+			assert_eq!(
+				cx.read(|app| content.read(app).selected_uuid()),
+				Some(uuid.clone())
+			);
+		}
+	}
+	assert_eq!(manager_rows(cx, &content), original[..1]);
+	assert_eq!(cx.read(|app| content.read(app).selected_uuid()), None);
+	cx.update(|app| {
+		root.update(app, |app, cx| {
+			app.on_manager_event(&ManagerEvent::DefaultDatabase, cx)
+		})
+	});
+	assert_eq!(manager_rows(cx, &content), original);
+}
+
 /// The manager's 导入 opens the platform path picker and lands the file
 /// as a new row; 导出 asks for a new path and routes it to the engine.
 #[gpui_kit::test]
