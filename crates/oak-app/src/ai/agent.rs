@@ -31,6 +31,8 @@ use oak_ai_tools::hooks::{
 };
 
 use super::llm::{ChatMessage, ChatRequest, LlmClient, LlmError, ToolCall, openai_tools};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Loop bounds and gate policy.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,6 +112,10 @@ pub struct AgentReport {
 	pub readbacks: usize,
 	pub readback_failures: usize,
 	pub readback_skipped: usize,
+	/// Set when the loop stopped at a round boundary because a cancel
+	/// request landed (tab closed / Stop pressed): no tool ran after
+	/// the request, so no undo group is open — the stack is free.
+	pub cancelled: bool,
 }
 
 /// Why the loop stopped before the round cap: the same tool failed with the
@@ -202,6 +208,11 @@ pub struct Agent<L, B> {
 	/// with no record of the writes that already executed. Cleared at the
 	/// start of each `run`/`run_plan`.
 	executed_tools: Vec<ToolLogEntry>,
+	/// Shared cancel flag: the panel sets it on tab close / Stop, the
+	/// loop checks it at each round boundary (between undo groups, so
+	/// stopping never leaves a group open). Reset by the panel before
+	/// each run.
+	cancel: Arc<AtomicBool>,
 }
 
 impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
@@ -232,7 +243,14 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 			plan_undoable: 0,
 			interactive_confirmer: None,
 			executed_tools: Vec::new(),
+			cancel: Arc::new(AtomicBool::new(false)),
 		}
+	}
+
+	/// The shared cancel flag: set it to stop the run at the next round
+	/// boundary (the panel's tab-close and Stop paths).
+	pub fn cancel_handle(&self) -> Arc<AtomicBool> {
+		Arc::clone(&self.cancel)
 	}
 
 	/// Replaces the memory tools (tests pass a private library root; the
@@ -252,6 +270,12 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 	pub fn with_progress_sink(mut self, sink: impl ProgressSink + 'static) -> Self {
 		self.progress_sink = Some(Box::new(sink));
 		self
+	}
+
+	/// Replaces the progress sink on a live agent: the panel re-wires
+	/// it per run, because each run owns its own channel.
+	pub fn set_progress_sink(&mut self, sink: impl ProgressSink + 'static) {
+		self.progress_sink = Some(Box::new(sink));
 	}
 
 	/// Replaces the cost guard (default: unlimited).
@@ -377,6 +401,13 @@ impl<L: LlmClient, B: EngineBackend + EngineExt> Agent<L, B> {
 
 		let total_rounds = self.config.max_rounds.max(1);
 		for round in 1..=total_rounds {
+			// A cancel request (tab closed, Stop pressed) stops here:
+			// between rounds no undo group is open, so the re-opened
+			// tab can edit immediately instead of hitting "stack busy".
+			if self.cancel.load(Ordering::SeqCst) {
+				report.cancelled = true;
+				break;
+			}
 			// Hard stop before spending a round the budget does not cover.
 			if let Some(stop) = self.cost_guard.check_llm(&self.cost_usage) {
 				report.cost_stop = Some(stop);

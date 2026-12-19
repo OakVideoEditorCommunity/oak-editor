@@ -95,6 +95,10 @@ pub fn error_i18n_key(code: &str) -> &'static str {
 		// The model's response exceeded the byte cap — refused before it
 		// could be parsed, not a parse failure or an unknown error.
 		"AI_RESPONSE_TOO_LARGE" => "ai.error.response_too_large",
+		// The frozen tool-schema set failed to load (packaged build
+		// without `ai/schema/tools`): the AI face degrades with this
+		// code instead of panicking on first use.
+		"SCHEMA_LOAD_FAILED" => "ai.error.schema_load",
 		_ => "ai.error.unknown",
 	}
 }
@@ -725,6 +729,17 @@ pub struct AiAssistantPanel<E: AppEngine> {
 	/// The write currently waiting on the user (rendered as a 「待确认」
 	/// bubble with Approve / Deny buttons). `None` ⇒ nothing pending.
 	pending_confirm: Option<crate::ai::confirm::ConfirmRequest>,
+	/// The current run's cancel flag (shared with the agent). Set on tab
+	/// close / Stop; the loop stops at the next round boundary, so no
+	/// undo group survives the tab. `None` ⇒ no run in flight.
+	cancel_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+	/// The current run's progress channel: the sink posts from the
+	/// agent's thread, a 50 ms poller pulls events into
+	/// `progress_text` so the strip can show "n/m" while busy.
+	progress_rx: Option<std::sync::mpsc::Receiver<crate::ai::progress::ProgressEvent>>,
+	/// The latest progress line (`[2/5 40%] round`), shown in the strip
+	/// while busy; cleared when a new run starts.
+	progress_text: Option<String>,
 }
 
 impl<E: AppEngine> AiAssistantPanel<E> {
@@ -762,6 +777,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			agent: None,
 			copied: None,
 			pending_new_session: false,
+			cancel_flag: None,
+			progress_rx: None,
+			progress_text: None,
 			show_settings: false,
 			secrets: Box::new(crate::ai::secrets::KeyringStore),
 			secrets_writer: Box::new(crate::ai::secrets::KeyringStore),
@@ -937,6 +955,16 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		cx.notify();
 	}
 
+	/// The Stop button's action: set the run's cancel flag; the agent
+	/// stops at the next round boundary (no undo group is open there,
+	/// so the stack frees immediately). No-op when nothing is running.
+	pub fn request_stop(&mut self, cx: &mut Context<Self>) {
+		if let Some(flag) = self.cancel_flag.as_ref() {
+			flag.store(true, std::sync::atomic::Ordering::SeqCst);
+		}
+		cx.notify();
+	}
+
 	/// Sends the draft. Refuses (no panic, no queue) while a run is active,
 	/// when the key is missing, or when the draft is blank; otherwise clears
 	/// the composer, pushes the user bubble, and runs the agent on the
@@ -958,6 +986,16 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			}
 		};
 
+		// The frozen schema set must load before an agent is built: a
+		// packaged build without `ai/schema/tools` degrades the AI face
+		// with a structured code and a log line instead of panicking on
+		// first use.
+		if let Err(err) = oak_ai_tools::dispatch::try_default_schemas() {
+			log::error!("tool schema load failed: {err}");
+			self.error = Some(err.code.clone());
+			cx.notify();
+			return;
+		}
 		// --- tool execution: resolve the engine's project handle ---
 		let (project, engine_has_project) = {
 			let engine = self.engine.read(cx);
@@ -1026,6 +1064,22 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		if let Some(project) = project {
 			agent.backend_mut().attach(project);
 		}
+		// A fresh cancel flag per run: tab close / Stop sets it, the
+		// loop stops at the next round boundary (between undo groups).
+		let cancel = agent.cancel_handle();
+		cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+		self.cancel_flag = Some(cancel);
+		// Progress: the sink posts from the agent's thread; the poller
+		// below pulls events so the strip shows "n/m" while busy. Each
+		// run owns its channel (a replaced sink closes the old one).
+		let (progress_tx, progress_rx) = std::sync::mpsc::channel();
+		agent.set_progress_sink(crate::ai::progress::FnSink(
+			move |event: &crate::ai::progress::ProgressEvent| {
+				let _ = progress_tx.send(event.clone());
+			},
+		));
+		self.progress_rx = Some(progress_rx);
+		self.progress_text = None;
 		let executor = cx.background_executor().clone();
 		// Confirm mode: pair a blocking confirmer. The confirmer (its
 		// blocking `confirm()`) goes to the agent thread; the request /
@@ -1087,6 +1141,38 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			})
 			.detach();
 		}
+		// The progress poller: same 50 ms cadence as the confirm
+		// poller; it ends when the channel closes (run over, or the
+		// next run replaced the sink).
+		cx.spawn(async move |this, cx| {
+			loop {
+				let (event, closed) = this
+					.update(cx, |this, _cx| {
+						let Some(rx) = this.progress_rx.as_ref() else {
+							return (None, true);
+						};
+						match rx.try_recv() {
+							Ok(event) => (Some(event), false),
+							Err(std::sync::mpsc::TryRecvError::Empty) => (None, false),
+							Err(std::sync::mpsc::TryRecvError::Disconnected) => (None, true),
+						}
+					})
+					.unwrap_or((None, true));
+				if let Some(event) = event {
+					let _ = this.update(cx, |this, cx| {
+						this.progress_text = Some(event.to_string());
+						cx.notify();
+					});
+				}
+				if closed {
+					break;
+				}
+				cx.background_executor()
+					.timer(std::time::Duration::from_millis(50))
+					.await;
+			}
+		})
+		.detach();
 		cx.spawn(async move |this, cx| {
 			let outcome = executor
 				.spawn(async move {
@@ -1113,6 +1199,10 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 	fn on_agent_done(&mut self, (agent, outcome): AgentOutcome, cx: &mut Context<Self>) {
 		self.agent = Some(agent);
 		self.busy = false;
+		self.cancel_flag = None;
+		// Closing the receiver lets the progress poller see
+		// `Disconnected` and stop waking the UI every 50 ms.
+		self.progress_rx = None;
 		// The run is over: close the confirm channel so the poller sees a
 		// Disconnected and stops waking the UI every 50 ms (the agent has
 		// dropped its confirmer with the run).
@@ -1165,10 +1255,21 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 // Rendering — small pure helpers over the shared theme.
 // ---------------------------------------------------------------------------
 
+/// The busy line: the spinner copy, plus the latest progress event when
+/// one has arrived (`[2/5 40%] round`). Split out so the wording is
+/// testable without a `Colors`.
+fn busy_text(progress: Option<&str>) -> String {
+	match progress {
+		Some(progress) => format!("{} — {}", crate::i18n::tr("ai.busy"), progress),
+		None => crate::i18n::tr("ai.busy").to_owned(),
+	}
+}
+
 /// The status strip: setup guide (no key), busy notice, or last error.
 fn status_strip(
 	configured: bool,
 	busy: bool,
+	progress: Option<&str>,
 	error: Option<&str>,
 	colors: &Colors,
 ) -> gpui_kit::Div {
@@ -1177,7 +1278,7 @@ fn status_strip(
 	} else if let Some(code) = error {
 		Some(crate::i18n::tr(error_i18n_key(code)).to_owned())
 	} else if busy {
-		Some(crate::i18n::tr("ai.busy").to_owned())
+		Some(busy_text(progress))
 	} else {
 		None
 	};
@@ -1438,7 +1539,13 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 		// The strip is a button while unconfigured: one click opens
 		// Settings (the old copy told users to set an env var before
 		// launch, which is no longer the only way).
-		let strip = status_strip(configured, busy, error.as_deref(), &colors);
+		let strip = status_strip(
+			configured,
+			busy,
+			self.progress_text.as_deref(),
+			error.as_deref(),
+			&colors,
+		);
 		let strip: AnyElement = if configured {
 			strip.into_any_element()
 		} else {
@@ -1548,7 +1655,36 @@ impl<E: AppEngine> Render for AiAssistantPanel<E> {
 			.py_1()
 			// Shrinking text first, `min_w_0` so it may actually shrink
 			// (Truncation fix): the strip yields, the buttons do not.
-			.child(div().flex_1().min_w_0().child(strip))
+			.child(div().flex_1().min_w_0().child(strip));
+		// Stop shows only while a run is in flight: it sets the run's
+		// cancel flag; the agent stops at the next round boundary, where
+		// no undo group is open — the stack frees immediately.
+		let header = if busy {
+			header.child(
+				div()
+					.id("ai-assistant-stop")
+					.flex_shrink_0()
+					.px_3()
+					.py_1()
+					.rounded_md()
+					.bg(colors.container)
+					.border_1()
+					.border_color(colors.border)
+					.text_color(colors.text)
+					.child(crate::i18n::tr("ai.stop").to_owned())
+					.on_click({
+						let this = this.clone();
+						move |_: &ClickEvent, _window, cx| {
+							this.update(cx, |this, cx| {
+								this.request_stop(cx);
+							});
+						}
+					}),
+			)
+		} else {
+			header
+		};
+		let header = header
 			.child(
 				// 设置 sits right of the status strip, left of 新会话 —
 				// both buttons `flex_shrink_0`, so neither can be clipped
@@ -1896,6 +2032,12 @@ impl<E: AppEngine> BasePanel for AiAssistantPanel<E> {
 		self.confirm_rx = None;
 		self.confirm_tx = None;
 		self.pending_confirm = None;
+		// Stop the in-flight run with the tab: the agent checks this at
+		// each round boundary, so the undo group closes with the run and
+		// the re-opened tab can edit immediately (no "stack busy").
+		if let Some(flag) = self.cancel_flag.take() {
+			flag.store(true, std::sync::atomic::Ordering::SeqCst);
+		}
 		if was_live {
 			cx.notify();
 		}

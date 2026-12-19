@@ -2173,8 +2173,13 @@ async fn closing_the_tab_denies_a_pending_confirmation(cx: &mut TestAppContext) 
 	let window: gpui_kit::AnyWindowHandle = window.into();
 	let visual = VisualTestContext::from_window(window, cx).into_mut();
 	visual.run_until_parked();
+	// The run's cancel flag, as `send` installs it: closing the tab
+	// must take it and set it (the agent stops at the next round
+	// boundary — no undo group survives the tab).
+	let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 	visual.update(|window, cx| {
 		panel.update(cx, |panel, cx| {
+			panel.cancel_flag = Some(std::sync::Arc::clone(&flag));
 			panel.on_removed(window, cx);
 			assert!(
 				panel.confirm_tx.is_none(),
@@ -2183,6 +2188,14 @@ async fn closing_the_tab_denies_a_pending_confirmation(cx: &mut TestAppContext) 
 			assert!(
 				panel.confirm_rx.is_none(),
 				"the request half must be dropped with the tab"
+			);
+			assert!(
+				flag.load(std::sync::atomic::Ordering::SeqCst),
+				"closing the tab must set the run's cancel flag"
+			);
+			assert!(
+				panel.cancel_flag.is_none(),
+				"the flag is taken with the tab"
 			);
 			assert!(
 				panel.pending_confirm.is_none(),
@@ -2768,4 +2781,52 @@ fn real_sequence_set_format_unknown_sequence_rejected_without_touching_undo() {
 		index,
 		"undo stack index must not change"
 	);
+}
+
+/// The busy strip line carries the latest progress event once one has
+/// arrived, and degrades to the plain spinner copy before that.
+#[test]
+fn busy_text_appends_the_latest_progress() {
+	assert_eq!(busy_text(None), crate::i18n::tr("ai.busy"));
+	let line = busy_text(Some("[2/5 40%] round"));
+	assert!(
+		line.starts_with(&*crate::i18n::tr("ai.busy")),
+		"keeps the spinner copy: {line}"
+	);
+	assert!(
+		line.contains("[2/5 40%] round"),
+		"appends the event: {line}"
+	);
+}
+
+/// The Stop action sets the in-flight run's cancel flag (the agent
+/// stops at the next round boundary) and repaints; with no run it is a
+/// harmless no-op, never a panic.
+#[gpui_kit::test]
+async fn stop_sets_the_cancel_flag_of_the_live_run(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			// No run: Stop must be a no-op.
+			panel.request_stop(cx);
+			// With a run, as `send` installs it.
+			panel.cancel_flag = Some(std::sync::Arc::clone(&flag));
+			panel.request_stop(cx);
+			assert!(
+				flag.load(std::sync::atomic::Ordering::SeqCst),
+				"Stop must set the live run's cancel flag"
+			);
+		});
+	});
 }
