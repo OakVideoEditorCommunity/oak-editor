@@ -190,7 +190,7 @@ fn render_done_fires_once_per_thumbnail_frame() {
 fn a_failed_readback_aborts_the_group_and_feeds_the_failure_back() {
 	let mut backend = MockBackend::new();
 	seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let depth = backend.undo_depth();
 
 	// t=100 s is outside every clip, so the mock renders a black frame;
@@ -233,7 +233,10 @@ fn a_failed_readback_aborts_the_group_and_feeds_the_failure_back() {
 		"edit_failed is called for a readback failure"
 	);
 	// The group was aborted, so the failed render leaves no history row.
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 	assert_eq!(backend.undo_depth(), depth);
 
 	// And the assertion is the only thing standing in the way: the same
