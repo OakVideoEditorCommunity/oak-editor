@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use jsonschema::Validator;
 use serde_json::Value;
 
-use crate::error::{CODE_SCHEMA_VALIDATION, ToolError};
+use crate::error::{CODE_SCHEMA_LOAD, CODE_SCHEMA_VALIDATION, ToolError};
 
 /// `ai/schema/tools`, resolved from this crate's manifest directory (no
 /// machine-local absolute paths are baked into the source).
@@ -72,56 +72,80 @@ pub struct SchemaRegistry {
 
 impl SchemaRegistry {
 	/// Loads every `*.json` in the repository's frozen schema directory.
-	pub fn load_default() -> Self {
+	pub fn load_default() -> Result<Self, ToolError> {
 		Self::load_dir(&default_schema_dir())
 	}
 
+	/// An empty registry (no tools). The fallback for callers that cannot
+	/// degrade: the panel checks [`load_default`] first and refuses to
+	/// build an agent with an explainable code instead.
+	pub fn empty() -> Self {
+		Self {
+			tools: BTreeMap::new(),
+		}
+	}
+
 	/// Loads every `*.json` in `dir`. Tool name = file stem; the schema's
-	/// `title` must match it, otherwise the freeze is broken and we panic.
-	pub fn load_dir(dir: &Path) -> Self {
+	/// `title` must match it, otherwise the freeze is broken. Every
+	/// failure is a structured [`ToolError`] (code `SCHEMA_LOAD_FAILED`)
+	/// naming the offending path — a packaged build without the source
+	/// tree degrades the AI face with an explainable message instead of
+	/// panicking on first use.
+	pub fn load_dir(dir: &Path) -> Result<Self, ToolError> {
+		let load_err = |message: String| ToolError::new(CODE_SCHEMA_LOAD, message);
 		let mut tools = BTreeMap::new();
 		let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-			.unwrap_or_else(|err| {
-				panic!(
+			.map_err(|err| {
+				load_err(format!(
 					"cannot read the frozen tool schema directory {}: {err}",
 					dir.display()
-				)
-			})
+				))
+			})?
 			.filter_map(|entry| entry.ok().map(|e| e.path()))
 			.filter(|path| path.extension().is_some_and(|ext| ext == "json"))
 			.collect();
 		entries.sort();
 		if entries.is_empty() {
-			panic!("no tool schemas found in {}", dir.display());
+			return Err(load_err(format!(
+				"no tool schemas found in {}",
+				dir.display()
+			)));
 		}
 		for path in entries {
 			let source = path
 				.file_name()
-				.expect("schema file name")
-				.to_string_lossy()
-				.to_string();
+				.map(|name| name.to_string_lossy().to_string())
+				.ok_or_else(|| {
+					load_err(format!(
+						"schema entry without a file name in {}",
+						dir.display()
+					))
+				})?;
 			let name = source.trim_end_matches(".json").to_string();
 			let text = fs::read_to_string(&path)
-				.unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+				.map_err(|err| load_err(format!("cannot read {}: {err}", path.display())))?;
 			let schema: Value = serde_json::from_str(&text)
-				.unwrap_or_else(|err| panic!("{} is not valid JSON: {err}", path.display()));
+				.map_err(|err| load_err(format!("{} is not valid JSON: {err}", path.display())))?;
 			let title = schema
 				.get("title")
 				.and_then(Value::as_str)
 				.unwrap_or_default();
 			if title != name {
-				panic!(
+				return Err(load_err(format!(
 					"schema title mismatch in {}: title '{title}' != file name '{name}'",
 					path.display()
-				);
+				)));
 			}
 			let validator = jsonschema::options()
 				.with_draft(jsonschema::Draft::Draft7)
 				.offline()
 				.build(&schema)
-				.unwrap_or_else(|err| {
-					panic!("{} does not compile as draft-07: {err}", path.display())
-				});
+				.map_err(|err| {
+					load_err(format!(
+						"{} does not compile as draft-07: {err}",
+						path.display()
+					))
+				})?;
 			tools.insert(
 				name.clone(),
 				ToolSchema {
@@ -132,7 +156,7 @@ impl SchemaRegistry {
 				},
 			);
 		}
-		Self { tools }
+		Ok(Self { tools })
 	}
 
 	/// Every registered tool name, sorted.
@@ -164,5 +188,92 @@ impl SchemaRegistry {
 			)
 		})?;
 		schema.validate(args)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A fresh scratch directory under the system temp dir.
+	fn scratch(tag: &str) -> PathBuf {
+		let dir =
+			std::env::temp_dir().join(format!("oak-schema-load-{}-{tag}", std::process::id()));
+		let _ = fs::remove_dir_all(&dir);
+		fs::create_dir_all(&dir).expect("scratch dir");
+		dir
+	}
+
+	/// A missing directory is a structured error, never a panic.
+	#[test]
+	fn missing_dir_is_a_structured_error() {
+		let dir = scratch("missing");
+		let _ = fs::remove_dir_all(&dir);
+		let err = SchemaRegistry::load_dir(&dir).err().expect("must fail");
+		assert_eq!(err.code, CODE_SCHEMA_LOAD);
+		assert!(
+			err.message
+				.contains("cannot read the frozen tool schema directory"),
+			"message must name the directory: {}",
+			err.message
+		);
+	}
+
+	/// A directory with no `*.json` is a structured error.
+	#[test]
+	fn empty_dir_is_a_structured_error() {
+		let dir = scratch("empty");
+		let err = SchemaRegistry::load_dir(&dir).err().expect("must fail");
+		assert_eq!(err.code, CODE_SCHEMA_LOAD);
+		assert!(err.message.contains("no tool schemas found"));
+		let _ = fs::remove_dir_all(&dir);
+	}
+
+	/// Broken JSON names the file instead of panicking.
+	#[test]
+	fn broken_json_is_a_structured_error() {
+		let dir = scratch("badjson");
+		fs::write(dir.join("bogus.json"), "{not json").expect("write");
+		let err = SchemaRegistry::load_dir(&dir).err().expect("must fail");
+		assert_eq!(err.code, CODE_SCHEMA_LOAD);
+		assert!(err.message.contains("bogus.json"), "{}", err.message);
+		assert!(err.message.contains("not valid JSON"), "{}", err.message);
+		let _ = fs::remove_dir_all(&dir);
+	}
+
+	/// A title that disagrees with the file name breaks the freeze with
+	/// a structured error naming both sides.
+	#[test]
+	fn title_mismatch_is_a_structured_error() {
+		let dir = scratch("title");
+		fs::write(dir.join("a.json"), r#"{"title":"b","type":"object"}"#).expect("write");
+		let err = SchemaRegistry::load_dir(&dir).err().expect("must fail");
+		assert_eq!(err.code, CODE_SCHEMA_LOAD);
+		assert!(err.message.contains("title mismatch"), "{}", err.message);
+		let _ = fs::remove_dir_all(&dir);
+	}
+
+	/// A schema that is not draft-07 compilable is a structured error.
+	#[test]
+	fn broken_draft_is_a_structured_error() {
+		let dir = scratch("draft");
+		// `$ref` to a missing pointer: parses fine, fails compilation.
+		fs::write(
+			dir.join("a.json"),
+			r##"{"title":"a","type":"object","$ref":"#/$defs/nope"}"##,
+		)
+		.expect("write");
+		let err = SchemaRegistry::load_dir(&dir).err().expect("must fail");
+		assert_eq!(err.code, CODE_SCHEMA_LOAD);
+		assert!(err.message.contains("draft-07"), "{}", err.message);
+		let _ = fs::remove_dir_all(&dir);
+	}
+
+	/// Regression: the development tree's frozen set still loads and
+	/// keeps the 22-tool contract.
+	#[test]
+	fn dev_tree_default_loads() {
+		let registry = SchemaRegistry::load_default().expect("dev tree schemas");
+		assert_eq!(registry.len(), 22, "frozen face");
 	}
 }

@@ -1373,7 +1373,7 @@ mod tests {
 	/// each function named after its tool.
 	#[test]
 	fn openai_tools_covers_the_frozen_registry() {
-		let registry = SchemaRegistry::load_default();
+		let registry = SchemaRegistry::load_default().expect("frozen schemas load in the dev tree");
 		let tools = openai_tools(&registry);
 		assert_eq!(tools.len(), 22, "frozen face");
 		assert_eq!(tools[0]["type"], "function");

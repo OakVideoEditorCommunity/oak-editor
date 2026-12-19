@@ -166,6 +166,10 @@ icons = ["../../icons/icon.png"]
 resources = [
     "../../assets/i18n",
     "../../assets/icons",
+    # The frozen tool schemas the AI face loads at runtime; without them
+    # a packaged build degrades AI tools (SCHEMA_LOAD_FAILED) instead of
+    # running them.
+    "../../ai/schema/tools",
     { src = "../../target/pkg/win-dlls/*.dll", target = "." },
 ]
 binaries = [
