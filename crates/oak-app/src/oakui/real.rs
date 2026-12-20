@@ -81,9 +81,9 @@ use quercus_engine_rs::state::Config;
 use quercus_engine_rs::types::{Rational, TimeRange};
 
 use super::engine::{
-	AppEngine, AudioBusEdit, ClipAudioCommit, EngineGateway, ExportSession, LibraryProject,
-	Monitor, MulticamState, Project, ScopeData, Sequence, SequenceParameters, VideoFormat,
-	WizardFootage, WizardSyncOffset,
+	AppEngine, AudioBusEdit, AudioTrackInfo, ClipAudioCommit, EngineGateway, ExportSession,
+	LibraryProject, Monitor, MulticamState, Project, ScopeData, Sequence, SequenceParameters,
+	TrackAudioEdit, VideoFormat, WizardFootage, WizardSyncOffset,
 };
 use super::frames::{f32_rgba_to_bgra_image, synthetic_frame_samples};
 use super::graphops::{self, ProjectRef};
@@ -6590,6 +6590,103 @@ impl AppEngine for RealEngine {
 		})
 	}
 
+	fn audio_track_options(&self) -> Vec<AudioTrackInfo> {
+		let project = self.project_ref();
+		self.tracks
+			.iter()
+			.enumerate()
+			.filter(|(_, track)| track.kind == TrackKind::Audio)
+			.map(|(display_index, track)| AudioTrackInfo {
+				track_id: track.track.raw(),
+				display_index,
+				label: track.name.to_string(),
+				locked: project
+					.map(|p| p.track_locked(track.track))
+					.unwrap_or(track.locked),
+			})
+			.collect()
+	}
+
+	fn track_audio_effects(&self, track: u64) -> Vec<quercus_engine_rs::editor::TrackAudioEffect> {
+		if track == 0 {
+			return Vec::new();
+		}
+		let Some(session) = self.editor_session() else {
+			return Vec::new();
+		};
+		session.track_audio_effects(NodeId::from_raw(track))
+	}
+
+	fn commit_track_audio_effects(
+		&mut self,
+		commits: &[(u64, Vec<TrackAudioEdit>)],
+		cx: &mut Context<Self>,
+	) -> Result<(), String> {
+		let active: Vec<(u64, &[TrackAudioEdit])> = commits
+			.iter()
+			.filter(|(_, edits)| !edits.is_empty())
+			.map(|(track, edits)| (*track, edits.as_slice()))
+			.collect();
+		if active.is_empty() {
+			return Ok(());
+		}
+		let project = self.project_ref().ok_or("no project open")?;
+		let mut targets = Vec::with_capacity(active.len());
+		for &(track_id, edits) in &active {
+			let Some(track) = self
+				.tracks
+				.iter()
+				.find(|t| t.kind == TrackKind::Audio && t.track.raw() == track_id)
+			else {
+				return Err(format!(
+					"Audio track {track_id} was not found in the current sequence"
+				));
+			};
+			if track.locked || project.track_locked(track.track) {
+				return Err(format!("Audio track {} is locked", track.name));
+			}
+			targets.push((track.track, edits));
+		}
+		self.run_audio_transaction("Edit Track Audio Effects", cx, |session| {
+			for (track, edits) in targets {
+				apply_track_audio_edits(session, track, edits)?;
+			}
+			Ok(())
+		})
+	}
+
+	fn selected_audio_track(&self) -> Option<u64> {
+		for track in &self.tracks {
+			if track.kind == TrackKind::Audio
+				&& track
+					.clips
+					.iter()
+					.any(|c| self.selected_clips.contains(&c.id) || self.selected_clip == Some(c.id))
+			{
+				return Some(track.track.raw());
+			}
+		}
+		let project = self.project_ref()?;
+		let selected: Vec<ClipId> = if !self.selected_clips.is_empty() {
+			self.selected_clips.clone()
+		} else {
+			self.selected_clip.into_iter().collect()
+		};
+		for clip_id in selected {
+			let Some(block) = self.clip_block(clip_id) else {
+				continue;
+			};
+			for linked in project.block_links(block) {
+				if let Some(track) = self.tracks.iter().find(|t| {
+					t.kind == TrackKind::Audio && t.clips.iter().any(|c| c.block == linked)
+				}) {
+					return Some(track.track.raw());
+				}
+			}
+		}
+		None
+	}
+
 	fn commit_audio_properties(
 		&mut self,
 		clip_edits: Option<&ClipAudioCommit>,
@@ -8957,6 +9054,39 @@ fn apply_bus_edits(session: &EditorSession, edits: &[AudioBusEdit]) -> Result<()
 	Ok(())
 }
 
+fn apply_track_audio_edits(
+	session: &EditorSession,
+	track: NodeId,
+	edits: &[TrackAudioEdit],
+) -> Result<(), String> {
+	for edit in edits {
+		let applied = match *edit {
+			TrackAudioEdit::Add(type_id) => {
+				session.add_track_audio_effect(track, type_id, i32::MAX as usize)
+			}
+			TrackAudioEdit::Remove(index) => session.remove_track_audio_effect(track, index),
+			TrackAudioEdit::SetEnabled(index, enabled) => {
+				session.set_track_audio_effect_enabled(track, index, enabled)
+			}
+			TrackAudioEdit::SetParam(index, input, value) => {
+				session.set_track_audio_effect_param(track, index, input, value)
+			}
+			TrackAudioEdit::SetSidechainTrack(index, sidechain) => {
+				let target = match sidechain {
+					None => None,
+					Some(0) => return Err("invalid sidechain track id".into()),
+					Some(raw) => Some(NodeId::from_raw(raw)),
+				};
+				session.set_track_audio_effect_sidechain_track(track, index, target)
+			}
+		};
+		if !applied {
+			return Err("failed to edit track audio effects".into());
+		}
+	}
+	Ok(())
+}
+
 fn apply_clip_audio_commit(session: &EditorSession, clip: &ClipAudioCommit) -> Result<(), String> {
 	let id = NodeId::from_raw(clip.clip);
 	if let Some(gain) = clip.gain {
@@ -9211,6 +9341,159 @@ mod session_smoke_tests {
 				assert!(blocked.is_err());
 				assert_eq!(engine.clip_audio(clip), Some(initial_clip));
 				assert!(undo_group_abort());
+
+				engine.close_project(cx);
+			});
+		});
+	}
+
+	#[gpui_kit::test]
+	async fn track_audio_effects_round_trip_sidechain_lock_and_rollback(cx: &mut TestAppContext) {
+		struct UndoClearGuard;
+		impl Drop for UndoClearGuard {
+			fn drop(&mut self) {
+				quercus_engine_rs::node::undo_clear();
+			}
+		}
+
+		let _lock = crate::oakui::graphops::test_lock();
+		let _undo_guard = UndoClearGuard;
+		let engine = cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+			cx.new(RealEngine::create)
+		});
+		cx.update(|cx| {
+			engine.update(cx, |engine, cx| {
+				engine.new_project(cx);
+				engine.add_track(TrackKind::Audio, cx);
+				let tracks = engine.audio_track_options();
+				assert!(tracks.len() >= 2, "expected at least two audio tracks");
+				let a1 = tracks[0].track_id;
+				let a2 = tracks[1].track_id;
+				assert_ne!(a1, 0);
+				assert_ne!(a2, 0);
+				assert_ne!(a1, a2);
+				assert!(engine.track_audio_effects(a1).is_empty());
+				assert!(engine.track_audio_effects(a2).is_empty());
+
+				// Empty commit is a no-op and pushes no undo entry.
+				let history_before = engine.history_index();
+				engine
+					.commit_track_audio_effects(&[(a1, Vec::new()), (a2, Vec::new())], cx)
+					.unwrap();
+				assert_eq!(engine.history_index(), history_before);
+
+				// Multi-track atomic commit: Volume on A1 + EQ & Ducking (sidechain -> A1) on A2.
+				let commits = vec![
+					(
+						a1,
+						vec![
+							TrackAudioEdit::Add("org.olivevideoeditor.Olive.volume"),
+							TrackAudioEdit::SetParam(0, "volume_in", 0.75),
+						],
+					),
+					(
+						a2,
+						vec![
+							TrackAudioEdit::Add("org.olivevideoeditor.Olive.eq"),
+							TrackAudioEdit::SetParam(0, "low_gain_db", -6.0),
+							TrackAudioEdit::Add("org.olivevideoeditor.Olive.ducking"),
+							TrackAudioEdit::SetParam(1, "threshold_db", -28.0),
+							TrackAudioEdit::SetParam(1, "amount_db", -15.0),
+							TrackAudioEdit::SetSidechainTrack(1, Some(a1)),
+						],
+					),
+				];
+				engine.commit_track_audio_effects(&commits, cx).unwrap();
+				assert_eq!(engine.history_index(), history_before + 1);
+
+				let a1_after = engine.track_audio_effects(a1);
+				assert_eq!(a1_after.len(), 1);
+				assert_eq!(a1_after[0].type_id, "org.olivevideoeditor.Olive.volume");
+				assert!(a1_after[0].enabled);
+				assert_eq!(a1_after[0].params, vec![("volume_in".into(), 0.75)]);
+
+				let a2_after = engine.track_audio_effects(a2);
+				assert_eq!(a2_after.len(), 2);
+				assert_eq!(a2_after[0].type_id, "org.olivevideoeditor.Olive.eq");
+				assert!(a2_after[0].enabled);
+				assert!(
+					a2_after[0]
+						.params
+						.iter()
+						.any(|(k, v)| k == "low_gain_db" && (*v - -6.0).abs() < 1e-6)
+				);
+				assert_eq!(a2_after[1].type_id, "org.olivevideoeditor.Olive.ducking");
+				assert!(a2_after[1].enabled);
+				assert_eq!(a2_after[1].sidechain_track, Some(NodeId::from_raw(a1)));
+
+				// Single-step undo & redo round-trips both tracks and explicit sidechain.
+				engine.undo(cx);
+				assert!(engine.track_audio_effects(a1).is_empty());
+				assert!(engine.track_audio_effects(a2).is_empty());
+				engine.redo(cx);
+				assert_eq!(engine.track_audio_effects(a1), a1_after);
+				assert_eq!(engine.track_audio_effects(a2), a2_after);
+
+				// Clear sidechain back to None, bypass Ducking, and remove EQ.
+				engine
+					.commit_track_audio_effects(
+						&[(
+							a2,
+							vec![
+								TrackAudioEdit::Remove(0),
+								TrackAudioEdit::SetEnabled(0, false),
+								TrackAudioEdit::SetSidechainTrack(0, None),
+							],
+						)],
+						cx,
+					)
+					.unwrap();
+				let a2_updated = engine.track_audio_effects(a2);
+				assert_eq!(a2_updated.len(), 1);
+				assert_eq!(a2_updated[0].type_id, "org.olivevideoeditor.Olive.ducking");
+				assert!(!a2_updated[0].enabled);
+				assert_eq!(a2_updated[0].sidechain_track, None);
+
+				// Reject edits on a locked track upfront without mutating state.
+				let project = engine.project_ref().unwrap().clone();
+				graphops::set_track_locked(&project, NodeId::from_raw(a2), true).unwrap();
+				engine.rebuild_timeline();
+				assert!(engine.audio_track_options()[1].locked);
+				let locked_err = engine.commit_track_audio_effects(
+					&[
+						(a1, vec![TrackAudioEdit::SetEnabled(0, false)]),
+						(a2, vec![TrackAudioEdit::SetEnabled(0, true)]),
+					],
+					cx,
+				);
+				assert!(locked_err.is_err());
+				assert_eq!(engine.track_audio_effects(a1), a1_after);
+				assert_eq!(engine.track_audio_effects(a2), a2_updated);
+				graphops::set_track_locked(&project, NodeId::from_raw(a2), false).unwrap();
+				engine.rebuild_timeline();
+
+				// Rollback on mid-batch failure (e.g. NaN parameter / self-sidechain).
+				let history_before_fail = engine.history_index();
+				let failed = engine.commit_track_audio_effects(
+					&[
+						(a1, vec![TrackAudioEdit::SetEnabled(0, false)]),
+						(a2, vec![TrackAudioEdit::SetParam(0, "threshold_db", f64::NAN)]),
+					],
+					cx,
+				);
+				assert!(failed.is_err());
+				assert_eq!(engine.track_audio_effects(a1), a1_after);
+				assert_eq!(engine.track_audio_effects(a2), a2_updated);
+				assert_eq!(engine.history_index(), history_before_fail);
+
+				let self_sc = engine.commit_track_audio_effects(
+					&[(a2, vec![TrackAudioEdit::SetSidechainTrack(0, Some(a2))])],
+					cx,
+				);
+				assert!(self_sc.is_err());
+				assert_eq!(engine.track_audio_effects(a2), a2_updated);
 
 				engine.close_project(cx);
 			});

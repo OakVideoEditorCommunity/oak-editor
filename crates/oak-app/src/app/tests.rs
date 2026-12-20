@@ -6279,3 +6279,118 @@ async fn ctrl_k_only_cuts_target_tracks(cx: &mut TestAppContext) {
 	v.simulate_keystrokes("secondary-k");
 	assert_eq!(counts(&v), vec![2, 3, 2, 1]);
 }
+
+#[gpui_kit::test]
+async fn track_audio_effects_action_commits_cancels_and_guards_empty_audio_tracks(
+	cx: &mut TestAppContext,
+) {
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(1000.0), px(800.0)), |window, cx| {
+		OakApp::<MockEngine>::new(window, None, cx)
+	});
+	let root = window.root(cx).unwrap();
+	let engine = cx.read(|cx| root.read(cx).engine.clone());
+	let tracks = cx.read(|cx| engine.read(cx).audio_track_options());
+	assert!(tracks.len() >= 2, "demo project ships two audio tracks");
+	let a1 = tracks[0].track_id;
+	let a2 = tracks[1].track_id;
+
+	// Selecting the clip on A2 pre-selects A2 when opened via menu action.
+	let a2_clip = cx.read(|cx| {
+		engine
+			.read(cx)
+			.track(tracks[1].display_index)
+			.unwrap()
+			.clips()[0]
+			.id()
+	});
+	cx.update(|cx| {
+		engine.update(cx, |e, cx| e.set_selected_clips(vec![a2_clip], cx));
+		root.update(cx, |app, cx| {
+			app.dispatch_action_id(ActionId::TrackAudioEffects, cx);
+		});
+	});
+	let content = cx.read(|cx| match &root.read(cx).modal {
+		ModalState::TrackAudioEffects { content, .. } => content.clone(),
+		other => panic!(
+			"expected TrackAudioEffects modal, got {:?}",
+			other.modal_entity().is_some()
+		),
+	});
+	assert_eq!(cx.read(|cx| content.read(cx).active_track_id()), Some(a2));
+
+	// Stage a Ducking effect on A2 routed to A1, then Cancel -> engine stays untouched.
+	let mut visual = VisualTestContext::from_window(window.into(), cx);
+	visual.update(|window, cx| {
+		content.update(cx, |dialog, cx| {
+			dialog.add_effect("org.olivevideoeditor.Olive.ducking", window, cx);
+			dialog.select_sidechain_option(0, 1, cx);
+		});
+		window.draw(cx).clear(cx);
+	});
+	let cancel = visual
+		.debug_bounds("dialog-button-1")
+		.expect("Cancel button");
+	visual.simulate_click(cancel.center(), gpui_kit::Modifiers::none());
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+	assert!(visual.read(|cx| engine.read(cx).track_audio_effects(a2).is_empty()));
+
+	// Re-open via TimelineDialogRequest targeting A1 directly, edit both A1 and A2, and click OK.
+	visual.update(|_window, cx| {
+		root.update(cx, |app, cx| {
+			app.open_track_audio_effects(Some(a1), cx);
+		});
+	});
+	let content = visual.read(|cx| match &root.read(cx).modal {
+		ModalState::TrackAudioEffects { content, .. } => content.clone(),
+		_ => panic!("expected TrackAudioEffects modal"),
+	});
+	assert_eq!(
+		visual.read(|cx| content.read(cx).active_track_id()),
+		Some(a1)
+	);
+	visual.update(|window, cx| {
+		content.update(cx, |dialog, cx| {
+			dialog.add_effect("org.olivevideoeditor.Olive.volume", window, cx);
+			dialog.select_track_index(1, cx);
+			dialog.add_effect("org.olivevideoeditor.Olive.ducking", window, cx);
+			dialog.select_sidechain_option(0, 1, cx);
+		});
+		window.draw(cx).clear(cx);
+	});
+	let ok = visual.debug_bounds("dialog-button-0").expect("OK button");
+	visual.simulate_click(ok.center(), gpui_kit::Modifiers::none());
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+
+	let a1_effects = visual.read(|cx| engine.read(cx).track_audio_effects(a1));
+	let a2_effects = visual.read(|cx| engine.read(cx).track_audio_effects(a2));
+	assert_eq!(a1_effects.len(), 1);
+	assert_eq!(a1_effects[0].type_id, "org.olivevideoeditor.Olive.volume");
+	assert_eq!(a2_effects.len(), 1);
+	assert_eq!(a2_effects[0].type_id, "org.olivevideoeditor.Olive.ducking");
+	assert_eq!(
+		a2_effects[0].sidechain_track,
+		Some(quercus_engine_rs::node::NodeId::from_raw(a1))
+	);
+
+	// Remove all audio tracks -> ActionId::TrackAudioEffects does not panic or open a modal,
+	// and reports a clean status message.
+	visual.update(|_window, cx| {
+		engine.update(cx, |e, cx| {
+			while let Some(info) = e.audio_track_options().pop() {
+				e.remove_track(info.display_index, cx);
+			}
+		});
+		root.update(cx, |app, cx| {
+			app.dispatch_action_id(ActionId::TrackAudioEffects, cx);
+		});
+	});
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+	assert_eq!(
+		visual.read(|cx| root.read(cx).status_bar.read(cx).export_error.clone()),
+		Some(crate::i18n::tr("track_audio.no_audio_tracks").to_string())
+	);
+}

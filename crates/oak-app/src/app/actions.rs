@@ -291,6 +291,7 @@ impl<E: AppEngine> OakApp<E> {
 			A::ConvertText => self.open_transfer(None, cx),
 			A::SubtitleProperties => self.open_subtitle_properties(cx),
 			A::AudioProperties => self.open_audio_properties(cx),
+			A::TrackAudioEffects => self.open_track_audio_effects(None, cx),
 			A::NewSequence => self.open_new_sequence(cx),
 			A::NewFolder => {
 				if let Err(err) = self

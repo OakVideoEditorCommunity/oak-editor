@@ -659,18 +659,90 @@ async fn empty_area_menu_adds_an_adjustment_layer_at_the_clicked_frame(cx: &mut 
 	});
 }
 
-/// The track-header menu is exactly the two delete entries.
+/// The track-header menu shows "Track Audio Effects…" only on audio tracks,
+/// never on video or subtitle tracks.
 #[test]
 fn track_head_menu_offers_add_then_delete_entries() {
-	let ids: Vec<usize> = track_head_menu().items.iter().map(|item| item.id).collect();
+	let video_ids: Vec<usize> = track_head_menu(TrackKind::Video)
+		.items
+		.iter()
+		.map(|item| item.id)
+		.collect();
 	assert_eq!(
-		ids,
+		video_ids,
 		vec![
 			LOCAL_ADD_VIDEO_TRACK,
 			LOCAL_ADD_AUDIO_TRACK,
 			LOCAL_DELETE_TRACK,
 			LOCAL_DELETE_ALL_EMPTY
 		]
+	);
+	let subtitle_ids: Vec<usize> = track_head_menu(TrackKind::Subtitle)
+		.items
+		.iter()
+		.map(|item| item.id)
+		.collect();
+	assert_eq!(subtitle_ids, video_ids);
+	assert!(!video_ids.contains(&LOCAL_TRACK_AUDIO_EFFECTS));
+	assert!(!subtitle_ids.contains(&LOCAL_TRACK_AUDIO_EFFECTS));
+
+	let audio_menu = track_head_menu(TrackKind::Audio);
+	let audio_ids: Vec<usize> = audio_menu.items.iter().map(|item| item.id).collect();
+	assert_eq!(
+		audio_ids,
+		vec![
+			LOCAL_TRACK_AUDIO_EFFECTS,
+			LOCAL_ADD_VIDEO_TRACK,
+			LOCAL_ADD_AUDIO_TRACK,
+			LOCAL_DELETE_TRACK,
+			LOCAL_DELETE_ALL_EMPTY
+		]
+	);
+	assert_eq!(
+		audio_menu.items[0].label,
+		i18n::tr("timeline.context.track_audio_effects")
+	);
+}
+
+#[gpui_kit::test]
+async fn track_head_audio_effects_emits_dialog_request_for_clicked_audio_track(
+	cx: &mut TestAppContext,
+) {
+	use std::sync::{Arc, Mutex};
+	let (cx, panel) = panel_window(cx, 1200.0, 600.0);
+	let requests: Arc<Mutex<Vec<TimelineDialogRequest>>> = Arc::new(Mutex::new(Vec::new()));
+	let requests_sub = requests.clone();
+	cx.update(|_window, app| {
+		panel.update(app, |_p, cx| {
+			cx.subscribe(
+				&cx.entity(),
+				move |_p, _e, event: &TimelineDialogRequest, _cx| {
+					requests_sub.lock().unwrap().push(event.clone());
+				},
+			)
+			.detach();
+		});
+	});
+	let second_audio = cx.read(|app| {
+		let engine = panel.read(app).engine.read(app);
+		engine.audio_track_options()[1].clone()
+	});
+	cx.update(|_window, app| {
+		panel.update(app, |p, cx| {
+			p.open_context_menu(
+				gpui_kit::point(px(20.0), px(20.0)),
+				TimelineHit::TrackHead(second_audio.display_index),
+				cx,
+			);
+			p.on_local_menu_item(LOCAL_TRACK_AUDIO_EFFECTS, cx);
+		});
+	});
+	let got = requests.lock().unwrap().clone();
+	assert_eq!(
+		got,
+		vec![TimelineDialogRequest::TrackAudioEffects {
+			track_id: second_audio.track_id
+		}]
 	);
 }
 

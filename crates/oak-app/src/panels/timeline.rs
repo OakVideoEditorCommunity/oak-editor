@@ -278,7 +278,13 @@ impl<E: AppEngine> TimelinePanel<E> {
 			}
 			TimelineHit::TrackHead(track) => {
 				self.context_track = Some(*track);
-				track_head_menu()
+				let kind = self
+					.engine
+					.read(cx)
+					.track(*track)
+					.map(|t| t.kind())
+					.unwrap_or(TrackKind::Video);
+				track_head_menu(kind)
 			}
 			TimelineHit::RulerMarker(_) => marker_menu(),
 			TimelineHit::Ruler(_) => ruler_menu(),
@@ -317,6 +323,20 @@ impl<E: AppEngine> TimelinePanel<E> {
 			return;
 		}
 		match item {
+			LOCAL_TRACK_AUDIO_EFFECTS => {
+				if let Some(display_index) = self.context_track {
+					let track_id = self
+						.engine
+						.read(cx)
+						.audio_track_options()
+						.into_iter()
+						.find(|t| t.display_index == display_index)
+						.map(|t| t.track_id);
+					if let Some(track_id) = track_id {
+						cx.emit(TimelineDialogRequest::TrackAudioEffects { track_id });
+					}
+				}
+			}
 			LOCAL_ADD_VIDEO_TRACK => {
 				self.engine
 					.update(cx, |engine, cx| engine.add_track(TrackKind::Video, cx));
@@ -1651,6 +1671,12 @@ pub enum TimelineDialogRequest {
 		/// The clips to retime.
 		clips: Vec<ClipId>,
 	},
+	/// Track header context menu → Track Audio Effects…: edit an audio track's
+	/// effect chain.
+	TrackAudioEffects {
+		/// Stable audio track id (`AudioTrackInfo::track_id`).
+		track_id: u64,
+	},
 }
 
 impl<E: AppEngine> EventEmitter<TimelineDialogRequest> for TimelinePanel<E> {}
@@ -1771,6 +1797,7 @@ const LOCAL_ADD_AUDIO_TRACK: usize = 2131;
 const LOCAL_ADD_ADJUSTMENT_LAYER: usize = 2132;
 const LOCAL_SELECT_BEFORE_PLAYHEAD: usize = 2133;
 const LOCAL_SELECT_AFTER_PLAYHEAD: usize = 2134;
+const LOCAL_TRACK_AUDIO_EFFECTS: usize = 2135;
 
 fn playhead_selection_items() -> Vec<MenuItem> {
 	vec![
@@ -1996,10 +2023,20 @@ pub(crate) fn empty_area_menu() -> Menu {
 	menu
 }
 
-/// The track-header context menu (`TrackViewItem`): delete this track, or
-/// every empty track.
-pub(crate) fn track_head_menu() -> Menu {
-	Menu::new(vec![
+/// The track-header context menu (`TrackViewItem`): audio track effects (only
+/// on audio tracks), add track, delete this track, or delete every empty track.
+pub(crate) fn track_head_menu(kind: TrackKind) -> Menu {
+	let mut items = Vec::new();
+	if kind == TrackKind::Audio {
+		items.push(
+			MenuItem::new(
+				LOCAL_TRACK_AUDIO_EFFECTS,
+				i18n::tr("timeline.context.track_audio_effects"),
+			)
+			.separated(),
+		);
+	}
+	items.extend([
 		MenuItem::new(
 			LOCAL_ADD_VIDEO_TRACK,
 			i18n::tr("timeline.context.add_video_track"),
@@ -2017,7 +2054,8 @@ pub(crate) fn track_head_menu() -> Menu {
 			LOCAL_DELETE_ALL_EMPTY,
 			i18n::tr("timeline.context.delete_all_empty"),
 		),
-	])
+	]);
+	Menu::new(items)
 }
 
 /// The marker context menu (`SeekableWidget`): color labels, the plain

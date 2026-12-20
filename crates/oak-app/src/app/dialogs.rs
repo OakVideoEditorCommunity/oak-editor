@@ -609,6 +609,93 @@ impl<E: AppEngine> OakApp<E> {
 		});
 	}
 
+	/// Open the Track Audio Effects editor for the current sequence.
+	///
+	/// When `preferred_track` is `Some` and matches an audio track in the
+	/// current sequence, that track is pre-selected; otherwise the owning
+	/// audio track of the selected clip (or linked audio clip) is chosen,
+	/// falling back to the first audio track. When no sequence or no audio
+	/// tracks exist, shows a status message instead of opening an empty modal.
+	pub(crate) fn open_track_audio_effects(
+		&mut self,
+		preferred_track: Option<u64>,
+		cx: &mut Context<Self>,
+	) {
+		if !matches!(self.modal, ModalState::None) {
+			return;
+		}
+		let (has_sequence, tracks) = {
+			let engine = self.engine.read(cx);
+			(
+				engine.current_sequence().is_some(),
+				engine.audio_track_options(),
+			)
+		};
+		if !has_sequence || tracks.is_empty() {
+			let message = crate::i18n::tr("track_audio.no_audio_tracks").to_string();
+			self.status_bar.update(cx, |bar, cx| {
+				bar.export_error = Some(message);
+				cx.notify();
+			});
+			return;
+		}
+		let timeline_selected_track = {
+			let selection = self.timeline.read(cx).selection();
+			let engine = self.engine.read(cx);
+			tracks.iter().find_map(|info| {
+				let track = engine.track(info.display_index)?;
+				track
+					.clips()
+					.iter()
+					.any(|clip| selection.contains(&clip.id()))
+					.then_some(info.track_id)
+			})
+		};
+		let initial_track = preferred_track
+			.filter(|id| tracks.iter().any(|t| t.track_id == *id))
+			.or_else(|| {
+				self.engine
+					.read(cx)
+					.selected_audio_track()
+					.filter(|id| tracks.iter().any(|t| t.track_id == *id))
+			})
+			.or(timeline_selected_track)
+			.or_else(|| tracks.first().map(|t| t.track_id));
+		let chains: Vec<(u64, Vec<quercus_engine_rs::editor::TrackAudioEffect>)> = {
+			let engine = self.engine.read(cx);
+			tracks
+				.iter()
+				.map(|t| (t.track_id, engine.track_audio_effects(t.track_id)))
+				.collect()
+		};
+		self.spawn_modal(cx, move |window, app| {
+			let content = app.new(|cx| {
+				crate::dialogs::TrackAudioEffectsContent::new(
+					tracks,
+					initial_track,
+					&chains,
+					window,
+					cx,
+				)
+			});
+			let modal = app.new(|cx| {
+				Modal::new(
+					modal_ids::TRACK_AUDIO_EFFECTS,
+					ModalOptions::new(crate::i18n::tr("track_audio.title"), px(560.0))
+						.with_button(DialogButton::primary(crate::i18n::tr("dialog.ok")))
+						.with_button(DialogButton::new(
+							crate::i18n::tr("dialog.cancel"),
+							crate::widgets::dialog::DialogButtonRole::Secondary,
+						)),
+					window,
+					cx,
+				)
+				.with_content(content.clone())
+			});
+			ModalState::TrackAudioEffects { modal, content }
+		});
+	}
+
 	/// Opens the multicam wizard (窗口 → 多机位向导): pick the angle
 	/// footage, choose the sync mode, then create the multicam sequence.
 	pub(crate) fn open_multicam_wizard(&mut self, cx: &mut Context<Self>) {
