@@ -59,6 +59,9 @@ fn source_rate(src: &str) -> Result<Option<Rat>, ToolError> {
 			),
 		));
 	}
+	if output.stdout_truncated {
+		return Err(truncated_probe(src));
+	}
 	let text = output.stdout.trim();
 	if text.is_empty() || text.starts_with("N/A") {
 		return Ok(None);
@@ -201,6 +204,9 @@ fn container_duration(src: &str) -> Result<Option<f64>, ToolError> {
 	if output.status.code() != Some(0) {
 		return Ok(None);
 	}
+	if output.stdout_truncated {
+		return Err(truncated_probe(src));
+	}
 	let text = output.stdout.trim();
 	if text.is_empty() || text.starts_with("N/A") {
 		return Ok(None);
@@ -235,6 +241,9 @@ fn source_frame_count(src: &str) -> Result<Option<u64>, ToolError> {
 	if output.status.code() != Some(0) {
 		return Ok(None);
 	}
+	if output.stdout_truncated {
+		return Err(truncated_probe(src));
+	}
 	let text = output.stdout.trim();
 	if text.is_empty() || text.starts_with("N/A") {
 		return Ok(None);
@@ -245,6 +254,16 @@ fn source_frame_count(src: &str) -> Result<Option<u64>, ToolError> {
 /// One bounded `ffprobe` run: `timeout` seconds and at most
 /// [`ffmpeg::MAX_CAPTURE_BYTES`] of output, so a hostile or looping input
 /// cannot pin the caller forever or exhaust memory.
+/// ffprobe's stdout hit the byte cap: the value would be a fragment of
+/// the real number, so the caller sees the actual cause instead of a
+/// misleading parse failure (P3-2).
+fn truncated_probe(src: &str) -> ToolError {
+	ToolError::new(
+		crate::error::CODE_BACKEND,
+		format!("ffprobe output truncated for '{src}'"),
+	)
+}
+
 fn ffprobe_checked(args: &[&str], src: &str) -> Result<ffmpeg::BoundedOutput, ToolError> {
 	let mut cmd = std::process::Command::new("ffprobe");
 	// Same input rule as every other subprocess here: `-protocol_whitelist
@@ -1836,6 +1855,18 @@ fn trim_float(v: f64) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	/// P3-2: a truncated probe stream names the real cause instead of
+	/// letting the parse blame the file.
+	#[test]
+	fn truncated_probe_names_the_real_cause() {
+		let err = truncated_probe("clip.mp4");
+		assert_eq!(err.code, crate::error::CODE_BACKEND);
+		assert!(
+			err.message.contains("truncated") && err.message.contains("clip.mp4"),
+			"{}",
+			err.message
+		);
+	}
 
 	/// The three verdicts the times branch relies on: a file that appeared
 	/// with bytes in it is this run's output; a leftover the unlink could
