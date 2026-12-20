@@ -251,12 +251,7 @@ fn source_frame_count(src: &str) -> Result<Option<u64>, ToolError> {
 	Ok(text.parse::<u64>().ok().filter(|n| *n > 0))
 }
 
-/// One bounded `ffprobe` run: `timeout` seconds and at most
-/// [`ffmpeg::MAX_CAPTURE_BYTES`] of output, so a hostile or looping input
-/// cannot pin the caller forever or exhaust memory.
-/// ffprobe's stdout hit the byte cap: the value would be a fragment of
-/// the real number, so the caller sees the actual cause instead of a
-/// misleading parse failure (P3-2).
+/// ffprobe stdout hit the byte cap: name the real cause, not a parse failure (P3-2).
 fn truncated_probe(src: &str) -> ToolError {
 	ToolError::new(
 		crate::error::CODE_BACKEND,
@@ -264,6 +259,9 @@ fn truncated_probe(src: &str) -> ToolError {
 	)
 }
 
+/// One bounded `ffprobe` run: `timeout` seconds and at most
+/// [`ffmpeg::MAX_CAPTURE_BYTES`] of output, so a hostile or looping input
+/// cannot pin the caller forever or exhaust memory.
 fn ffprobe_checked(args: &[&str], src: &str) -> Result<ffmpeg::BoundedOutput, ToolError> {
 	let mut cmd = std::process::Command::new("ffprobe");
 	// Same input rule as every other subprocess here: `-protocol_whitelist
