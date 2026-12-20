@@ -230,6 +230,7 @@
 "ai.example.3": "What is on my timeline?"
 "ai.not_configured": "Not configured: click “Settings” (top right) to add your API key"
 "ai.notice.limit": "Reached the round limit — the reply was cut off"
+"ai.notice.stopped": "The task was stopped"
 "ai.notice.stalled": "Stopped at a repeated failure: the same tool failed with the same error 3+ times, so no more rounds were spent"
 "ai.notice.run_stopped": "Run stopped early — the tool calls that already ran are listed above"
 "ai.notice.unparsed_tool_call": "The model emitted an unrecognised tool-call format; nothing was executed (raw text is in the detail below)"

@@ -230,6 +230,7 @@
 "ai.example.3": "O que está na minha linha do tempo?"
 "ai.not_configured": "Não configurado: clique em “Configurações” (canto superior direito) para inserir a chave API"
 "ai.notice.limit": "Limite de rodadas atingido — a resposta foi cortada"
+"ai.notice.stopped": "A tarefa foi interrompida"
 "ai.notice.stalled": "Parado em uma falha repetida: a mesma ferramenta falhou 3+ vezes com o mesmo erro"
 "ai.notice.run_stopped": "Execução parada mais cedo — as chamadas já executadas estão em cima"
 "ai.notice.unparsed_tool_call": "O modelo emitiu um formato de chamada de ferramenta não reconhecido; nada foi executado (texto original no detalhe)"

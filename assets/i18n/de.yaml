@@ -230,6 +230,7 @@
 "ai.example.3": "Was liegt auf meiner Zeitachse?"
 "ai.not_configured": "Nicht konfiguriert: „Einstellungen“ (oben rechts) für den API-Schlüssel öffnen"
 "ai.notice.limit": "Rundengrenze erreicht — die Antwort wurde abgeschnitten"
+"ai.notice.stopped": "Die Aufgabe wurde gestoppt"
 "ai.notice.stalled": "Bei einem wiederholten Fehler gestoppt: dasselbe Werkzeug schlug 3+ Mal mit demselben Fehler fehl"
 "ai.notice.run_stopped": "Lauf früh gestoppt — die bereits ausgeführten Werkzeugaufrufe stehen oben"
 "ai.notice.unparsed_tool_call": "Das Modell hat ein unbekanntes Werkzeugaufruf-Format ausgegeben; nichts wurde ausgeführt (Rohtext siehe Detail)"

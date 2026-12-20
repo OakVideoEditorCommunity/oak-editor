@@ -3139,3 +3139,62 @@ async fn clear_drops_expanded_details_and_example_fills_the_composer(cx: &mut Te
 		"the tapped example must land in the composer"
 	);
 }
+
+/// P2-1: a run stopped by the user (Stop / closed tab) must say it was
+/// stopped — not "round limit reached"; an uncancelled non-converged
+/// run keeps the limit wording.
+#[test]
+fn append_report_cancelled_uses_the_stopped_notice_not_the_limit() {
+	let mut bubbles = Vec::new();
+	let report = AgentReport {
+		converged: false,
+		final_text: None,
+		cancelled: true,
+		..Default::default()
+	};
+	append_report(&mut bubbles, &report);
+	let notice = bubbles
+		.iter()
+		.find_map(|b| match b {
+			Bubble::System(text) => Some(text.clone()),
+			_ => None,
+		})
+		.expect("a cancelled run must produce a system notice");
+	assert_eq!(
+		notice,
+		crate::i18n::tr("ai.notice.stopped"),
+		"cancelled must not read as a round limit: {notice}"
+	);
+
+	let mut bubbles = Vec::new();
+	let report = AgentReport {
+		converged: false,
+		final_text: None,
+		cancelled: false,
+		..Default::default()
+	};
+	append_report(&mut bubbles, &report);
+	let notice = bubbles
+		.iter()
+		.find_map(|b| match b {
+			Bubble::System(text) => Some(text.clone()),
+			_ => None,
+		})
+		.expect("a non-converged run must produce a system notice");
+	assert_eq!(
+		notice,
+		crate::i18n::tr("ai.notice.limit"),
+		"only a cancelled run switches to the stopped wording: {notice}"
+	);
+}
+
+/// P3-1: the poller-generation guard — same generation keeps polling,
+/// a newer run retires the previous poller.
+#[test]
+fn generation_stale_retires_only_superseded_pollers() {
+	assert!(!generation_stale(3, 3), "the current run keeps polling");
+	assert!(
+		generation_stale(4, 3),
+		"a newer run must retire the old poller"
+	);
+}

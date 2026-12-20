@@ -230,6 +230,7 @@
 "ai.example.3": "时间线上现在有什么？"
 "ai.not_configured": "未配置 AI：点右上角「设置」填入 API key"
 "ai.notice.limit": "已达轮次上限，回复被截断"
+"ai.notice.stopped": "任务已停止"
 "ai.notice.stalled": "已在重复失败处停止：同一工具连续 3 次以上同一错误，未继续消耗轮次"
 "ai.notice.run_stopped": "运行提前停止——上方列出已执行的工具调用"
 "ai.notice.unparsed_tool_call": "模型输出了无法识别的工具调用格式，未执行任何操作（原文见下方明细）"

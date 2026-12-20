@@ -230,6 +230,7 @@
 "ai.example.3": "Que contient ma timeline ?"
 "ai.not_configured": "Non configuré : cliquez sur « Paramètres » (en haut à droite) pour saisir votre clé API"
 "ai.notice.limit": "Limite d'étapes atteinte — la réponse a été coupée"
+"ai.notice.stopped": "La tâche a été arrêtée"
 "ai.notice.stalled": "Arrêt sur un échec répété : le même outil a échoué 3+ fois avec la même erreur"
 "ai.notice.run_stopped": "Exéculation arrêtée tôt — les appels d’outils déjà effectués figurent ci-dessus"
 "ai.notice.unparsed_tool_call": "Le modèle a émis un format d'appel d'outil non reconnu ; rien n'a été exécuté (texte brut dans le détail)"

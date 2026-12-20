@@ -143,11 +143,20 @@ pub fn can_send(configured: bool, draft_nonempty: bool) -> bool {
 	configured && draft_nonempty
 }
 
-/// The Enter key sends (U2-1): plain Enter with no pending confirm, so
-/// Shift+Enter is left to the composer and Enter during the new-session
-/// prompt stays the prompt's business.
-pub fn enter_sends(key: &str, shift: bool, pending_confirm: bool) -> bool {
-	key == "enter" && !shift && !pending_confirm
+/// The Enter key sends (U2-1): plain Enter with no pending prompt. The
+/// flag is the panel's `pending_new_session` (the new-session confirm)
+/// — not the write-confirm `pending_confirm`, a different state with a
+/// similar name — so Shift+Enter is left to the composer and Enter
+/// during the new-session prompt stays the prompt's business.
+pub fn enter_sends(key: &str, shift: bool, pending_new_session: bool) -> bool {
+	key == "enter" && !shift && !pending_new_session
+}
+
+/// A poller spawned for an earlier run must exit once a newer run has
+/// started: otherwise it wakes up, reads the *new* run's channel and
+/// keeps consuming it alongside the new poller (P3-1).
+pub fn generation_stale(current: u64, spawned: u64) -> bool {
+	current != spawned
 }
 
 /// Strips Markdown markers so a bubble can be copied as readable plain text.
@@ -396,6 +405,13 @@ pub fn append_report(bubbles: &mut Vec<Bubble>, report: &AgentReport) {
 	match &report.final_text {
 		Some(text) if !text.trim().is_empty() => {
 			bubbles.push(Bubble::Assistant(text.clone()));
+		}
+		// Stopped by the user (Stop / closed tab): the run did not hit
+		// any limit — say that instead of "round limit reached" (P2-1).
+		_ if report.cancelled => {
+			bubbles.push(Bubble::System(
+				crate::i18n::tr("ai.notice.stopped").to_owned(),
+			));
 		}
 		_ if !report.converged => {
 			bubbles.push(Bubble::System(
@@ -767,6 +783,10 @@ pub struct AiAssistantPanel<E: AppEngine> {
 	/// already shown as a user bubble the moment it is queued, so the
 	/// flush must not push it twice.
 	queued_message: Option<String>,
+	/// Bumped when a run starts: a poller spawned for an earlier run
+	/// exits as soon as the counter moves on, instead of consuming the
+	/// new run's channels (P3-1).
+	run_generation: u64,
 	/// True when the current `queued_message` replaced an earlier
 	/// queued line: the strip says so, because the replaced line stays
 	/// visible in the transcript but will never be sent (P2-1).
@@ -821,6 +841,7 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			last_user_message: None,
 			queued_message: None,
 			queued_replaced: false,
+			run_generation: 0,
 			expanded_details: std::collections::HashSet::new(),
 			error_detail: None,
 			show_settings: false,
@@ -1172,6 +1193,11 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 		));
 		self.progress_rx = Some(progress_rx);
 		self.progress_text = None;
+		// One counter for both pollers: each captures it now and exits
+		// as soon as a later run moves the counter on, so an old poller
+		// can never wake up onto the new run's channels (P3-1).
+		self.run_generation += 1;
+		let generation = self.run_generation;
 		let executor = cx.background_executor().clone();
 		// Confirm mode: pair a blocking confirmer. The confirmer (its
 		// blocking `confirm()`) goes to the agent thread; the request /
@@ -1203,6 +1229,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 					// channel (run over) and stop.
 					let (request, closed) = this
 						.update(cx, |this, cx| {
+							if generation_stale(this.run_generation, generation) {
+								return (None, true);
+							}
 							let Some(rx) = this.confirm_rx.as_ref() else {
 								return (None, true);
 							};
@@ -1240,6 +1269,9 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			loop {
 				let (event, closed) = this
 					.update(cx, |this, _cx| {
+						if generation_stale(this.run_generation, generation) {
+							return (None, true);
+						}
 						let Some(rx) = this.progress_rx.as_ref() else {
 							return (None, true);
 						};
