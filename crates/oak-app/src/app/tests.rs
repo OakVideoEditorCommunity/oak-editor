@@ -6279,3 +6279,166 @@ async fn ctrl_k_only_cuts_target_tracks(cx: &mut TestAppContext) {
 	v.simulate_keystrokes("secondary-k");
 	assert_eq!(counts(&v), vec![2, 3, 2, 1]);
 }
+
+#[gpui_kit::test]
+async fn loudness_normalize_dialog_sequence_clip_error_and_cancel_flows(cx: &mut TestAppContext) {
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(1000.0), px(800.0)), |window, cx| {
+		OakApp::<MockEngine>::new(window, None, cx)
+	});
+	let root = window.root(cx).unwrap();
+	let engine = cx.read(|cx| root.read(cx).engine.clone());
+
+	// 1. No clip selected: opens in Sequence-only mode, Measure updates readout,
+	//    Normalize applies master-bus loudness and closes dialog.
+	cx.update(|cx| {
+		root.update(cx, |app, cx| {
+			app.deselect_all_clips(cx);
+			app.dispatch_action_id(ActionId::AudioNormalizeLoudness, cx);
+		});
+	});
+	let mut visual = VisualTestContext::from_window(window.into(), cx);
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	visual.read(|cx| {
+		let ModalState::LoudnessNormalize { content, clip, .. } = &root.read(cx).modal else {
+			panic!("expected LoudnessNormalize modal");
+		};
+		assert_eq!(*clip, None);
+		assert_eq!(
+			content.read(cx).available_scopes(),
+			&[crate::dialogs::LoudnessScope::Sequence]
+		);
+	});
+
+	// Click Measure Loudness (button 1): dialog stays open with measurement readout.
+	let measure_bounds = visual
+		.debug_bounds("dialog-button-1")
+		.expect("Measure Loudness button");
+	visual.simulate_click(measure_bounds.center(), gpui_kit::Modifiers::none());
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	visual.read(|cx| {
+		let ModalState::LoudnessNormalize { content, .. } = &root.read(cx).modal else {
+			panic!("Measure must keep modal open");
+		};
+		assert_eq!(
+			content.read(cx).measurement(),
+			crate::dialogs::MeasurementDisplay::Measured(
+				quercus_engine_rs::editor::LoudnessMeasurement {
+					integrated_lufs: -20.0,
+					peak_dbfs: -3.5,
+				}
+			)
+		);
+	});
+
+	// Switch to Broadcast EBU R128 and click Normalize (button 0).
+	visual.update(|_window, cx| {
+		if let ModalState::LoudnessNormalize { content, .. } = &root.read(cx).modal {
+			let content = content.clone();
+			content.update(cx, |dialog, cx| {
+				dialog.select_preset(crate::dialogs::LoudnessPreset::BroadcastEbu, cx);
+			});
+		}
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let ok_bounds = visual
+		.debug_bounds("dialog-button-0")
+		.expect("Normalize button");
+	visual.simulate_click(ok_bounds.center(), gpui_kit::Modifiers::none());
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+	assert_eq!(
+		visual.read(|cx| engine.read(cx).loudness_normalizations().to_vec()),
+		vec![(None, -23.0, Some(-1.0))]
+	);
+	assert!(visual.read(|cx| root.read(cx).status_bar.read(cx).status_notice.is_some()));
+
+	// 2. With a selected clip: switch to SelectedClip, disable True Peak, normalize clip.
+	let selected_clip = visual.read(|cx| {
+		engine
+			.read(cx)
+			.track(2)
+			.and_then(|t| t.clips().first().map(|c| c.id()))
+			.expect("demo audio clip")
+	});
+	visual.update(|_window, cx| {
+		root.update(cx, |app, cx| {
+			app.timeline.update(cx, |timeline, cx| {
+				timeline.state.select(selected_clip);
+				cx.notify();
+			});
+			app.dispatch_action_id(ActionId::AudioNormalizeLoudness, cx);
+		});
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	visual.update(|_window, cx| {
+		let ModalState::LoudnessNormalize { content, clip, .. } = &root.read(cx).modal else {
+			panic!("expected LoudnessNormalize modal with selected clip");
+		};
+		assert_eq!(*clip, Some(selected_clip.0));
+		let content = content.clone();
+		content.update(cx, |dialog, cx| {
+			assert!(dialog.select_scope(crate::dialogs::LoudnessScope::SelectedClip, cx));
+		});
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let peak_check = visual
+		.debug_bounds("loudness-true-peak-enable")
+		.expect("true peak checkbox");
+	let check_click = gpui_kit::point(
+		peak_check.left() + px(8.0),
+		peak_check.top() + peak_check.size.height * 0.5,
+	);
+	visual.simulate_click(check_click, gpui_kit::Modifiers::none());
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let ok_bounds = visual
+		.debug_bounds("dialog-button-0")
+		.expect("Normalize button");
+	visual.simulate_click(ok_bounds.center(), gpui_kit::Modifiers::none());
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+	assert_eq!(
+		visual.read(|cx| engine.read(cx).loudness_normalizations().to_vec()),
+		vec![
+			(None, -23.0, Some(-1.0)),
+			(Some(selected_clip.0), -14.0, None)
+		]
+	);
+
+	// 3. Engine rejection keeps modal open with error; Cancel closes with zero extra edits.
+	visual.update(|_window, cx| {
+		engine.update(cx, |e, _cx| {
+			e.set_mock_normalize_error(Some("Audio is silent".into()));
+		});
+		root.update(cx, |app, cx| {
+			app.dispatch_action_id(ActionId::AudioNormalizeLoudness, cx);
+		});
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let ok_bounds = visual
+		.debug_bounds("dialog-button-0")
+		.expect("Normalize button");
+	visual.simulate_click(ok_bounds.center(), gpui_kit::Modifiers::none());
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	visual.read(|cx| {
+		let ModalState::LoudnessNormalize { content, .. } = &root.read(cx).modal else {
+			panic!("rejected normalization must keep dialog open");
+		};
+		assert_eq!(content.read(cx).error(), Some("Audio is silent"));
+	});
+	assert_eq!(
+		visual.read(|cx| engine.read(cx).loudness_normalizations().len()),
+		2
+	);
+
+	let cancel_bounds = visual
+		.debug_bounds("dialog-button-2")
+		.expect("Cancel button");
+	visual.simulate_click(cancel_bounds.center(), gpui_kit::Modifiers::none());
+	assert!(visual.read(|cx| root.read(cx).modal.modal_entity().is_none()));
+	assert_eq!(
+		visual.read(|cx| engine.read(cx).loudness_normalizations().len()),
+		2
+	);
+}

@@ -609,6 +609,57 @@ impl<E: AppEngine> OakApp<E> {
 		});
 	}
 
+	/// Opens the loudness normalization dialog for the open sequence (and the
+	/// first selected timeline clip, when one is selected).
+	///
+	/// Requires an active sequence; does not require a selected clip. When no
+	/// clip is selected, only the Sequence (Master Bus) scope is offered.
+	pub(crate) fn open_loudness_normalize(&mut self, cx: &mut Context<Self>) {
+		if !matches!(self.modal, ModalState::None) {
+			return;
+		}
+		if self.engine.read(cx).current_sequence().is_none() {
+			return;
+		}
+		let clip = self
+			.timeline
+			.read(cx)
+			.selection()
+			.iter()
+			.next()
+			.map(|clip| clip.0);
+		let has_clip = clip.is_some();
+		self.spawn_modal(cx, move |window, app| {
+			let content =
+				app.new(|cx| crate::dialogs::LoudnessNormalizeContent::new(has_clip, window, cx));
+			let modal = app.new(|cx| {
+				Modal::new(
+					modal_ids::LOUDNESS_NORMALIZE,
+					ModalOptions::new(crate::i18n::tr("audio.normalize.title"), px(480.0))
+						.with_button(DialogButton::primary(crate::i18n::tr(
+							"audio.normalize.apply",
+						)))
+						.with_button(DialogButton::new(
+							crate::i18n::tr("audio.normalize.measure"),
+							crate::widgets::dialog::DialogButtonRole::Secondary,
+						))
+						.with_button(DialogButton::new(
+							crate::i18n::tr("dialog.cancel"),
+							crate::widgets::dialog::DialogButtonRole::Secondary,
+						)),
+					window,
+					cx,
+				)
+				.with_content(content.clone())
+			});
+			ModalState::LoudnessNormalize {
+				modal,
+				content,
+				clip,
+			}
+		});
+	}
+
 	/// Opens the multicam wizard (窗口 → 多机位向导): pick the angle
 	/// footage, choose the sync mode, then create the multicam sequence.
 	pub(crate) fn open_multicam_wizard(&mut self, cx: &mut Context<Self>) {

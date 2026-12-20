@@ -1678,6 +1678,17 @@ impl RealEngine {
 		graphops::sequence_time_base(project, self.sequence?)
 	}
 
+	/// Full time range `[0, sequence_length)` of the open sequence in seconds.
+	fn sequence_time_range(&self) -> Option<quercus_engine_rs::types::TimeRange> {
+		let (num, den) = self.time_base()?;
+		let frames = self.sequence_length().0 as f64;
+		let seconds = frames * num as f64 / den as f64;
+		Some(quercus_engine_rs::types::TimeRange::new(
+			quercus_engine_rs::types::Rational::new(0, 1),
+			quercus_engine_rs::types::Rational::from_f64(seconds),
+		))
+	}
+
 	/// The active sequence's frame duration `(num, den)` in seconds, falling
 	/// back to the engine frame rate when no sequence is open.
 	fn effective_time_base(&self) -> (i64, i64) {
@@ -6560,14 +6571,70 @@ impl AppEngine for RealEngine {
 
 	fn measure_loudness(&mut self) -> Option<quercus_engine_rs::editor::LoudnessMeasurement> {
 		let session = self.editor_session()?;
-		let frames = self.sequence_length().0 as f64;
-		let (num, den) = self.time_base()?;
-		let seconds = frames * num as f64 / den as f64;
-		let range = quercus_engine_rs::types::TimeRange::new(
-			quercus_engine_rs::types::Rational::new(0, 1),
-			quercus_engine_rs::types::Rational::from_f64(seconds),
-		);
+		let range = self.sequence_time_range()?;
 		session.measure_loudness(range)
+	}
+
+	fn normalize_sequence_loudness(
+		&mut self,
+		target_lufs: f64,
+		max_true_peak_dbfs: Option<f64>,
+		cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		let Some(session) = self.editor_session() else {
+			return Err("No project open".into());
+		};
+		let Some(range) = self.sequence_time_range() else {
+			return Err("No active sequence".into());
+		};
+		let result = session
+			.normalize_loudness(range, target_lufs, max_true_peak_dbfs)
+			.ok_or_else(|| {
+				"Could not normalize sequence loudness (audio may be silent or unmeasurable)"
+					.to_string()
+			})?;
+		if result.applied {
+			self.apply_edit(Ok(()), "normalize loudness", cx);
+		} else {
+			self.edit_error = None;
+			cx.notify();
+		}
+		Ok(result)
+	}
+
+	fn normalize_clip_loudness(
+		&mut self,
+		clip: u64,
+		target_lufs: f64,
+		max_true_peak_dbfs: Option<f64>,
+		cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		let Some(session) = self.editor_session() else {
+			return Err("No project open".into());
+		};
+		if self
+			.clip_block(ClipId(clip))
+			.is_some_and(|node| self.clip_track_locked(node))
+		{
+			return Err("Selected clip is on a locked track".into());
+		}
+		let result = session
+			.normalize_clip_loudness(
+				quercus_engine_rs::node::NodeId::from_raw(clip),
+				target_lufs,
+				max_true_peak_dbfs,
+			)
+			.ok_or_else(|| {
+				"Could not normalize clip loudness (clip may be silent, disabled, animated, or have non-linear audio effects)"
+					.to_string()
+			})?;
+		if result.applied {
+			self.apply_edit(Ok(()), "normalize clip loudness", cx);
+		} else {
+			self.edit_error = None;
+			cx.notify();
+		}
+		Ok(result)
 	}
 
 	fn audio_bus_effects(&self) -> Vec<quercus_engine_rs::editor::AudioBusEffect> {
@@ -11826,6 +11893,278 @@ mod session_smoke_tests {
 			let e = engine.read(app);
 			assert!(e.audio_prefetch.lock().unwrap().buffered.is_empty());
 			assert!(e.audio_rx.lock().unwrap().try_recv().is_err());
+		});
+	}
+
+	fn write_pcm_sine_wav(path: &std::path::Path, frames: u32, amplitude: f32) {
+		const RATE: u32 = 48_000;
+		let mut pcm = Vec::with_capacity(frames as usize * 4);
+		let phase_step = 440.0 * std::f32::consts::TAU / RATE as f32;
+		for i in 0..frames {
+			let raw = (i as f32 * phase_step).sin() * amplitude;
+			let scaled = raw * i16::MAX as f32;
+			let sample = scaled as i16;
+			pcm.extend_from_slice(&sample.to_le_bytes());
+			pcm.extend_from_slice(&sample.to_le_bytes());
+		}
+		let mut wav = Vec::new();
+		wav.extend_from_slice(b"RIFF");
+		wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+		wav.extend_from_slice(b"WAVEfmt ");
+		wav.extend_from_slice(&16u32.to_le_bytes());
+		wav.extend_from_slice(&1u16.to_le_bytes());
+		wav.extend_from_slice(&2u16.to_le_bytes());
+		wav.extend_from_slice(&RATE.to_le_bytes());
+		wav.extend_from_slice(&(RATE * 4).to_le_bytes());
+		wav.extend_from_slice(&4u16.to_le_bytes());
+		wav.extend_from_slice(&16u16.to_le_bytes());
+		wav.extend_from_slice(b"data");
+		wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+		wav.extend_from_slice(&pcm);
+		std::fs::write(path, wav).expect("write stereo WAV");
+	}
+
+	#[gpui_kit::test]
+	async fn real_engine_normalize_sequence_loudness_clamps_peak_and_round_trips_undo_redo(
+		cx: &mut TestAppContext,
+	) {
+		struct UndoClearGuard;
+		impl Drop for UndoClearGuard {
+			fn drop(&mut self) {
+				quercus_engine_rs::node::undo_clear();
+			}
+		}
+
+		let _lock = crate::oakui::graphops::test_lock();
+		let _media = media_lock();
+		let _undo_guard = UndoClearGuard;
+		let dir = tempfile::tempdir().unwrap();
+		let tone = dir.path().join("norm_seq.wav");
+		// 1 second of 440 Hz stereo sine at amplitude 0.25 (~ -12 dBFS peak, ~ -15 LUFS).
+		write_pcm_sine_wav(&tone, 48_000, 0.25);
+
+		let engine = cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+			cx.new(RealEngine::create)
+		});
+		cx.update(|app| {
+			engine.update(app, |e, cx| {
+				e.new_project(cx);
+				e.import_footage(tone, cx).unwrap();
+				let sound = e
+					.roots()
+					.into_iter()
+					.find(|item| item.name.as_ref() == "norm_seq.wav")
+					.expect("imported audio footage")
+					.id;
+				e.drop_footage(sound, TrackKind::Audio, 0, Frame::ZERO, cx);
+
+				let measured = e.measure_loudness().expect("measurable audio");
+				assert!(measured.integrated_lufs.is_finite());
+				assert!(measured.peak_dbfs.is_finite());
+
+				let before_bus = e.audio_bus_effects();
+				let before_history = e.history_index();
+
+				// Target much louder than peak ceiling allows so true-peak protection engages.
+				let target_lufs = measured.integrated_lufs + 8.0;
+				let peak_ceiling = measured.peak_dbfs + 2.0;
+				let res = e
+					.normalize_sequence_loudness(target_lufs, Some(peak_ceiling), cx)
+					.expect("sequence loudness normalization succeeds");
+				assert!(res.applied);
+				assert!(res.peak_clamped);
+				assert!((res.gain_db - 2.0).abs() < 0.25);
+				assert_eq!(e.history_index(), before_history + 1);
+
+				let after_bus = e.audio_bus_effects();
+				assert_eq!(after_bus.len(), before_bus.len() + 1);
+				let last = after_bus.last().expect("trailing master-bus Volume");
+				assert_eq!(last.type_id, "org.olivevideoeditor.Olive.volume");
+				assert!(last.enabled);
+				let vol = last
+					.params
+					.iter()
+					.find(|(k, _)| k == "volume_in")
+					.map(|(_, v)| *v)
+					.expect("volume_in param");
+				assert!((vol - res.linear_gain).abs() < 1e-3);
+
+				e.undo(cx);
+				assert_eq!(e.audio_bus_effects(), before_bus);
+				assert_eq!(e.history_index(), before_history);
+
+				e.redo(cx);
+				assert_eq!(e.audio_bus_effects(), after_bus);
+				assert_eq!(e.history_index(), before_history + 1);
+
+				e.close_project(cx);
+			});
+		});
+	}
+
+	#[gpui_kit::test]
+	async fn real_engine_normalize_clip_loudness_adjusts_gain_and_round_trips_undo_redo(
+		cx: &mut TestAppContext,
+	) {
+		struct UndoClearGuard;
+		impl Drop for UndoClearGuard {
+			fn drop(&mut self) {
+				quercus_engine_rs::node::undo_clear();
+			}
+		}
+
+		let _lock = crate::oakui::graphops::test_lock();
+		let _media = media_lock();
+		let _undo_guard = UndoClearGuard;
+		let dir = tempfile::tempdir().unwrap();
+		let tone = dir.path().join("norm_clip.wav");
+		write_pcm_sine_wav(&tone, 48_000, 0.15);
+
+		let engine = cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+			cx.new(RealEngine::create)
+		});
+		cx.update(|app| {
+			engine.update(app, |e, cx| {
+				e.new_project(cx);
+				e.import_footage(tone, cx).unwrap();
+				let sound = e
+					.roots()
+					.into_iter()
+					.find(|item| item.name.as_ref() == "norm_clip.wav")
+					.expect("imported audio footage")
+					.id;
+				e.drop_footage(sound, TrackKind::Audio, 0, Frame::ZERO, cx);
+
+				let clip = e
+					.tracks
+					.iter()
+					.filter(|t| t.kind == TrackKind::Audio)
+					.flat_map(|t| t.clips.iter())
+					.next()
+					.expect("audio clip")
+					.id
+					.0;
+				let before_clip = e.clip_audio(clip).expect("initial clip audio");
+				assert_eq!(before_clip.gain, 1.0);
+				let before_history = e.history_index();
+
+				let res = e
+					.normalize_clip_loudness(clip, -14.0, Some(-1.0), cx)
+					.expect("clip loudness normalization succeeds");
+				assert!(res.applied);
+				assert!(res.gain_db > 0.0);
+				assert_eq!(e.history_index(), before_history + 1);
+
+				let after_clip = e.clip_audio(clip).expect("normalized clip audio");
+				assert!((after_clip.gain - res.linear_gain).abs() < 1e-3);
+				assert!(after_clip.gain > 1.0);
+
+				e.undo(cx);
+				assert_eq!(e.clip_audio(clip), Some(before_clip));
+				assert_eq!(e.history_index(), before_history);
+
+				e.redo(cx);
+				assert_eq!(e.clip_audio(clip), Some(after_clip));
+				assert_eq!(e.history_index(), before_history + 1);
+
+				e.close_project(cx);
+			});
+		});
+	}
+
+	#[gpui_kit::test]
+	async fn real_engine_normalize_loudness_rejects_silent_and_nonlinear_clips(
+		cx: &mut TestAppContext,
+	) {
+		struct UndoClearGuard;
+		impl Drop for UndoClearGuard {
+			fn drop(&mut self) {
+				quercus_engine_rs::node::undo_clear();
+			}
+		}
+
+		let _lock = crate::oakui::graphops::test_lock();
+		let _media = media_lock();
+		let _undo_guard = UndoClearGuard;
+		let dir = tempfile::tempdir().unwrap();
+		let silent = dir.path().join("silent.wav");
+		let audible = dir.path().join("audible.wav");
+		write_pcm_sine_wav(&silent, 48_000, 0.0);
+		write_pcm_sine_wav(&audible, 48_000, 0.25);
+
+		let engine = cx.update(|cx| {
+			gpui_kit::init(cx);
+			cx.init_colors();
+			cx.new(RealEngine::create)
+		});
+		cx.update(|app| {
+			engine.update(app, |e, cx| {
+				// Case 1: silent sequence and silent clip are rejected without pushing undo.
+				e.new_project(cx);
+				e.import_footage(silent, cx).unwrap();
+				let silent_id = e
+					.roots()
+					.into_iter()
+					.find(|item| item.name.as_ref() == "silent.wav")
+					.expect("silent footage")
+					.id;
+				e.drop_footage(silent_id, TrackKind::Audio, 0, Frame::ZERO, cx);
+				let silent_clip = e
+					.tracks
+					.iter()
+					.filter(|t| t.kind == TrackKind::Audio)
+					.flat_map(|t| t.clips.iter())
+					.next()
+					.expect("silent audio clip")
+					.id
+					.0;
+				let history_before_silent = e.history_index();
+				assert!(
+					e.normalize_sequence_loudness(-14.0, Some(-1.0), cx)
+						.is_err()
+				);
+				assert!(
+					e.normalize_clip_loudness(silent_clip, -14.0, Some(-1.0), cx)
+						.is_err()
+				);
+				assert_eq!(e.history_index(), history_before_silent);
+
+				// Case 2: clip with an enabled non-linear audio effect (Compressor) is rejected.
+				e.new_project(cx);
+				e.import_footage(audible, cx).unwrap();
+				let audible_id = e
+					.roots()
+					.into_iter()
+					.find(|item| item.name.as_ref() == "audible.wav")
+					.expect("audible footage")
+					.id;
+				e.drop_footage(audible_id, TrackKind::Audio, 0, Frame::ZERO, cx);
+				let clip = e
+					.tracks
+					.iter()
+					.filter(|t| t.kind == TrackKind::Audio)
+					.flat_map(|t| t.clips.iter())
+					.next()
+					.expect("audible audio clip")
+					.id
+					.0;
+				e.add_clip_audio_effect(&[clip], "org.olivevideoeditor.Olive.compressor", cx)
+					.unwrap();
+				let before_clip = e.clip_audio(clip).unwrap();
+				let before_history = e.history_index();
+				assert!(
+					e.normalize_clip_loudness(clip, -14.0, Some(-1.0), cx)
+						.is_err()
+				);
+				assert_eq!(e.clip_audio(clip), Some(before_clip));
+				assert_eq!(e.history_index(), before_history);
+
+				e.close_project(cx);
+			});
 		});
 	}
 }

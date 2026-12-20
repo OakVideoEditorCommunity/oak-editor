@@ -611,6 +611,14 @@ pub struct MockEngine {
 	/// The demo multicam angle-frame cache: source → (playhead, image), so
 	/// a paused cell never regenerates its picture.
 	multicam_frames: Mutex<HashMap<i32, (i64, Arc<RenderImage>)>>,
+	/// Preset loudness measurement returned by `measure_loudness` and used to
+	/// synthesize normalization results in tests.
+	mock_loudness: Option<quercus_engine_rs::editor::LoudnessMeasurement>,
+	/// Optional injected failure for loudness normalization calls in tests.
+	mock_normalize_error: Option<String>,
+	/// Recorded loudness normalization calls: `(clip, target_lufs, max_true_peak_dbfs)`.
+	/// `clip` is `None` for sequence master-bus normalization.
+	loudness_normalizations: Vec<(Option<u64>, f64, Option<f64>)>,
 }
 
 impl MockEngine {
@@ -671,6 +679,62 @@ impl MockEngine {
 	/// `Err`); tests use `true` to cover the accepted path.
 	pub fn set_effect_param_ok(&mut self, ok: bool) {
 		self.effect_param_ok = ok;
+	}
+
+	/// Sets the loudness measurement returned by [`AppEngine::measure_loudness`]
+	/// and used to compute mock normalization results.
+	pub fn set_mock_loudness(
+		&mut self,
+		measurement: Option<quercus_engine_rs::editor::LoudnessMeasurement>,
+	) {
+		self.mock_loudness = measurement;
+	}
+
+	/// Injects or clears an error returned by loudness normalization calls.
+	pub fn set_mock_normalize_error(&mut self, error: Option<String>) {
+		self.mock_normalize_error = error;
+	}
+
+	/// Recorded loudness normalization calls: `(clip, target_lufs, max_true_peak_dbfs)`.
+	/// `clip` is `None` for sequence master-bus normalization.
+	pub fn loudness_normalizations(&self) -> &[(Option<u64>, f64, Option<f64>)] {
+		&self.loudness_normalizations
+	}
+
+	fn mock_normalize_result(
+		&self,
+		target_lufs: f64,
+		max_true_peak_dbfs: Option<f64>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		if let Some(err) = &self.mock_normalize_error {
+			return Err(err.clone());
+		}
+		if !target_lufs.is_finite() || max_true_peak_dbfs.is_some_and(|c| !c.is_finite()) {
+			return Err("Invalid loudness normalization target".into());
+		}
+		let measured = self.mock_loudness.ok_or_else(|| {
+			"Could not normalize loudness (audio is silent or unmeasurable)".to_string()
+		})?;
+		if !measured.integrated_lufs.is_finite() || !measured.peak_dbfs.is_finite() {
+			return Err("Could not normalize loudness (audio is silent)".to_string());
+		}
+		let raw_gain_db = target_lufs - measured.integrated_lufs;
+		let (gain_db, peak_clamped) = match max_true_peak_dbfs {
+			Some(ceiling) if measured.peak_dbfs + raw_gain_db > ceiling => {
+				(ceiling - measured.peak_dbfs, true)
+			}
+			_ => (raw_gain_db, false),
+		};
+		let linear_gain = 10.0_f64.powf(gain_db / 20.0);
+		let applied = gain_db.abs() > 1e-6;
+		Ok(quercus_engine_rs::editor::LoudnessNormalization {
+			measured_lufs: measured.integrated_lufs,
+			measured_peak_dbfs: measured.peak_dbfs,
+			gain_db: if applied { gain_db } else { 0.0 },
+			linear_gain: if applied { linear_gain } else { 1.0 },
+			peak_clamped,
+			applied,
+		})
 	}
 
 	/// Registers a custom parameter list for `effect` in UI tests and seeds
@@ -1020,6 +1084,12 @@ impl MockEngine {
 			multicam_enabled: true,
 			multicam_source: 0,
 			multicam_frames: Mutex::new(HashMap::new()),
+			mock_loudness: Some(quercus_engine_rs::editor::LoudnessMeasurement {
+				integrated_lufs: -20.0,
+				peak_dbfs: -3.5,
+			}),
+			mock_normalize_error: None,
+			loudness_normalizations: Vec::new(),
 		};
 		// The demo graph is born connected: derive every port's `connected`
 		// flag from the edge list.
@@ -3556,6 +3626,37 @@ impl AppEngine for MockEngine {
 		}
 		cx.notify();
 		Ok(1)
+	}
+
+	fn measure_loudness(&mut self) -> Option<quercus_engine_rs::editor::LoudnessMeasurement> {
+		self.mock_loudness
+	}
+
+	fn normalize_sequence_loudness(
+		&mut self,
+		target_lufs: f64,
+		max_true_peak_dbfs: Option<f64>,
+		cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		let result = self.mock_normalize_result(target_lufs, max_true_peak_dbfs)?;
+		self.loudness_normalizations
+			.push((None, target_lufs, max_true_peak_dbfs));
+		cx.notify();
+		Ok(result)
+	}
+
+	fn normalize_clip_loudness(
+		&mut self,
+		clip: u64,
+		target_lufs: f64,
+		max_true_peak_dbfs: Option<f64>,
+		cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		let result = self.mock_normalize_result(target_lufs, max_true_peak_dbfs)?;
+		self.loudness_normalizations
+			.push((Some(clip), target_lufs, max_true_peak_dbfs));
+		cx.notify();
+		Ok(result)
 	}
 
 	fn backend_name(&self) -> &'static str {

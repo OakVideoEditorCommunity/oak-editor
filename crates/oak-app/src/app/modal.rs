@@ -603,6 +603,93 @@ impl<E: AppEngine> OakApp<E> {
 						}
 					}
 				}
+				modal_ids::LOUDNESS_NORMALIZE => {
+					if let ModalState::LoudnessNormalize { content, clip, .. } = &self.modal {
+						let content = content.clone();
+						let clip = *clip;
+						if *button == 1 {
+							let loudness = self
+								.engine
+								.update(cx, |engine, _cx| engine.measure_loudness());
+							content.update(cx, |dialog, cx| dialog.set_measurement(loudness, cx));
+						} else if *button == 0 {
+							let scope = content.read(cx).scope(cx);
+							let target_lufs = content.read(cx).target_lufs(cx);
+							let max_true_peak_dbfs = content.read(cx).max_true_peak_dbfs(cx);
+							let result = match scope {
+								crate::dialogs::LoudnessScope::Sequence => {
+									self.engine.update(cx, |engine, cx| {
+										engine.normalize_sequence_loudness(
+											target_lufs,
+											max_true_peak_dbfs,
+											cx,
+										)
+									})
+								}
+								crate::dialogs::LoudnessScope::SelectedClip => match clip {
+									Some(clip_id) => self.engine.update(cx, |engine, cx| {
+										engine.normalize_clip_loudness(
+											clip_id,
+											target_lufs,
+											max_true_peak_dbfs,
+											cx,
+										)
+									}),
+									None => Err("No clip selected".to_string()),
+								},
+							};
+							match result {
+								Ok(res) => {
+									let scope_label = match scope {
+										crate::dialogs::LoudnessScope::Sequence => "sequence",
+										crate::dialogs::LoudnessScope::SelectedClip => "clip",
+									};
+									println!(
+										"[audio] normalize loudness ({scope_label}): measured={:.1} LUFS, peak={:.1} dBFS, gain={:+.1} dB, peak_clamped={}, applied={}",
+										res.measured_lufs,
+										res.measured_peak_dbfs,
+										res.gain_db,
+										res.peak_clamped,
+										res.applied,
+									);
+									let notice = if res.applied {
+										let suffix = if res.peak_clamped {
+											format!(
+												" ({})",
+												crate::i18n::tr("audio.normalize.peak_clamped")
+											)
+										} else {
+											String::new()
+										};
+										format!(
+											"{}: {:+.1} dB{suffix}",
+											crate::i18n::tr("audio.normalize.title"),
+											res.gain_db
+										)
+									} else {
+										format!(
+											"{}: {}",
+											crate::i18n::tr("audio.normalize.title"),
+											crate::i18n::tr("audio.normalize.no_change")
+										)
+									};
+									self.status_bar.update(cx, |bar, cx| {
+										bar.status_notice = Some(notice);
+										cx.notify();
+									});
+									self.close_modal(cx);
+								}
+								Err(err) => {
+									content.update(cx, |dialog, cx| {
+										dialog.set_error(Some(err), cx);
+									});
+								}
+							}
+						} else {
+							self.close_modal(cx);
+						}
+					}
+				}
 				modal_ids::NEW_SEQUENCE => {
 					if let ModalState::NewSequence { content, .. } = &self.modal {
 						let content = content.clone();

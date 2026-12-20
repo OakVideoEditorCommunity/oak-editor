@@ -216,6 +216,7 @@ define_actions! {
 	AudioAddVolume { cpp: "audioaddvolume", i18n: "menu.sequence.audio_add_volume", keys: [], route: Global, menu_id: 628 };
 	AudioAddPan { cpp: "audioaddpan", i18n: "menu.sequence.audio_add_pan", keys: [], route: Global, menu_id: 629 };
 	AudioProperties { cpp: "audioproperties", i18n: "menu.sequence.audio_properties", keys: [], route: Global, menu_id: 630 };
+	AudioNormalizeLoudness { cpp: "audionormalizeloudness", i18n: "menu.sequence.audio_normalize_loudness", keys: [], route: Global, menu_id: 632 };
 	SeqCache { cpp: "seqcache", i18n: "menu.sequence.cache", keys: [], route: Global, menu_id: 1060 };
 	SeqCacheInOut { cpp: "seqcacheinout", i18n: "menu.sequence.cache_in_out", keys: [], route: Global, menu_id: 1061 };
 	SeqCacheClear { cpp: "seqcacheclear", i18n: "menu.sequence.cache_clear", keys: [], route: Global, menu_id: 1062 };

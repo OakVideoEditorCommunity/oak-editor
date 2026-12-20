@@ -3186,3 +3186,220 @@ async fn clip_audio_controls_preserve_untouched_effects_and_stage_only_edits(
 		})
 	);
 }
+
+#[gpui_kit::test]
+async fn loudness_dialog_presets_true_peak_and_custom_transition(
+	cx: &mut gpui_kit::TestAppContext,
+) {
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(gpui_kit::size(px(520.0), px(640.0)), |window, cx| {
+		LoudnessNormalizeContent::new(false, window, cx)
+	});
+	let content = window.root(cx).unwrap();
+	let mut visual = gpui_kit::VisualTestContext::from_window(window.into(), cx);
+
+	// Defaults: Streaming / YouTube (-14.0 LUFS, -1.0 dBFS True Peak).
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert_eq!(dialog.preset(cx), LoudnessPreset::Streaming);
+		assert_eq!(dialog.target_lufs(cx), -14.0);
+		assert!(dialog.true_peak_enabled(cx));
+		assert_eq!(dialog.max_true_peak_dbfs(cx), Some(-1.0));
+		assert_eq!(dialog.available_scopes(), &[LoudnessScope::Sequence]);
+		assert_eq!(dialog.scope(cx), LoudnessScope::Sequence);
+		assert_eq!(dialog.measurement(), MeasurementDisplay::NotMeasured);
+		assert_eq!(dialog.error(), None);
+	});
+
+	// Selecting standard presets updates LUFS and peak ceiling.
+	for (preset, expected_lufs, expected_peak) in [
+		(LoudnessPreset::Podcast, -16.0, -1.0),
+		(LoudnessPreset::BroadcastEbu, -23.0, -1.0),
+		(LoudnessPreset::BroadcastAtsc, -24.0, -2.0),
+	] {
+		visual.update(|_window, cx| {
+			content.update(cx, |dialog, cx| dialog.select_preset(preset, cx));
+		});
+		visual.read(|cx| {
+			let dialog = content.read(cx);
+			assert_eq!(dialog.preset(cx), preset);
+			assert_eq!(dialog.target_lufs(cx), expected_lufs);
+			assert_eq!(dialog.max_true_peak_dbfs(cx), Some(expected_peak));
+		});
+	}
+
+	// Manually editing Target LUFS switches the preset back to Custom.
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let target_bounds = visual
+		.debug_bounds("loudness-target-lufs")
+		.expect("target LUFS spin box");
+	visual.simulate_click(target_bounds.center(), gpui_kit::Modifiers::none());
+	visual.simulate_keystrokes("up");
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert_eq!(dialog.preset(cx), LoudnessPreset::Custom);
+		assert!((dialog.target_lufs(cx) - (-23.5)).abs() < 1e-6);
+	});
+
+	// Re-selecting a preset restores its target and true-peak ceiling.
+	visual.update(|_window, cx| {
+		content.update(cx, |dialog, cx| {
+			dialog.select_preset(LoudnessPreset::Streaming, cx);
+		});
+	});
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert_eq!(dialog.preset(cx), LoudnessPreset::Streaming);
+		assert_eq!(dialog.target_lufs(cx), -14.0);
+		assert_eq!(dialog.max_true_peak_dbfs(cx), Some(-1.0));
+	});
+
+	// Manually stepping Max True Peak switches the preset back to Custom.
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let peak_bounds = visual
+		.debug_bounds("loudness-max-true-peak")
+		.expect("max true peak spin box");
+	visual.simulate_click(peak_bounds.center(), gpui_kit::Modifiers::none());
+	visual.simulate_keystrokes("down");
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert_eq!(dialog.preset(cx), LoudnessPreset::Custom);
+		let peak = dialog.max_true_peak_dbfs(cx).expect("true peak enabled");
+		assert!((peak - (-1.1)).abs() < 1e-6);
+	});
+
+	// Re-selecting Streaming restores -1.0 dBFS before checkbox toggle test.
+	visual.update(|_window, cx| {
+		content.update(cx, |dialog, cx| {
+			dialog.select_preset(LoudnessPreset::Streaming, cx);
+		});
+	});
+
+	// Unchecking True Peak Limit produces None and switches preset to Custom.
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	let peak_check = visual
+		.debug_bounds("loudness-true-peak-enable")
+		.expect("true peak checkbox");
+	let check_click = gpui_kit::point(
+		peak_check.left() + px(8.0),
+		peak_check.top() + peak_check.size.height * 0.5,
+	);
+	visual.simulate_click(check_click, gpui_kit::Modifiers::none());
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert!(!dialog.true_peak_enabled(cx));
+		assert_eq!(dialog.max_true_peak_dbfs(cx), None);
+		assert_eq!(dialog.preset(cx), LoudnessPreset::Custom);
+	});
+
+	// Re-checking True Peak Limit restores Some(ceiling).
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	visual.simulate_click(check_click, gpui_kit::Modifiers::none());
+	visual.read(|cx| {
+		let dialog = content.read(cx);
+		assert!(dialog.true_peak_enabled(cx));
+		assert_eq!(dialog.max_true_peak_dbfs(cx), Some(-1.0));
+	});
+}
+
+#[gpui_kit::test]
+async fn loudness_dialog_scopes_measurement_and_error_states(cx: &mut gpui_kit::TestAppContext) {
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+
+	// Without a selected clip: only Sequence scope is exposed.
+	let no_clip_win = cx.open_window(gpui_kit::size(px(520.0), px(640.0)), |window, cx| {
+		LoudnessNormalizeContent::new(false, window, cx)
+	});
+	let no_clip_content = no_clip_win.root(cx).unwrap();
+	let mut no_clip_visual = gpui_kit::VisualTestContext::from_window(no_clip_win.into(), cx);
+	no_clip_visual.update(|window, cx| window.draw(cx).clear(cx));
+	assert!(no_clip_visual.debug_bounds("loudness-scope").is_none());
+	assert!(
+		no_clip_visual
+			.debug_bounds("loudness-scope-readonly")
+			.is_some()
+	);
+	no_clip_visual.update(|_window, cx| {
+		let switched = no_clip_content.update(cx, |dialog, cx| {
+			dialog.select_scope(LoudnessScope::SelectedClip, cx)
+		});
+		assert!(!switched);
+		assert_eq!(no_clip_content.read(cx).scope(cx), LoudnessScope::Sequence);
+	});
+
+	// With a selected clip: both scopes are offered, defaulting to Sequence.
+	let with_clip_win = cx.open_window(gpui_kit::size(px(520.0), px(640.0)), |window, cx| {
+		LoudnessNormalizeContent::new(true, window, cx)
+	});
+	let with_clip_content = with_clip_win.root(cx).unwrap();
+	let mut visual = gpui_kit::VisualTestContext::from_window(with_clip_win.into(), cx);
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	assert!(visual.debug_bounds("loudness-scope").is_some());
+	visual.read(|cx| {
+		let dialog = with_clip_content.read(cx);
+		assert_eq!(
+			dialog.available_scopes(),
+			&[LoudnessScope::Sequence, LoudnessScope::SelectedClip]
+		);
+		assert_eq!(dialog.scope(cx), LoudnessScope::Sequence);
+	});
+	visual.update(|_window, cx| {
+		let switched = with_clip_content.update(cx, |dialog, cx| {
+			dialog.select_scope(LoudnessScope::SelectedClip, cx)
+		});
+		assert!(switched);
+		assert_eq!(
+			with_clip_content.read(cx).scope(cx),
+			LoudnessScope::SelectedClip
+		);
+	});
+
+	// Finite measurement readout, silent/None readout, and error readout.
+	let sample = quercus_engine_rs::editor::LoudnessMeasurement {
+		integrated_lufs: -19.2,
+		peak_dbfs: -2.4,
+	};
+	visual.update(|_window, cx| {
+		with_clip_content.update(cx, |dialog, cx| dialog.set_measurement(Some(sample), cx));
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	assert!(visual.debug_bounds("loudness-measurement").is_some());
+	assert_eq!(
+		visual.read(|cx| with_clip_content.read(cx).measurement()),
+		MeasurementDisplay::Measured(sample)
+	);
+
+	visual.update(|_window, cx| {
+		with_clip_content.update(cx, |dialog, cx| {
+			dialog.set_measurement(
+				Some(quercus_engine_rs::editor::LoudnessMeasurement {
+					integrated_lufs: f64::NEG_INFINITY,
+					peak_dbfs: f64::NEG_INFINITY,
+				}),
+				cx,
+			);
+		});
+	});
+	assert_eq!(
+		visual.read(|cx| with_clip_content.read(cx).measurement()),
+		MeasurementDisplay::SilentOrUnavailable
+	);
+
+	visual.update(|_window, cx| {
+		with_clip_content.update(cx, |dialog, cx| {
+			dialog.set_error(Some("Clip cannot be normalized".into()), cx);
+		});
+	});
+	visual.update(|window, cx| window.draw(cx).clear(cx));
+	assert!(visual.debug_bounds("loudness-error").is_some());
+	assert_eq!(
+		visual.read(|cx| with_clip_content.read(cx).error().map(str::to_string)),
+		Some("Clip cannot be normalized".to_string())
+	);
+}
