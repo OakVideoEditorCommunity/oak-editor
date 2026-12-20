@@ -1408,6 +1408,31 @@ pub trait AppEngine:
 		None
 	}
 
+	/// Normalizes the current sequence's master bus loudness toward
+	/// `target_lufs`, optionally capping gain so the predicted true peak stays
+	/// at or below `max_true_peak_dbfs`.
+	fn normalize_sequence_loudness(
+		&mut self,
+		_target_lufs: f64,
+		_max_true_peak_dbfs: Option<f64>,
+		_cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		Err("loudness normalization is not supported".into())
+	}
+
+	/// Normalizes a single clip's audio gain toward `target_lufs`, optionally
+	/// capping gain so the predicted true peak stays at or below
+	/// `max_true_peak_dbfs`.
+	fn normalize_clip_loudness(
+		&mut self,
+		_clip: u64,
+		_target_lufs: f64,
+		_max_true_peak_dbfs: Option<f64>,
+		_cx: &mut Context<Self>,
+	) -> Result<quercus_engine_rs::editor::LoudnessNormalization, String> {
+		Err("loudness normalization is not supported".into())
+	}
+
 	/// Reads the current sequence's master-bus effect chain.
 	fn audio_bus_effects(&self) -> Vec<quercus_engine_rs::editor::AudioBusEffect> {
 		Vec::new()

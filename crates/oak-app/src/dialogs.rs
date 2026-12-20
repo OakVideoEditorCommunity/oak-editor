@@ -932,6 +932,7 @@ pub(crate) mod captions;
 pub(crate) mod delivery;
 mod export;
 mod keyboard;
+pub(crate) mod loudness;
 mod multicam;
 mod preferences;
 mod preferences_dialog;
@@ -960,6 +961,7 @@ pub(crate) use keyboard::keyboard_filter_matches;
 #[cfg(test)]
 pub(crate) use keyboard::{CaptureDecision, capture_decision};
 pub use keyboard::{KeyboardEvent, KeyboardTabContent};
+pub use loudness::{LoudnessNormalizeContent, LoudnessPreset, LoudnessScope, MeasurementDisplay};
 pub use multicam::MulticamWizardContent;
 #[cfg(test)]
 pub(crate) use preferences::backend_label;

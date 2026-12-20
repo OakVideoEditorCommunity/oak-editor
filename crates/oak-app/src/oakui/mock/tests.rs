@@ -1497,3 +1497,51 @@ async fn drop_add_and_legacy_export_paths(cx: &mut TestAppContext) {
 		});
 	});
 }
+
+#[gpui_kit::test]
+async fn mock_engine_loudness_measure_normalize_and_error_injection(cx: &mut TestAppContext) {
+	cx.update(|app| {
+		let engine = demo_engine(app);
+		engine.update(app, |e, cx| {
+			let initial = e.measure_loudness().expect("default mock measurement");
+			assert_eq!(initial.integrated_lufs, -20.0);
+			assert_eq!(initial.peak_dbfs, -3.5);
+
+			// True-peak ceiling clamps the boost from +10 dB down to +2.5 dB.
+			let seq_res = e
+				.normalize_sequence_loudness(-10.0, Some(-1.0), cx)
+				.unwrap();
+			assert!(seq_res.applied);
+			assert!(seq_res.peak_clamped);
+			assert!((seq_res.gain_db - 2.5).abs() < 1e-6);
+
+			// Clip normalization records the clip id and None ceiling.
+			let clip_res = e.normalize_clip_loudness(42, -16.0, None, cx).unwrap();
+			assert!(clip_res.applied);
+			assert!(!clip_res.peak_clamped);
+			assert!((clip_res.gain_db - 4.0).abs() < 1e-6);
+
+			assert_eq!(
+				e.loudness_normalizations(),
+				&[(None, -10.0, Some(-1.0)), (Some(42), -16.0, None)]
+			);
+
+			// Injected error is returned without recording a normalization.
+			e.set_mock_normalize_error(Some("injected loudness error".into()));
+			let err = e.normalize_sequence_loudness(-14.0, Some(-1.0), cx);
+			assert_eq!(err.unwrap_err(), "injected loudness error");
+			assert_eq!(e.loudness_normalizations().len(), 2);
+
+			// Clearing the error and setting silence rejects normalization.
+			e.set_mock_normalize_error(None);
+			e.set_mock_loudness(Some(quercus_engine_rs::editor::LoudnessMeasurement {
+				integrated_lufs: f64::NEG_INFINITY,
+				peak_dbfs: f64::NEG_INFINITY,
+			}));
+			assert!(
+				e.normalize_clip_loudness(42, -14.0, Some(-1.0), cx)
+					.is_err()
+			);
+		});
+	});
+}
