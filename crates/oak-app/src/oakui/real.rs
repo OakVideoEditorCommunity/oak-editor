@@ -6658,11 +6658,9 @@ impl AppEngine for RealEngine {
 	fn selected_audio_track(&self) -> Option<u64> {
 		for track in &self.tracks {
 			if track.kind == TrackKind::Audio
-				&& track
-					.clips
-					.iter()
-					.any(|c| self.selected_clips.contains(&c.id) || self.selected_clip == Some(c.id))
-			{
+				&& track.clips.iter().any(|c| {
+					self.selected_clips.contains(&c.id) || self.selected_clip == Some(c.id)
+				}) {
 				return Some(track.track.raw());
 			}
 		}
@@ -9479,7 +9477,10 @@ mod session_smoke_tests {
 				let failed = engine.commit_track_audio_effects(
 					&[
 						(a1, vec![TrackAudioEdit::SetEnabled(0, false)]),
-						(a2, vec![TrackAudioEdit::SetParam(0, "threshold_db", f64::NAN)]),
+						(
+							a2,
+							vec![TrackAudioEdit::SetParam(0, "threshold_db", f64::NAN)],
+						),
 					],
 					cx,
 				);
