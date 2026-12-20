@@ -485,6 +485,9 @@ impl<E: AppEngine> OakApp<E> {
 				crate::panels::timeline::TimelineDialogRequest::Speed { clips } => {
 					this.open_clip_speed(clips.clone(), cx);
 				}
+				crate::panels::timeline::TimelineDialogRequest::TrackAudioEffects { track_id } => {
+					this.open_track_audio_effects(Some(*track_id), cx);
+				}
 			},
 		)
 		.detach();

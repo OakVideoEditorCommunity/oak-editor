@@ -603,6 +603,25 @@ impl<E: AppEngine> OakApp<E> {
 						}
 					}
 				}
+				modal_ids::TRACK_AUDIO_EFFECTS => {
+					if let ModalState::TrackAudioEffects { content, .. } = &self.modal {
+						let content = content.clone();
+						if *button == 0 {
+							let commits = content.read(cx).commits(cx);
+							let result = self.engine.update(cx, |engine, cx| {
+								engine.commit_track_audio_effects(&commits, cx)
+							});
+							match result {
+								Ok(()) => self.close_modal(cx),
+								Err(err) => {
+									content.update(cx, |dialog, cx| dialog.set_error(Some(err), cx))
+								}
+							}
+						} else {
+							self.close_modal(cx);
+						}
+					}
+				}
 				modal_ids::NEW_SEQUENCE => {
 					if let ModalState::NewSequence { content, .. } = &self.modal {
 						let content = content.clone();

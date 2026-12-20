@@ -541,6 +541,37 @@ impl ClipAudioCommit {
 	}
 }
 
+/// One audio track entry in the current sequence, for track-level audio
+/// effect editing and sidechain routing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioTrackInfo {
+	/// Stable track node id (`NodeId::raw()` on `RealEngine`).
+	pub track_id: u64,
+	/// Display index in [`TimelineDataSource::track`].
+	pub display_index: usize,
+	/// User-visible track label (e.g. `"A1"`, `"A2"`).
+	pub label: String,
+	/// Whether the track is currently locked against edits.
+	pub locked: bool,
+}
+
+/// One edit against a single audio track's effect chain as it stands after
+/// preceding edits.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TrackAudioEdit {
+	/// Append an enabled effect with the engine's default parameters.
+	Add(&'static str),
+	/// Remove the effect at this chain position.
+	Remove(usize),
+	/// Change whether the effect at this position participates in the mix.
+	SetEnabled(usize, bool),
+	/// Change one scalar input of the effect at this position.
+	SetParam(usize, &'static str, f64),
+	/// Change or clear (`None` = legacy auto) the explicit sidechain source
+	/// track of a Ducking effect at this position.
+	SetSidechainTrack(usize, Option<u64>),
+}
+
 /// The full app-facing engine surface: the gateway plus every widget
 /// data-source trait and the app-only operations (clocks, viewer frames,
 /// edits, undo/redo, file operations).
@@ -1420,6 +1451,32 @@ pub trait AppEngine:
 		_cx: &mut Context<Self>,
 	) -> Result<(), String> {
 		Err("audio bus is not supported".into())
+	}
+
+	/// Lists the current sequence's audio tracks in timeline display order.
+	fn audio_track_options(&self) -> Vec<AudioTrackInfo> {
+		Vec::new()
+	}
+
+	/// Reads one audio track's effect chain.
+	fn track_audio_effects(&self, _track: u64) -> Vec<quercus_engine_rs::editor::TrackAudioEffect> {
+		Vec::new()
+	}
+
+	/// Applies staged track-level audio effect edits across one or more tracks
+	/// atomically as a single undoable transaction.
+	fn commit_track_audio_effects(
+		&mut self,
+		_commits: &[(u64, Vec<TrackAudioEdit>)],
+		_cx: &mut Context<Self>,
+	) -> Result<(), String> {
+		Err("track audio effects are not supported".into())
+	}
+
+	/// Owning audio track id of the currently selected audio clip (or linked
+	/// audio clip), if any.
+	fn selected_audio_track(&self) -> Option<u64> {
+		None
 	}
 
 	/// Applies staged per-clip and master-bus edits from Audio Properties.

@@ -939,6 +939,7 @@ mod project;
 mod search;
 mod sequence;
 mod subtitles;
+pub(crate) mod track_audio;
 pub(crate) mod transfer;
 
 pub(crate) use about::SEQUENCE_RATES;
@@ -981,6 +982,7 @@ pub use sequence::{
 	SequenceFormatSeed, SequencePropertiesContent, TextValue,
 };
 pub use subtitles::SubtitleStyleContent;
+pub use track_audio::TrackAudioEffectsContent;
 
 #[cfg(test)]
 mod tests;

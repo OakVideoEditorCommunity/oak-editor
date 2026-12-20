@@ -48,6 +48,8 @@ pub(crate) mod modal_ids {
 	pub const SUBTITLE_PROPERTIES: usize = 25;
 	/// Per-clip audio gain/pan/fade + effect parameter editor.
 	pub const AUDIO_PROPERTIES: usize = 26;
+	/// Per-track audio effect chain + Ducking sidechain routing editor.
+	pub const TRACK_AUDIO_EFFECTS: usize = 30;
 }
 
 /// What a picked platform-dialog path should do.
@@ -200,6 +202,11 @@ pub(crate) enum ModalState<E: AppEngine> {
 		modal: Entity<Modal>,
 		content: Entity<crate::dialogs::AudioPropertiesContent>,
 	},
+	/// Per-track audio effect chain + Ducking sidechain routing editor.
+	TrackAudioEffects {
+		modal: Entity<Modal>,
+		content: Entity<crate::dialogs::TrackAudioEffectsContent>,
+	},
 	/// The project-explorer rename dialog (right-click → 重命名): the
 	/// content's field is prefilled with the entry's current name.
 	EntryRename {
@@ -253,6 +260,7 @@ impl<E: AppEngine> ModalState<E> {
 			| ModalState::Captions { modal, .. }
 			| ModalState::SubtitleProperties { modal, .. }
 			| ModalState::AudioProperties { modal, .. }
+			| ModalState::TrackAudioEffects { modal, .. }
 			| ModalState::EntryRename { modal, .. } => Some(modal.clone()),
 			ModalState::ExportProjectDfd { modal, .. } => Some(modal.clone()),
 			ModalState::NewProject { modal, .. } => Some(modal.clone()),
