@@ -3268,11 +3268,24 @@ mod tests {
 		let user_backup = outdir.join(".oak-staging-backup-2024");
 		fs::create_dir(&user_backup).expect("backup dir");
 		fs::write(user_backup.join("important.txt"), "do not eat").expect("file");
-		// A symlink that merely names a staging dir.
+		// A symlink whose *target* is a dead-owner staging dir **outside**
+		// the swept directory. Pointing it at `live` would prove nothing
+		// (a live target survives either way); pointing it at `corpses`
+		// would be eaten with the corpse. The victim here is only
+		// reachable through the link, so a sweep that followed symlinks
+		// would delete it — the lstat guard is what keeps it.
+		#[cfg(unix)]
+		let victim = std::env::temp_dir().join(format!("oak-staging-victim-{}", std::process::id()));
+		#[cfg(unix)]
+		{
+			fs::create_dir(&victim).expect("victim dir");
+			fs::write(victim.join(".oak-owner"), "4294967295").expect("victim owner");
+			fs::write(victim.join("payload.bin"), b"only reachable via the link").expect("payload");
+		}
 		#[cfg(unix)]
 		let link = outdir.join(".oak-staging-link");
 		#[cfg(unix)]
-		std::os::unix::fs::symlink(&live, &link).expect("symlink");
+		std::os::unix::fs::symlink(&victim, &link).expect("symlink");
 
 		sweep_orphan_staging(&outdir);
 
@@ -3291,10 +3304,17 @@ mod tests {
 			"its contents must survive"
 		);
 		#[cfg(unix)]
-		assert!(
-			link.symlink_metadata().is_ok(),
-			"a symlink must not be unlinked by the sweep"
-		);
+		{
+			assert!(
+				link.symlink_metadata().is_ok(),
+				"a symlink must not be unlinked by the sweep"
+			);
+			assert!(
+				victim.join("payload.bin").exists(),
+				"the symlink target must survive: the sweep must not follow the link"
+			);
+			let _ = fs::remove_dir_all(&victim);
+		}
 		let _ = fs::remove_dir_all(&outdir);
 	}
 

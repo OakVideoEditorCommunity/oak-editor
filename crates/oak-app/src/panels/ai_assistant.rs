@@ -95,6 +95,9 @@ pub fn error_i18n_key(code: &str) -> &'static str {
 		// The model's response exceeded the byte cap — refused before it
 		// could be parsed, not a parse failure or an unknown error.
 		"AI_RESPONSE_TOO_LARGE" => "ai.error.response_too_large",
+		// Mock mode never reached the network — saying "network request
+		// failed" would be a lie about what happened.
+		"AI_MOCK_BACKEND" => "ai.error.mock_backend",
 		// The frozen tool-schema set failed to load (packaged build
 		// without `ai/schema/tools`): the AI face degrades with this
 		// code instead of panicking on first use.
@@ -430,8 +433,6 @@ type AgentOutcome = (
 	Result<AgentReport, AgentError>,
 );
 
-/// The panel's agent holds `Box<dyn LlmClient + Send>`; this forwards the seam so
-/// the boxed trait object satisfies `LlmClient` itself.
 /// The model is never consulted on the mock path. `OAK_AI_BACKEND=mock`
 /// swaps the *engine* backend only, so without this a test that opts in
 /// still builds a real `ureq` agent and calls through it — DNS, socket
@@ -443,12 +444,12 @@ impl LlmClient for MockOnlyLlm {
 		&self,
 		_request: &crate::ai::llm::ChatRequest<'_>,
 	) -> Result<crate::ai::ChatResponse, crate::ai::LlmError> {
-		Err(crate::ai::LlmError::Http(
-			"mock backend: the model is never consulted".to_string(),
-		))
+		Err(crate::ai::LlmError::Mock)
 	}
 }
 
+/// The panel's agent holds `Box<dyn LlmClient + Send>`; this forwards the seam so
+/// the boxed trait object satisfies `LlmClient` itself.
 impl LlmClient for Box<dyn LlmClient + Send> {
 	fn complete(
 		&self,

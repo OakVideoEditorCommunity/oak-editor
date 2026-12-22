@@ -262,6 +262,7 @@
 "ai.error.timeout": "La solicitud agotó el tiempo — reintenta; los trabajos muy grandes pueden requerir una petición menor"
 "ai.error.response_too_large": "La respuesta de IA fue demasiado larga — pide una respuesta más corta"
 "ai.error.schema_load": "No se pudieron cargar los esquemas de herramientas; las funciones de IA no están disponibles"
+"ai.error.mock_backend": "Modo simulado activado — no se envió ninguna solicitud de IA"
 "ai.error.engine_state": "El motor rechazó el cambio — deshaz la última edición y prueba otro paso"
 "ai.error.io": "Fallo de lectura/escritura — comprueba ruta y permisos y reintenta"
 "ai.error.bad_request": "La herramienta rechazó los argumentos — reformula la petición"

@@ -262,6 +262,7 @@
 "ai.error.timeout": "Délai dépassé — réessayez ; les très gros jobs demandent peut-être une demande plus petite"
 "ai.error.response_too_large": "La réponse IA était trop longue — demandez une réponse plus courte"
 "ai.error.schema_load": "Impossible de charger les schémas d'outils ; les fonctions IA sont indisponibles"
+"ai.error.mock_backend": "Mode simulé activé — aucune requête IA n'a été envoyée"
 "ai.error.engine_state": "Le moteur a refusé l’modification — annulez la dernière édition, puis essayez autre chose"
 "ai.error.io": "Échec de lecture/écriture du fichier — vérifiez le chemin et les permissions, puis réessayez"
 "ai.error.bad_request": "L’outil a refusé les arguments — reformulez la demande"

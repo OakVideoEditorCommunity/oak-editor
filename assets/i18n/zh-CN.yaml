@@ -262,6 +262,7 @@
 "ai.error.timeout": "请求超时——重试；任务太大可改小一点再问"
 "ai.error.response_too_large": "AI 回复过长——让 AI 简短些再问"
 "ai.error.schema_load": "工具 Schema 加载失败，AI 功能不可用"
+"ai.error.mock_backend": "模拟（mock）模式——本次未发起 AI 请求"
 "ai.error.engine_state": "引擎拒绝了这次改动——撤销上一步后换个操作再试"
 "ai.error.io": "文件读写失败——检查路径与权限后重试"
 "ai.error.bad_request": "工具不接受这些参数——换个说法再问"

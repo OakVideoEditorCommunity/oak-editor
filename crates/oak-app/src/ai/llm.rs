@@ -161,6 +161,11 @@ pub enum LlmError {
 	/// exhaust memory (an unbounded read of an untrusted body is a DoS).
 	#[error("AI response exceeded the {limit} byte limit")]
 	TooLarge { limit: u64 },
+	/// The run is on the mock backend (`OAK_AI_BACKEND=mock`), which never
+	/// consults the model. Reporting this as [`LlmError::Http`] would tell
+	/// the operator the network failed when no request was ever made.
+	#[error("AI backend is running in mock mode; the model was not consulted")]
+	Mock,
 }
 
 /// Which segment of the exchange ran out of time. Names the budget that
@@ -562,6 +567,7 @@ pub fn diagnostic(err: &LlmError) -> String {
 		),
 		LlmError::Parse(message) => format!("AI_BAD_RESPONSE {message}"),
 		LlmError::TooLarge { limit } => format!("AI_RESPONSE_TOO_LARGE limit={limit}"),
+		LlmError::Mock => "AI_MOCK_BACKEND mock mode: no request was made".into(),
 		LlmError::Timeout(phase, secs) => format!(
 			"AI_TIMEOUT phase={} budget={}s",
 			timeout_phase_suffix(*phase),
@@ -587,6 +593,7 @@ impl LlmError {
 			Self::Api { .. } => "AI_API_ERROR",
 			Self::Parse(_) => "AI_BAD_RESPONSE",
 			Self::TooLarge { .. } => "AI_RESPONSE_TOO_LARGE",
+			Self::Mock => "AI_MOCK_BACKEND",
 			Self::Timeout(phase, ..) => match phase {
 				TimeoutPhase::Connect => "AI_TIMEOUT_CONNECT",
 				TimeoutPhase::Read => "AI_TIMEOUT_READ",
@@ -1023,6 +1030,21 @@ mod tests {
 			panic!("expected the Http variant");
 		};
 		assert!(!raw.contains(fake_key), "transport text leaked: {raw}");
+	}
+
+	/// Mock mode never reached the wire, so it must not be reported as an
+	/// HTTP failure ("network request failed") — a distinct code, and a
+	/// diagnostic line that says no request was made.
+	#[test]
+	fn mock_mode_has_its_own_code_and_never_claims_a_network_fault() {
+		assert_eq!(LlmError::Mock.code(), "AI_MOCK_BACKEND");
+		let line = diagnostic(&LlmError::Mock);
+		assert!(line.starts_with("AI_MOCK_BACKEND"), "{line}");
+		assert!(
+			!line.starts_with("AI_HTTP_ERROR"),
+			"mock mode must not read as a transport failure: {line}"
+		);
+		assert!(line.contains("no request was made"), "{line}");
 	}
 
 	/// Which segment ran out of time is what the caller acts on: a stuck

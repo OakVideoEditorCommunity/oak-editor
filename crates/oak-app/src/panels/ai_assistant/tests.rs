@@ -99,6 +99,13 @@ fn error_i18n_key_maps_structured_codes() {
 		"ai.error.not_configured"
 	);
 	assert_eq!(error_i18n_key("AI_HTTP_ERROR"), "ai.error.http");
+	// Mock mode: its own wording, never the network one.
+	assert_eq!(error_i18n_key("AI_MOCK_BACKEND"), "ai.error.mock_backend");
+	assert_ne!(
+		error_i18n_key("AI_MOCK_BACKEND"),
+		"ai.error.http",
+		"mock mode must not borrow the network failure wording"
+	);
 	assert_eq!(error_i18n_key("AI_API_ERROR"), "ai.error.api");
 	assert_eq!(error_i18n_key("AI_BAD_RESPONSE"), "ai.error.bad_response");
 	assert_eq!(

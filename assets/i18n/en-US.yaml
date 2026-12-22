@@ -262,6 +262,7 @@
 "ai.error.timeout": "The request timed out — retry; very large jobs may need a smaller ask"
 "ai.error.response_too_large": "The AI response was too large — ask for a shorter answer"
 "ai.error.schema_load": "Tool schemas failed to load; AI tools are unavailable"
+"ai.error.mock_backend": "Mock mode is on — the AI request was never sent"
 "ai.error.engine_state": "The engine refused the change — undo the last edit, then try a different step"
 "ai.error.io": "A file read/write failed — check the path and permissions, then retry"
 "ai.error.bad_request": "The tool rejected the arguments — rephrase the request"

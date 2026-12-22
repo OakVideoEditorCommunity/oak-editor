@@ -262,6 +262,7 @@
 "ai.error.timeout": "O pedido expirou — tente novamente; tarefas muito grandes podem pedir um pedido menor"
 "ai.error.response_too_large": "A resposta de IA foi demasiado longa — peça uma resposta mais curta"
 "ai.error.schema_load": "Falha ao carregar os esquemas de ferramentas; as funções de IA estão indisponíveis"
+"ai.error.mock_backend": "Modo simulado ativo — nenhuma requête de IA foi enviada"
 "ai.error.engine_state": "O motor recusou a alteração — desfaça a última edição e tente outro passo"
 "ai.error.io": "Falha de leitura/escritura — verifique o caminho e permissões e tente novamente"
 "ai.error.bad_request": "A ferramenta rejeitou os argumentos — reformule o pedido"

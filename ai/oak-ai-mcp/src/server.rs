@@ -128,6 +128,24 @@ impl Server {
 		Ok(tools)
 	}
 
+	/// The `tools/list` reply for one request id: the success payload, or
+	/// a JSON-RPC error carrying the structured tool code in `data`.
+	///
+	/// Split out so the error arm is reachable from a test — the real
+	/// path only fails when the frozen schemas are absent, which the
+	/// test tree never is.
+	fn tools_list_reply(id: Value, result: Result<Vec<Value>, ToolError>) -> Value {
+		match result {
+			Ok(tools) => rpc::success(id, json!({ "tools": tools })),
+			Err(err) => rpc::error(
+				id,
+				rpc::INTERNAL_ERROR,
+				format!("tools/list failed: {err}"),
+				Some(json!({ "code": err.code })),
+			),
+		}
+	}
+
 	/// Handles one parsed JSON-RPC document.
 	pub fn handle(&mut self, message: &Value) -> Option<Value> {
 		let Some(object) = message.as_object() else {
@@ -193,15 +211,7 @@ impl Server {
 		match method {
 			"initialize" => self.initialize(id, params),
 			"ping" => rpc::success(id, json!({})),
-			"tools/list" => match self.tool_list() {
-				Ok(tools) => rpc::success(id, json!({ "tools": tools })),
-				Err(err) => rpc::error(
-					id,
-					rpc::INTERNAL_ERROR,
-					format!("tools/list failed: {err}"),
-					Some(json!({ "code": err.code })),
-				),
-			},
+			"tools/list" => Self::tools_list_reply(id, self.tool_list()),
 			"tools/call" => self.tools_call(id, params),
 			other => rpc::error(
 				id,

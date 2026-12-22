@@ -580,8 +580,20 @@ fn read_capped<R: Read>(
 				std::thread::sleep(Duration::from_millis(10));
 			}
 			// A signal interrupted the read: that is not a stream
-			// failure, so retry rather than reporting io_failed.
-			Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+			// failure, so retry — but on the same deadline as the
+			// WouldBlock poll, or a stream that only ever interrupts
+			// would spin here forever.
+			Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {
+				if let Some(deadline) = deadline
+					&& Instant::now() >= deadline
+				{
+					return Err(std::io::Error::new(
+						std::io::ErrorKind::TimedOut,
+						"capture deadline reached with the pipe still open",
+					));
+				}
+				std::thread::sleep(Duration::from_millis(10));
+			}
 			Err(err) => return Err(err),
 		}
 	}

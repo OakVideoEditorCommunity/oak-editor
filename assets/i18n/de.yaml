@@ -262,6 +262,7 @@
 "ai.error.timeout": "Zeitüberschreitung — erneut versuchen; sehr große Aufgaben brauchen evtl. eine kleinere Anfrage"
 "ai.error.response_too_large": "Die AI-Antwort war zu groß — um eine kürzere Antwort bitten"
 "ai.error.schema_load": "Tool-Schemas konnten nicht geladen werden; KI-Funktionen sind nicht verfügbar"
+"ai.error.mock_backend": "Mock-Modus aktiv — es wurde keine AI-Anfrage gesendet"
 "ai.error.engine_state": "Die Engine hat die Änderung abgelehnt — letzte Bearbeitung rückgängig machen, dann anders versuchen"
 "ai.error.io": "Datei-Lesen/Schreiben fehlgeschlagen — Pfad und Rechte prüfen, dann erneut"
 "ai.error.bad_request": "Das Werkzeug hat die Argumente abgelehnt — Anfrage umformulieren"

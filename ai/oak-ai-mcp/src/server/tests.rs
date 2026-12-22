@@ -266,3 +266,34 @@ fn tools_list_returns_an_error_when_schemas_are_missing() {
 		"the mutex must not be poisoned by a schema failure"
 	);
 }
+
+/// The `tools/list` error arm must be a JSON-RPC error envelope with the
+/// structured code in `data` — not a success with a missing list, and
+/// not a panic.
+#[test]
+fn tools_list_error_arm_is_a_jsonrpc_error_envelope() {
+	let err = ToolError::new(
+		oak_ai_tools::error::CODE_SCHEMA_LOAD,
+		"registry tool 'timeline.split_clip' has no compiled frozen schema",
+	);
+	let reply = Server::tools_list_reply(json!(9), Err(err));
+	assert_eq!(reply["jsonrpc"], "2.0");
+	assert_eq!(reply["id"], 9);
+	assert_eq!(reply["error"]["code"], rpc::INTERNAL_ERROR);
+	assert_eq!(reply["error"]["data"]["code"], "SCHEMA_LOAD_FAILED");
+	assert!(
+		reply.get("result").is_none(),
+		"an error reply must not also carry a result"
+	);
+	assert!(
+		reply["error"]["message"]
+			.as_str()
+			.is_some_and(|m| m.contains("tools/list failed")),
+		"the message must name the failing method: {reply}"
+	);
+
+	// The success arm keeps the plain result envelope.
+	let ok = Server::tools_list_reply(json!(1), Ok(vec![json!({"name": "a"})]));
+	assert_eq!(ok["result"]["tools"].as_array().expect("tools").len(), 1);
+	assert!(ok.get("error").is_none());
+}
