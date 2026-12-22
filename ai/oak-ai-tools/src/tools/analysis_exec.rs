@@ -3275,7 +3275,8 @@ mod tests {
 		// reachable through the link, so a sweep that followed symlinks
 		// would delete it — the lstat guard is what keeps it.
 		#[cfg(unix)]
-		let victim = std::env::temp_dir().join(format!("oak-staging-victim-{}", std::process::id()));
+		let victim_name = format!("oak-staging-victim-{}", std::process::id());
+		let victim = std::env::temp_dir().join(victim_name);
 		#[cfg(unix)]
 		{
 			fs::create_dir(&victim).expect("victim dir");
