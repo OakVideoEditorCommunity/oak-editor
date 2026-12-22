@@ -2346,7 +2346,16 @@ impl<E: AppEngine> BasePanel for AiAssistantPanel<E> {
 		if let Some(flag) = self.cancel_flag.take() {
 			flag.store(true, std::sync::atomic::Ordering::SeqCst);
 		}
-		if was_live {
+		// A queued line must not fire once the tab is gone: the restart
+		// would edit the project with nobody watching it and no confirm
+		// on screen (P0 review: close-tab must not authorise a run).
+		// The bubble is already in the transcript, so re-opening the tab
+		// shows exactly what was queued and the user can re-send it.
+		let had_queued = self.queued_message.take().is_some();
+		if had_queued {
+			self.queued_replaced = false;
+		}
+		if was_live || had_queued {
 			cx.notify();
 		}
 	}

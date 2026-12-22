@@ -2242,10 +2242,21 @@ async fn closing_the_tab_denies_a_pending_confirmation(cx: &mut TestAppContext) 
 	visual.update(|window, cx| {
 		panel.update(cx, |panel, cx| {
 			panel.cancel_flag = Some(std::sync::Arc::clone(&flag));
+			// A line queued while busy, exactly as `send_line` leaves it.
+			panel.queued_message = Some("queued while busy".to_string());
+			panel.queued_replaced = true;
 			panel.on_removed(window, cx);
 			assert!(
 				panel.confirm_tx.is_none(),
 				"the answer half must be dropped with the tab"
+			);
+			assert!(
+				panel.queued_message.is_none(),
+				"a queued line must be discarded with the tab, never fired unseen"
+			);
+			assert!(
+				!panel.queued_replaced,
+				"the replacement flag goes with the queued line"
 			);
 			assert!(
 				panel.confirm_rx.is_none(),
