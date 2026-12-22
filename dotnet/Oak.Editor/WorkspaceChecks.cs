@@ -4319,23 +4319,28 @@ internal sealed partial class Workspace
         // The refresh also owns the scanned model list: preserve keeps a dialog scan,
         // and the default path drops it when the service changes.
         string originalEndpoint = assistantDisplayedEndpoint!;
-        string switchedEndpoint = "https://assistant-switch.invalid/v1";
+        var switched = new AiSettings("https://assistant-switch.invalid/v1");
+        string switchedEndpoint = switched.Endpoint.AbsoluteUri;
         var switchDraft = AiPreferences();
         var switchUrl = ((StackPanel)switchDraft.Tab.Content!).Children.OfType<StackPanel>().SelectMany(panel => panel.Children)
             .OfType<TextBox>().Single(field => Equals(field.Tag, "ai-base-url"));
         // A refresh only reloads on an endpoint change, so drive one through the
         // session override rather than calling refresh against a current endpoint.
+        // Compare against the resolved endpoint: a base URL is expanded to a full
+        // chat/completions address, which is what the refresh records.
         assistantScannedModels.Clear();
         assistantScannedModels.Add("scanned-model-a");
-        assistantSessionSettings = new AiSettings("https://assistant-model-a.invalid/v1");
+        var modelA = new AiSettings("https://assistant-model-a.invalid/v1");
+        assistantSessionSettings = modelA;
         RefreshAssistantConfiguration(preserveScannedModels: true);
         if (assistantScannedModels is not ["scanned-model-a"] ||
-            assistantDisplayedEndpoint != "https://assistant-model-a.invalid/v1")
+            assistantDisplayedEndpoint != modelA.Endpoint.AbsoluteUri)
             throw new Exception($"Scanned models dropped on refresh {assistantDisplayedEndpoint} " +
                 string.Join(",", assistantScannedModels));
-        assistantSessionSettings = new AiSettings("https://assistant-model-b.invalid/v1");
+        var modelB = new AiSettings("https://assistant-model-b.invalid/v1");
+        assistantSessionSettings = modelB;
         RefreshAssistantConfiguration();
-        if (assistantScannedModels is not [] || assistantDisplayedEndpoint != "https://assistant-model-b.invalid/v1")
+        if (assistantScannedModels is not [] || assistantDisplayedEndpoint != modelB.Endpoint.AbsoluteUri)
             throw new Exception($"Scanned models kept across services {assistantDisplayedEndpoint} " +
                 string.Join(",", assistantScannedModels));
         assistantSessionSettings = null;
@@ -4360,7 +4365,7 @@ internal sealed partial class Workspace
                 throw new Exception($"Grants did not arm {Grants}");
         }
         ArmGrants();
-        switchUrl.Text = switchedEndpoint;
+        switchUrl.Text = switched.BaseUrl;
         switchDraft.Save(switchDraft.Draft());
         if (assistantDisplayedEndpoint != switchedEndpoint || !Cleared())
             throw new Exception($"Endpoint switch {assistantDisplayedEndpoint} {Grants}");
