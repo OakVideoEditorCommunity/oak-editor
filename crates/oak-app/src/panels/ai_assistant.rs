@@ -432,6 +432,23 @@ type AgentOutcome = (
 
 /// The panel's agent holds `Box<dyn LlmClient + Send>`; this forwards the seam so
 /// the boxed trait object satisfies `LlmClient` itself.
+/// The model is never consulted on the mock path. `OAK_AI_BACKEND=mock`
+/// swaps the *engine* backend only, so without this a test that opts in
+/// still builds a real `ureq` agent and calls through it — DNS, socket
+/// and env-derived timeouts included (review non-blocking note).
+struct MockOnlyLlm;
+
+impl LlmClient for MockOnlyLlm {
+	fn complete(
+		&self,
+		_request: &crate::ai::llm::ChatRequest<'_>,
+	) -> Result<crate::ai::ChatResponse, crate::ai::LlmError> {
+		Err(crate::ai::LlmError::Http(
+			"mock backend: the model is never consulted".to_string(),
+		))
+	}
+}
+
 impl LlmClient for Box<dyn LlmClient + Send> {
 	fn complete(
 		&self,
@@ -1156,8 +1173,15 @@ impl<E: AppEngine> AiAssistantPanel<E> {
 			} else {
 				PanelBackend::Real(HostAdapter::new(OppHost::new()))
 			};
+			// Mock ⇒ no HTTP client at all: the stub answers with a
+			// structured error instead of opening a socket.
+			let llm: Box<dyn LlmClient + Send> = if want_mock {
+				Box::new(MockOnlyLlm)
+			} else {
+				Box::new(UreqClient::new(config))
+			};
 			Agent::new(
-				Box::new(UreqClient::new(config)),
+				llm,
 				backend,
 				AgentConfig {
 					policy,

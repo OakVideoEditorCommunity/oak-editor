@@ -579,6 +579,9 @@ fn read_capped<R: Read>(
 				}
 				std::thread::sleep(Duration::from_millis(10));
 			}
+			// A signal interrupted the read: that is not a stream
+			// failure, so retry rather than reporting io_failed.
+			Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
 			Err(err) => return Err(err),
 		}
 	}

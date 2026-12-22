@@ -19,6 +19,14 @@ use crate::error::{CODE_SCHEMA_LOAD, CODE_SCHEMA_VALIDATION, ToolError};
 
 /// `ai/schema/tools`, resolved from this crate's manifest directory (no
 /// machine-local absolute paths are baked into the source).
+///
+/// The path is **compile-time** (`env!("CARGO_MANIFEST_DIR")`), so it is
+/// correct in this checkout and absent from a packaged build. That is
+/// not silent: [`crate::dispatch::try_default_schemas`] turns the
+/// missing directory into a structured `SCHEMA_LOAD_FAILED` the chat
+/// panel and the MCP server both report instead of panicking. Runtime
+/// resolution for packaged layouts is left as follow-up work rather
+/// than guessed at here.
 pub fn default_schema_dir() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ai/schema/tools")
 }
