@@ -907,10 +907,14 @@ struct StagingGuard {
 
 /// Removes `.oak-staging-*` leftovers in `outdir` that no live run can
 /// own. A `kill -9` / crash skips `Drop`, so without this every killed
-/// run leaves its staging directory behind forever. Liveness: on Unix
-/// the owner-pid file must name a dead process; without a pid file (or
-/// on platforms with no `/proc`) only a day-old mtime qualifies, so a
-/// concurrent export in another process is never swept mid-write.
+/// run leaves its staging directory behind forever.
+///
+/// Sweeping is deliberately conservative: only a directory carrying an
+/// `.oak-owner` file whose pid is provably dead is removed, symlinks are
+/// never followed, and anything else — a user's same-prefix backup, a
+/// dir with no owner marker, a platform without `/proc` — is left
+/// untouched. A leftover costs disk; a wrong `remove_dir_all` costs the
+/// user's data.
 fn sweep_orphan_staging(outdir: &Path) {
 	let Ok(entries) = fs::read_dir(outdir) else {
 		return;
@@ -920,35 +924,47 @@ fn sweep_orphan_staging(outdir: &Path) {
 		let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
 			continue;
 		};
-		if !name.starts_with(".oak-staging-") || !path.is_dir() {
+		if !name.starts_with(".oak-staging-") {
 			continue;
 		}
-		let owner = fs::read_to_string(path.join(".oak-owner"))
-			.ok()
-			.and_then(|text| text.trim().parse::<u32>().ok());
-		let mtime_old = path
-			.metadata()
-			.and_then(|meta| meta.modified())
-			.ok()
-			.and_then(|mtime| mtime.elapsed().ok())
-			.is_some_and(|age| age > std::time::Duration::from_secs(24 * 60 * 60));
-		if staging_is_orphan(owner, mtime_old) {
+		// `entry.file_type()` is a lstat: a symlink that merely *names* a
+		// staging dir is neither traversed nor unlinked.
+		let Ok(file_type) = entry.file_type() else {
+			continue;
+		};
+		if !file_type.is_dir() {
+			continue;
+		}
+		// Only an owner-marked directory is ever a candidate. A folder the
+		// user named `.oak-staging-*` (a backup, a sibling tool's dir) has
+		// no owner file and is left alone: a miss is cheap, an eaten
+		// directory is not (P0 review: never delete on a hunch).
+		let Ok(owner_text) = fs::read_to_string(path.join(".oak-owner")) else {
+			continue;
+		};
+		let Some(owner) = owner_text.trim().parse::<u32>().ok() else {
+			continue;
+		};
+		if staging_is_orphan(Some(owner)) {
 			let _ = fs::remove_dir_all(&path);
 		}
 	}
 }
 
-/// The orphan decision, pure: a live owner keeps the directory; a dead
-/// owner (Unix `/proc`) frees it immediately; platforms that cannot
-/// probe liveness — and pre-pid leftovers — only free day-old dirs.
-fn staging_is_orphan(owner: Option<u32>, mtime_old: bool) -> bool {
+/// The orphan decision, pure: only a **dead owner pid** frees the
+/// directory. Without a usable owner pid there is no safe liveness
+/// probe, so nothing is swept — missing a corpse beats eating a
+/// directory this tool does not own (age alone cannot tell a leftover
+/// from the user's own same-named backup).
+fn staging_is_orphan(owner: Option<u32>) -> bool {
 	#[cfg(unix)]
 	if let Some(pid) = owner {
 		return !process_alive(pid);
 	}
 	#[cfg(not(unix))]
 	let _ = owner;
-	mtime_old
+	// No `/proc` to ask: never sweep on a hunch.
+	false
 }
 
 #[cfg(unix)]
@@ -3244,32 +3260,60 @@ mod tests {
 		let live = outdir.join(format!(".oak-staging-{}-0-0", std::process::id()));
 		fs::create_dir(&live).expect("live dir");
 		fs::write(live.join(".oak-owner"), std::process::id().to_string()).expect("owner");
-		// A fresh leftover from a pre-pid build: too new to delete.
+		// A pre-pid leftover with no owner file: never swept now.
 		let fresh = outdir.join(".oak-staging-legacy-0-0");
 		fs::create_dir(&fresh).expect("fresh dir");
+		// Same-prefix user backup holding real data (P0 negative): the
+		// sweep must not touch it.
+		let user_backup = outdir.join(".oak-staging-backup-2024");
+		fs::create_dir(&user_backup).expect("backup dir");
+		fs::write(user_backup.join("important.txt"), "do not eat").expect("file");
+		// A symlink that merely names a staging dir.
+		#[cfg(unix)]
+		let link = outdir.join(".oak-staging-link");
+		#[cfg(unix)]
+		std::os::unix::fs::symlink(&live, &link).expect("symlink");
 
 		sweep_orphan_staging(&outdir);
 
 		assert!(!corpse.exists(), "a dead owner's dir must be swept");
 		assert!(live.exists(), "a live owner's dir must be kept");
-		assert!(fresh.exists(), "a fresh pre-pid dir must be kept");
+		assert!(
+			fresh.exists(),
+			"an ownerless dir must be kept, not aged out"
+		);
+		assert!(
+			user_backup.exists(),
+			"a same-prefix user backup must never be swept"
+		);
+		assert!(
+			user_backup.join("important.txt").exists(),
+			"its contents must survive"
+		);
+		#[cfg(unix)]
+		assert!(
+			link.symlink_metadata().is_ok(),
+			"a symlink must not be unlinked by the sweep"
+		);
 		let _ = fs::remove_dir_all(&outdir);
 	}
 
-	/// The pure decision: live owner keeps, dead owner frees, unknown
-	/// liveness falls back to age only.
+	/// The pure decision: only a dead owner frees; no owner pid means no
+	/// safe probe, so nothing is ever swept on an age hunch.
 	#[test]
 	fn orphan_decision_is_conservative() {
-		assert!(staging_is_orphan(None, true), "old pre-pid leftover goes");
-		assert!(!staging_is_orphan(None, false), "fresh pre-pid stays");
+		assert!(
+			!staging_is_orphan(None),
+			"no owner pid -> never sweep (miss, never eat)"
+		);
 		#[cfg(unix)]
 		{
 			assert!(
-				staging_is_orphan(Some(4294967295), false),
+				staging_is_orphan(Some(4294967295)),
 				"dead owner goes even when fresh"
 			);
 			assert!(
-				!staging_is_orphan(Some(std::process::id()), false),
+				!staging_is_orphan(Some(std::process::id())),
 				"live owner stays even when old"
 			);
 		}
