@@ -4318,8 +4318,6 @@ internal sealed partial class Workspace
         // does not read files, so the signal it must clear the old checks instead.
         // The refresh also owns the scanned model list: preserve keeps a dialog scan,
         // and the default path drops it when the service changes.
-        shareProject.IsChecked = shareMedia.IsChecked = shareNodes.IsChecked = true;
-        shareFrame.IsChecked = shareShots.IsChecked = allowEdit.IsChecked = true;
         string originalEndpoint = assistantDisplayedEndpoint!;
         string switchedEndpoint = "https://assistant-switch.invalid/v1";
         var switchDraft = AiPreferences();
@@ -4347,10 +4345,26 @@ internal sealed partial class Workspace
         bool Cleared() => shareProject.IsChecked == false && shareMedia.IsChecked == false &&
             shareNodes.IsChecked == false && shareFrame.IsChecked == false &&
             shareShots.IsChecked == false && allowEdit.IsChecked == false;
+        // Re-check the grants immediately before each save: the refresh above
+        // already cleared them, and a save that skipped LoadGrants would pass a
+        // Cleared() check on those stale falses. shareProject leads so allowEdit
+        // is enabled with it.
+        void ArmGrants()
+        {
+            shareProject.IsChecked = true;
+            shareMedia.IsChecked = shareNodes.IsChecked = shareFrame.IsChecked = true;
+            shareShots.IsChecked = allowEdit.IsChecked = true;
+            if (shareProject.IsChecked != true || shareMedia.IsChecked != true ||
+                shareNodes.IsChecked != true || shareFrame.IsChecked != true ||
+                shareShots.IsChecked != true || allowEdit.IsChecked != true)
+                throw new Exception($"Grants did not arm {Grants}");
+        }
+        ArmGrants();
         switchUrl.Text = switchedEndpoint;
         switchDraft.Save(switchDraft.Draft());
         if (assistantDisplayedEndpoint != switchedEndpoint || !Cleared())
             throw new Exception($"Endpoint switch {assistantDisplayedEndpoint} {Grants}");
+        ArmGrants();
         switchUrl.Text = originalEndpoint;
         switchDraft.Save(switchDraft.Draft());
         if (assistantDisplayedEndpoint != originalEndpoint || !Cleared())
