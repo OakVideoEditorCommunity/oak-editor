@@ -91,7 +91,12 @@ fn tools_list_over_mcp() -> Vec<Value> {
 
 	// `Server::tool_list` is the same source the handler uses; keep both in
 	// sync so a refactor cannot silently special-case the wire path.
-	assert_eq!(tools, server.tool_list());
+	assert_eq!(
+		tools,
+		server
+			.tool_list()
+			.expect("the frozen schemas must load in the test tree")
+	);
 	tools
 }
 

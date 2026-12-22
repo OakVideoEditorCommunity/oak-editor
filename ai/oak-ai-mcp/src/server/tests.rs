@@ -226,3 +226,43 @@ fn unknown_tool_keeps_the_structured_lookup_error() {
 	assert_eq!(error["code"], "UNKNOWN_TOOL");
 	assert_eq!(error["step"], "lookup");
 }
+
+/// A packaged build with no frozen schemas must be a **returned** error,
+/// not a panic: `tool_list` runs while the caller holds the server
+/// mutex, and a panic there poisons it, taking every later request down.
+#[test]
+fn tools_list_returns_an_error_when_schemas_are_missing() {
+	let err = Server::build_tool_list(
+		oak_ai_tools::dispatch::registry(),
+		&oak_ai_tools::schema::SchemaRegistry::empty(),
+	)
+	.expect_err("an empty schema set must be an error, not a panic");
+	assert_eq!(
+		err.code,
+		oak_ai_tools::error::CODE_SCHEMA_LOAD,
+		"the structured code must name the real cause: {}",
+		err.message
+	);
+	assert!(
+		err.message.contains("no compiled frozen schema"),
+		"the message must name the missing schema: {}",
+		err.message
+	);
+
+	// The same call under a lock: an `Err` unwinds with the mutex usable,
+	// where a panic would leave it poisoned.
+	let cell = std::sync::Mutex::new(());
+	let result = {
+		let guard = cell.lock().expect("lock");
+		let _ = &*guard;
+		Server::build_tool_list(
+			oak_ai_tools::dispatch::registry(),
+			&oak_ai_tools::schema::SchemaRegistry::empty(),
+		)
+	};
+	assert!(result.is_err());
+	assert!(
+		cell.lock().is_ok(),
+		"the mutex must not be poisoned by a schema failure"
+	);
+}
