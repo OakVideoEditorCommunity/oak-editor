@@ -4316,22 +4316,45 @@ internal sealed partial class Workspace
         // to see that endpoint as already current and skip LoadGrants, so a service
         // switch kept the previous endpoint's grants checked. Under smoke LoadGrants
         // does not read files, so the signal it must clear the old checks instead.
-        shareProject.IsChecked = shareMedia.IsChecked = true;
-        shareNodes.IsChecked = allowEdit.IsChecked = shareFrame.IsChecked = shareShots.IsChecked = false;
+        // The refresh also owns the scanned model list: preserve keeps a dialog scan,
+        // and the default path drops it when the service changes.
+        shareProject.IsChecked = shareMedia.IsChecked = shareNodes.IsChecked = true;
+        shareFrame.IsChecked = shareShots.IsChecked = allowEdit.IsChecked = true;
         string originalEndpoint = assistantDisplayedEndpoint!;
         string switchedEndpoint = "https://assistant-switch.invalid/v1";
         var switchDraft = AiPreferences();
         var switchUrl = ((StackPanel)switchDraft.Tab.Content!).Children.OfType<StackPanel>().SelectMany(panel => panel.Children)
             .OfType<TextBox>().Single(field => Equals(field.Tag, "ai-base-url"));
+        // A refresh only reloads on an endpoint change, so drive one through the
+        // session override rather than calling refresh against a current endpoint.
+        assistantScannedModels.Clear();
+        assistantScannedModels.Add("scanned-model-a");
+        assistantSessionSettings = new AiSettings("https://assistant-model-a.invalid/v1");
+        RefreshAssistantConfiguration(preserveScannedModels: true);
+        if (assistantScannedModels is not ["scanned-model-a"] ||
+            assistantDisplayedEndpoint != "https://assistant-model-a.invalid/v1")
+            throw new Exception($"Scanned models dropped on refresh {assistantDisplayedEndpoint} " +
+                string.Join(",", assistantScannedModels));
+        assistantSessionSettings = new AiSettings("https://assistant-model-b.invalid/v1");
+        RefreshAssistantConfiguration();
+        if (assistantScannedModels is not [] || assistantDisplayedEndpoint != "https://assistant-model-b.invalid/v1")
+            throw new Exception($"Scanned models kept across services {assistantDisplayedEndpoint} " +
+                string.Join(",", assistantScannedModels));
+        assistantSessionSettings = null;
+        RefreshAssistantConfiguration();
+        if (assistantDisplayedEndpoint != originalEndpoint)
+            throw new Exception($"Endpoint restore {assistantDisplayedEndpoint}");
+        bool Cleared() => shareProject.IsChecked == false && shareMedia.IsChecked == false &&
+            shareNodes.IsChecked == false && shareFrame.IsChecked == false &&
+            shareShots.IsChecked == false && allowEdit.IsChecked == false;
         switchUrl.Text = switchedEndpoint;
         switchDraft.Save(switchDraft.Draft());
-        if (assistantDisplayedEndpoint != switchedEndpoint || shareProject.IsChecked != false || shareMedia.IsChecked != false)
-            throw new Exception($"Endpoint switch {assistantDisplayedEndpoint} {shareProject.IsChecked} {shareMedia.IsChecked}");
+        if (assistantDisplayedEndpoint != switchedEndpoint || !Cleared())
+            throw new Exception($"Endpoint switch {assistantDisplayedEndpoint} {Grants}");
         switchUrl.Text = originalEndpoint;
         switchDraft.Save(switchDraft.Draft());
-        if (assistantDisplayedEndpoint != originalEndpoint || shareProject.IsChecked != false || shareMedia.IsChecked != false)
-            throw new Exception($"Endpoint return {assistantDisplayedEndpoint} {shareProject.IsChecked} {shareMedia.IsChecked}");
-        shareProject.IsChecked = shareMedia.IsChecked = false;
+        if (assistantDisplayedEndpoint != originalEndpoint || !Cleared())
+            throw new Exception($"Endpoint return {assistantDisplayedEndpoint} {Grants}");
         Console.WriteLine("ASSISTANT_OK");
         Close();
     }
