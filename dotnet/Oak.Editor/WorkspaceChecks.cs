@@ -4312,6 +4312,26 @@ internal sealed partial class Workspace
         Change(document.Undo);
         if (AudioTracks() != original) throw new Exception("Autonomous undo");
         Console.WriteLine("AUTONOMOUS_UI_OK");
+        // Save() stores the new endpoint, then refreshes the panel. The refresh used
+        // to see that endpoint as already current and skip LoadGrants, so a service
+        // switch kept the previous endpoint's grants checked. Under smoke LoadGrants
+        // does not read files, so the signal it must clear the old checks instead.
+        shareProject.IsChecked = shareMedia.IsChecked = true;
+        shareNodes.IsChecked = allowEdit.IsChecked = shareFrame.IsChecked = shareShots.IsChecked = false;
+        string originalEndpoint = assistantDisplayedEndpoint!;
+        string switchedEndpoint = "https://assistant-switch.invalid/v1";
+        var switchDraft = AiPreferences();
+        var switchUrl = ((StackPanel)switchDraft.Tab.Content!).Children.OfType<StackPanel>().SelectMany(panel => panel.Children)
+            .OfType<TextBox>().Single(field => Equals(field.Tag, "ai-base-url"));
+        switchUrl.Text = switchedEndpoint;
+        switchDraft.Save(switchDraft.Draft());
+        if (assistantDisplayedEndpoint != switchedEndpoint || shareProject.IsChecked != false || shareMedia.IsChecked != false)
+            throw new Exception($"Endpoint switch {assistantDisplayedEndpoint} {shareProject.IsChecked} {shareMedia.IsChecked}");
+        switchUrl.Text = originalEndpoint;
+        switchDraft.Save(switchDraft.Draft());
+        if (assistantDisplayedEndpoint != originalEndpoint || shareProject.IsChecked != false || shareMedia.IsChecked != false)
+            throw new Exception($"Endpoint return {assistantDisplayedEndpoint} {shareProject.IsChecked} {shareMedia.IsChecked}");
+        shareProject.IsChecked = shareMedia.IsChecked = false;
         Console.WriteLine("ASSISTANT_OK");
         Close();
     }

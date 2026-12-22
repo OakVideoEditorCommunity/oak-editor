@@ -148,9 +148,13 @@ internal sealed partial class Workspace
             }
             assistantScannedModels.Clear();
             assistantScannedModels.AddRange(draftModels);
-            assistantDisplayedEndpoint = next.Endpoint.AbsoluteUri;
             assistantSessionModel = null;
-            if (assistantPanel != null) RefreshAssistantConfiguration();
+            // Refresh must see the old endpoint so it sets the new one and calls
+            // LoadGrants for it: pre-assigning assistantDisplayedEndpoint here makes
+            // the refresh look current and skip loading the saved grants. The
+            // dialog-scanned models have to survive that refresh too, because an
+            // endpoint change clears them.
+            if (assistantPanel != null) RefreshAssistantConfiguration(preserveScannedModels: true);
         }
         void Cancel() => scanCancel?.Cancel();
         return (tab, Draft, Save, Cancel);

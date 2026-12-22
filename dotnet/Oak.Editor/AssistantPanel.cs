@@ -380,14 +380,14 @@ internal sealed partial class Workspace
         return button;
     }
 
-    private void RefreshAssistantConfiguration()
+    private void RefreshAssistantConfiguration(bool preserveScannedModels = false)
     {
         try
         {
             var settings = ReadAssistantSettings();
             if (assistantDisplayedEndpoint != settings.Endpoint.AbsoluteUri)
             {
-                assistantScannedModels.Clear();
+                if (!preserveScannedModels) assistantScannedModels.Clear();
                 assistantDisplayedEndpoint = settings.Endpoint.AbsoluteUri;
                 LoadGrants(assistantDisplayedEndpoint);
             }

@@ -95,8 +95,20 @@ public sealed partial class Assistant
 
             void ParseDelta(string data)
             {
-                if (JsonNode.Parse(data) is not JsonObject chunk ||
-                    chunk["choices"] is not JsonArray { Count: > 0 } choices)
+                if (JsonNode.Parse(data) is not JsonObject chunk)
+                    throw new JsonException("Missing assistant delta");
+                if (chunk["choices"] is JsonArray { Count: 0 })
+                {
+                    // Mimo closes a stream with a usage-only trailer: an empty choices
+                    // array carrying usage, then [DONE]. It has no delta to parse, and it
+                    // arrives after the tool-call round the caller already returned, so
+                    // dropping it keeps tool calls working. A missing or non-array
+                    // choices member, or an empty one without usage, is still malformed.
+                    if (chunk["usage"] is null)
+                        throw new JsonException("Missing assistant delta");
+                    return;
+                }
+                if (chunk["choices"] is not JsonArray { Count: > 0 } choices)
                     throw new JsonException("Missing assistant delta");
                 if (choices[0]?["delta"] is not JsonObject change)
                     throw new JsonException("Missing assistant delta");

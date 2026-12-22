@@ -409,4 +409,111 @@ public sealed class AssistantStreamTests
         Assert.True(error is JsonException or InvalidDataException,
             $"Expected a malformed-stream failure, got {error.GetType().Name}");
     }
+
+    // Mimo closes a stream with a usage-only trailer: finish_reason first, then an
+    // empty choices array carrying usage, then [DONE]. These shapes come from that wire.
+    private static string UsageTrailer() =>
+        "data: {\"id\":\"chatcmpl-2\",\"choices\":[],\"created\":1797906838,\"model\":\"mimo-v2.6-flash\"," +
+        "\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":51,\"prompt_tokens\":115," +
+        "\"total_tokens\":166,\"completion_tokens_details\":{\"reasoning_tokens\":23}," +
+        "\"prompt_tokens_details\":{\"cached_tokens\":0}}}\n\n";
+
+    [Fact]
+    public async Task ContentStreamToleratesTrailingUsageOnlyEvent()
+    {
+        var handler = new SseHandler((_, _) =>
+        {
+            var stream = new ChunkedStream();
+            stream.Push(DeltaContent("你好"));
+            stream.Push(DeltaEvent(new JsonObject(), "stop"));
+            stream.Push(UsageTrailer());
+            stream.Push(Done);
+            stream.Complete();
+            return SseResponse(stream);
+        });
+        using var client = Open(handler);
+        var deltas = new List<string>();
+        Assert.Equal("你好", await client.AskAsync("打个招呼", false, false, _ => "", default, delta: deltas.Add));
+        Assert.Equal(["你好"], deltas);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ToolCallRoundToleratesTrailingUsageOnlyEvent()
+    {
+        var handler = new SseHandler((round, _) =>
+        {
+            var stream = new ChunkedStream();
+            if (round == 0)
+            {
+                stream.Push(DeltaEvent(new JsonObject
+                {
+                    ["role"] = "assistant",
+                    ["tool_calls"] = new JsonArray(new JsonObject
+                    {
+                        ["index"] = 0,
+                        ["id"] = "call_39ff140a764e4900b0baf021",
+                        ["type"] = "function",
+                        ["function"] = new JsonObject
+                        {
+                            ["name"] = "project.get_overview",
+                            ["arguments"] = "{}"
+                        }
+                    })
+                }));
+                stream.Push(DeltaEvent(new JsonObject
+                {
+                    ["tool_calls"] = new JsonArray(new JsonObject
+                    {
+                        ["index"] = 0,
+                        ["function"] = new JsonObject { ["arguments"] = "" }
+                    })
+                }));
+                stream.Push(DeltaEvent(new JsonObject(), "tool_calls"));
+                stream.Push(UsageTrailer());
+                stream.Push(Done);
+            }
+            else if (round == 1)
+            {
+                stream.Push(DeltaContent("已添加"));
+                stream.Push(DeltaEvent(new JsonObject(), "stop"));
+                stream.Push(UsageTrailer());
+                stream.Push(Done);
+            }
+            else
+            {
+                throw new InvalidOperationException("Unexpected request");
+            }
+            stream.Complete();
+            return SseResponse(stream);
+        });
+        using var client = Open(handler);
+        var requested = new List<string>();
+        var answer = await client.AskAsync("添加音轨", true, false,
+            name => { requested.Add(name); return "{\"ok\":true}"; }, default);
+
+        Assert.Equal("已添加", answer);
+        Assert.Equal(["project.get_overview"], requested);
+        Assert.Equal(2, handler.Requests.Count);
+        var call = Assert.Single(handler.Requests[1]["messages"]!.AsArray()[1]!["tool_calls"]!.AsArray())!;
+        Assert.Equal("call_39ff140a764e4900b0baf021", call["id"]!.GetValue<string>());
+        Assert.Equal("{}", call["function"]!["arguments"]!.GetValue<string>());
+    }
+
+    [Theory]
+    // Empty choices with no usage is not a usage trailer; it carries no delta either.
+    [InlineData("data: {\"choices\":[]}\n\ndata: [DONE]\n\n")]
+    [InlineData("data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\n" +
+                "data: {\"choices\":[]}\n\ndata: [DONE]\n\n")]
+    [InlineData("data: {\"model\":\"m\",\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n")]
+    [InlineData("data: {\"choices\":\"not-an-array\"}\n\ndata: [DONE]\n\n")]
+    public async Task MissingDeltaEventsStillThrow(string wire)
+    {
+        using var client = Open(new SseHandler((_, _) => SseResponse(wire)));
+        var chunks = new List<string>();
+        var error = await Assert.ThrowsAnyAsync<JsonException>(() =>
+            client.AskAsync("test", false, false, _ => "", default, delta: chunks.Add));
+        Assert.Equal("Missing assistant delta", error.Message);
+        Assert.Empty(chunks);
+    }
 }
