@@ -1,0 +1,87 @@
+name: Oak macOS test
+on:
+  push:
+    branches: [codex/macos15-test-86a2ab2f4]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: OakVideoEditorCommunity/quercus-engine
+          ref: 394195ee9e77414cbd0977481655c01efbd408a9
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.114'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Publish
+        working-directory: dotnet
+        run: |
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifacts/desktop -p:RestoreLockedMode=true -p:PublishAotUsingRuntimePack=true
+      - uses: actions/cache@v4
+        with:
+          path: engine/.cache/ffmpeg
+          key: oak-desktop-ffmpeg-arm64-${{ hashFiles('engine/tooling/ffmpeg/build-ffmpeg.sh', 'engine/tooling/ffmpeg/build-deps.sh') }}
+      - name: Dependencies
+        working-directory: engine
+        run: |
+          tooling/install-deps.sh
+          if [[ ! -f .cache/ffmpeg/.build-complete || ! -f .cache/ffmpeg/lib/pkgconfig/libavcodec.pc ]]; then
+            tooling/ffmpeg/build-ffmpeg.sh --shared
+          fi
+      - name: Engine
+        working-directory: engine
+        run: |
+          export FFMPEG_DIR="$PWD/.cache/ffmpeg"
+          export PKG_CONFIG_PATH="$FFMPEG_DIR/lib/pkgconfig" PATH="$FFMPEG_DIR/bin:$PATH" DYLD_LIBRARY_PATH="$FFMPEG_DIR/lib"
+          export OCIO_RS_ENABLE_REAL=1 OCIO_RS_LINK=static
+          cargo build --release --locked -p quercus-engine
+      - name: Bundle
+        run: |
+          app=stage/Oak.app
+          bin="$app/Contents/MacOS"
+          res="$app/Contents/Resources"
+          mkdir -p "$bin" "$res" Oak.iconset
+          cp -R dotnet/artifacts/desktop/. "$bin/"
+          rm -rf "$bin"/*.dSYM
+          cp engine/target/release/{quercus-worker,libquercus_engine.dylib} "$bin/"
+          cp dotnet/Oak.Desktop/Info.plist "$app/Contents/"
+          for entry in CFBundleIdentifier=org.oakvideoeditor.Oak CFBundleName=Oak CFBundleExecutable=oak-editor CFBundlePackageType=APPL CFBundleShortVersionString=0.6.0 CFBundleVersion=600.${GITHUB_RUN_NUMBER} CFBundleIconFile=Oak; do
+            plutil -insert "${entry%%=*}" -string "${entry#*=}" "$app/Contents/Info.plist"
+          done
+          for n in 16 32 128 256 512; do
+            sips -z $n $n assets/app-icon.png --out "Oak.iconset/icon_${n}x${n}.png"
+            sips -z $((2*n)) $((2*n)) assets/app-icon.png --out "Oak.iconset/icon_${n}x${n}@2x.png"
+          done
+          iconutil -c icns Oak.iconset -o "$res/Oak.icns"
+          bash tooling/package/bundle-dylibs-macos.sh "$app"
+          codesign --verify --deep --strict "$app"
+          ln -s /Applications stage/Applications
+          hdiutil create -volname Oak -srcfolder stage -format UDZO Oak-86a2ab2f4-arm64.dmg
+          hdiutil verify Oak-86a2ab2f4-arm64.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Oak-macOS-arm64
+          path: '*.dmg'
+          retention-days: 7
+      - name: Smoke
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          r=subprocess.run(['stage/Oak.app/Contents/MacOS/oak-editor','--smoke','library-close'],capture_output=True,timeout=120)
+          print(r.stdout,r.stderr)
+          assert r.returncode==0 and b'OAK_EDITOR_OK' in r.stdout
+          PY
