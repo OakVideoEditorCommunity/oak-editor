@@ -4737,6 +4737,21 @@ internal sealed partial class Workspace
         contextToggle.IsChecked = true;
         await WaitAssistantScroll(() => contextOptions.IsEffectivelyVisible &&
             conversationScroll.Viewport.Height > 0 && conversationScroll.Viewport.Height <= foldedHeight, "context expansion");
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        UpdateLayout();
+        var aiPanel = assistantPanel ?? throw new Exception("Missing assistant panel");
+        var optionsScroll = contextOptions.GetVisualAncestors()
+            .TakeWhile(v => !ReferenceEquals(v, aiPanel)).OfType<ScrollViewer>().FirstOrDefault()
+            ?? throw new Exception("Missing assistant context scroll");
+        if (autoEdit.GetVisualAncestors().TakeWhile(v => !ReferenceEquals(v, aiPanel)).OfType<ScrollViewer>().Any() ||
+            optionsScroll.Offset.Y > 0.5 ||
+            shareFrame.Bounds.Height <= 0 || optionsScroll.Viewport.Height < shareFrame.Bounds.Height - 1)
+            throw new Exception($"Assistant context scroll: offset={optionsScroll.Offset} viewport={optionsScroll.Viewport} frame={shareFrame.Bounds}");
+        var autoOrigin = autoEdit.TranslatePoint(default, aiPanel);
+        var composerOrigin = question.TranslatePoint(default, aiPanel);
+        if (autoOrigin == null || autoOrigin.Value.Y < -0.5 ||
+            composerOrigin == null || composerOrigin.Value.Y + question.Bounds.Height > aiPanel.Bounds.Height + 0.5)
+            throw new Exception($"Assistant context bounds: auto={autoOrigin} composer={composerOrigin} panel={aiPanel.Bounds}");
         contextToggle.IsChecked = false;
         await WaitAssistantScroll(() => !contextOptions.IsEffectivelyVisible &&
             conversationScroll.Viewport.Height >= foldedHeight - 1, "context collapse");
@@ -4771,6 +4786,16 @@ internal sealed partial class Workspace
         UpdateLayout();
         if (conversation.Children.Count != 0 || conversationScroll.IsVisible || !assistantEmpty.IsVisible)
             throw new Exception("Assistant scroll cleanup");
+        contextToggle.IsChecked = true;
+        await WaitAssistantScroll(() => contextOptions.IsEffectivelyVisible &&
+            assistantEmptyScroll.Viewport.Height > 0 &&
+            optionsScroll.Viewport.Height >= shareFrame.Bounds.Height - 1, "empty context expansion");
+        if (autoEdit.TranslatePoint(default, aiPanel) is not { Y: >= -0.5 } ||
+            question.TranslatePoint(default, aiPanel) is not { } emptyComposer ||
+            emptyComposer.Y + question.Bounds.Height > aiPanel.Bounds.Height + 0.5)
+            throw new Exception($"Assistant empty context bounds: panel={aiPanel.Bounds}");
+        contextToggle.IsChecked = false;
+        await WaitAssistantScroll(() => !contextOptions.IsEffectivelyVisible, "empty context collapse");
         Console.WriteLine("ASSISTANT_SCROLL_OK");
         // YOLO warns before arming, auto-confirms once access without persisting it,
         // and auto-applies edit suggestions as undoable changes.

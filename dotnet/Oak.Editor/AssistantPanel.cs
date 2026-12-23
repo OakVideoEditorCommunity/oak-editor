@@ -324,18 +324,18 @@ internal sealed partial class Workspace
                 new TextBlock { Text = Labels.Translate("ui.AssistantPanel.selections_are_saved_per_endpoint_frames", "Selections are saved per endpoint. Frames require a vision model."), TextWrapping = TextWrapping.Wrap,
                     Foreground = assistantMutedBrush, FontSize = 11 } }
         };
+        var contextOptionsScroll = new ScrollViewer
+        {
+            Content = contextOptions, IsVisible = false, MaxHeight = 160,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
         contextToggle = new ToggleButton
         {
             IsChecked = false, FontSize = 11, Foreground = assistantMutedBrush,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Padding = new Thickness(0, 3), HorizontalContentAlignment = HorizontalAlignment.Left,
             HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        contextToggle.IsCheckedChanged += (_, _) =>
-        {
-            bool open = contextToggle.IsChecked == true;
-            contextOptions.IsVisible = open;
-            UpdateAssistantContextSummary();
         };
         shareProject.IsCheckedChanged += (_, _) =>
         {
@@ -364,25 +364,13 @@ internal sealed partial class Workspace
         RefreshGenerationDestination();
         assistantYolo.Margin = new Thickness(14, 0, 0, 0);
         assistantYolo.VerticalAlignment = VerticalAlignment.Center;
-        // Wrap on narrow panels so both modes share one compact row when width allows.
+        // Keep compact controls fixed above the scrollable options list so expanding
+        // context options never clips or scrolls the mode toggles out of view.
         var modeToggles = new WrapPanel { Children = { autoEdit, assistantYolo } };
-        var contextBody = new StackPanel
+        var context = new StackPanel
         {
             Spacing = 5, Margin = new Thickness(12, 7, 12, 0),
-            Children = { modeToggles, generationDestination, contextToggle, contextOptions }
-        };
-
-        // Bound the entire settings area, including wrapping labels on narrow docks.
-        var context = new ScrollViewer
-        {
-            Content = contextBody, MaxHeight = 180,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
-        contextToggle.IsCheckedChanged += (_, _) =>
-        {
-            if (contextToggle.IsChecked != true) context.Offset = default;
-            else Dispatcher.UIThread.Post(() => shareFrame.BringIntoView(), DispatcherPriority.Loaded);
+            Children = { modeToggles, generationDestination, contextToggle, contextOptionsScroll }
         };
 
         question.AddHandler(InputElement.KeyDownEvent, OnAssistantQuestionKeyDown, RoutingStrategies.Tunnel);
@@ -422,8 +410,44 @@ internal sealed partial class Workspace
             Background = assistantPanelBrush,
             RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto,Auto")
         };
-        layout.SizeChanged += (_, e) =>
-            context.MaxHeight = Math.Clamp(e.NewSize.Height * 0.30, 50, 260);
+        static double RowHeight(Control control) =>
+            control.IsVisible ? control.Bounds.Height + control.Margin.Top + control.Margin.Bottom : 0;
+        void UpdateContextOptionsMaxHeight()
+        {
+            double height = layout.Bounds.Height;
+            if (height <= 0 || composer.Bounds.Height <= 0) return;
+            double fixedHeight = RowHeight(header) + RowHeight(assistantStrip) + RowHeight(modelBar) +
+                RowHeight(suggestionCard) + RowHeight(composer) +
+                context.Margin.Top + context.Margin.Bottom +
+                RowHeight(modeToggles) + RowHeight(generationDestination) + RowHeight(contextToggle) +
+                context.Spacing * 3;
+            double available = Math.Max(0, height - fixedHeight);
+            double maxHeight = available > 0 ? Math.Clamp(available * 0.65, Math.Min(available, 40), 260) : 0;
+            if (Math.Abs(contextOptionsScroll.MaxHeight - maxHeight) > 0.5)
+                contextOptionsScroll.MaxHeight = maxHeight;
+        }
+        void ScheduleContextOptionsMaxHeight() =>
+            Dispatcher.UIThread.Post(UpdateContextOptionsMaxHeight, DispatcherPriority.Loaded);
+        layout.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        header.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        modelBar.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        assistantStrip.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        assistantStrip.PropertyChanged += (_, e) => { if (e.Property == Visual.IsVisibleProperty) ScheduleContextOptionsMaxHeight(); };
+        suggestionCard.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        suggestionCard.PropertyChanged += (_, e) => { if (e.Property == Visual.IsVisibleProperty) ScheduleContextOptionsMaxHeight(); };
+        modeToggles.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        generationDestination.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        contextToggle.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        composer.SizeChanged += (_, _) => UpdateContextOptionsMaxHeight();
+        contextToggle.IsCheckedChanged += (_, _) =>
+        {
+            bool open = contextToggle.IsChecked == true;
+            contextOptions.IsVisible = open;
+            contextOptionsScroll.IsVisible = open;
+            if (open) UpdateContextOptionsMaxHeight();
+            else contextOptionsScroll.Offset = default;
+            UpdateAssistantContextSummary();
+        };
         layout.Children.Add(header);
         Grid.SetRow(assistantStrip, 1);
         layout.Children.Add(assistantStrip);

@@ -115,4 +115,41 @@ public class MoveTests
         foreach (var start in new Rational[] { default, new(-1, 30), new(1, 90) })
             Assert.Throws<InvalidOperationException>(() => ClipMove.Spans([Track(start)], new(30, 1)));
     }
+
+    [Fact]
+    public void IntegralSelectionRejectsOffGridClipsWhileAllowingOffGridNeighbours()
+    {
+        Rational rate = new(25, 1), boundary = new(241241, 30000);
+        TimelineTrack[] tracks =
+        [
+            new(10, TrackMedia.Video, 0,
+                [new(1, "on-grid", new(0, 1), new(2, 1), true),
+                 new(2, "off-grid-end", new(2, 1), boundary, true),
+                 new(3, "off-grid-start", boundary, new(10, 1), true)], false, false, false),
+            new(11, TrackMedia.Audio, 0,
+                [new(4, "subframe", new(1, 100), new(2, 100), true)], false, false, false),
+            new(12, TrackMedia.Video, 1,
+                [new(5, "locked", new(0, 1), new(1, 1), true)], true, false, false)
+        ];
+
+        // Moving still accepts fractional clips, while clipboard/duplicate/nest require integral bounds.
+        var moveIds = new HashSet<ulong> { 2, 3 };
+        var movePlan = new ClipMove(1, rate, ClipMove.MoveSpans(tracks, rate, moveIds), moveIds.ToArray(), tracks: tracks);
+        Assert.Equal(2, movePlan.Moving.Count);
+
+        Assert.Equal(new ulong[] { 1 }, EditorSession.IntegralSelection(tracks, rate, [1]));
+        foreach (ulong offGrid in new ulong[] { 2, 3, 4 })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [offGrid]));
+            Assert.Equal("Off-grid clip", error.Message);
+        }
+        var mixed = Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [1, 2]));
+        Assert.Equal("Off-grid clip", mixed.Message);
+        var linkedOffGrid = EditorSession.ResolveSelection(tracks, [1], id => id == 1 ? [4] : []);
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, linkedOffGrid));
+        var unlinkedOnGrid = EditorSession.ResolveSelection(tracks, [1], _ => []);
+        Assert.Equal(new ulong[] { 1 }, EditorSession.IntegralSelection(tracks, rate, unlinkedOnGrid));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [5]));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [99]));
+    }
 }

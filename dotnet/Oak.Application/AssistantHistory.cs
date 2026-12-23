@@ -14,7 +14,7 @@ public sealed class AssistantHistory(string root, string projectKey, string endp
 {
     private const int MaxTextBytes = 1024 * 1024;
     private const int MaxToolBytes = 4096;
-    private const int MaxKeyBytes = 16384;
+    internal const int MaxKeyBytes = 16384;
     private const int MaxIdBytes = 256;
     private const int MaxTurns = 10000;
     private const int MaxFileBytes = 64 * 1024 * 1024;
