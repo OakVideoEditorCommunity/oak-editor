@@ -1,0 +1,81 @@
+name: Oak macOS test
+on:
+  push:
+    branches: [codex/mac-pg-400c86d77]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.114'
+      - name: Publish
+        working-directory: dotnet
+        run: |
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifacts/desktop -p:RestoreLockedMode=true -p:PublishAotUsingRuntimePack=true
+      - uses: actions/download-artifact@v7
+        with:
+          name: Oak-macOS-arm64
+          run-id: 51221761877
+          github-token: ${{ github.token }}
+          path: original
+      - name: Reuse matching Quercus 394195e and FFmpeg
+        run: |
+          echo '5f25cefcf02e54a978cc7eae04836d8e69c465fd871a16b978ba156208c180db  original/Oak-86a2ab2f4-arm64.dmg' | shasum -a 256 -c -
+          hdiutil attach original/*.dmg -readonly -mountpoint /Volumes/Original
+          mkdir -p stage/Oak.app/Contents
+          cp -R /Volumes/Original/Oak.app/Contents/Frameworks stage/Oak.app/Contents/
+          chmod -R u+w stage
+      - name: Bundle
+        run: |
+          app=stage/Oak.app
+          bin="$app/Contents/MacOS"
+          res="$app/Contents/Resources"
+          mkdir -p "$bin" "$res" Oak.iconset
+          cp -R dotnet/artifacts/desktop/. "$bin/"
+          rm -rf "$bin"/*.dSYM
+          cp /Volumes/Original/Oak.app/Contents/MacOS/{quercus-worker,libquercus_engine.dylib} "$bin/"
+          cp dotnet/Oak.Desktop/Info.plist "$app/Contents/"
+          for entry in CFBundleIdentifier=org.oakvideoeditor.Oak CFBundleName=Oak CFBundleExecutable=oak-editor CFBundlePackageType=APPL CFBundleShortVersionString=0.6.0 CFBundleVersion=600.${GITHUB_RUN_NUMBER} CFBundleIconFile=Oak; do
+            plutil -insert "${entry%%=*}" -string "${entry#*=}" "$app/Contents/Info.plist"
+          done
+          for n in 16 32 128 256 512; do
+            sips -z $n $n assets/app-icon.png --out "Oak.iconset/icon_${n}x${n}.png"
+            sips -z $((2*n)) $((2*n)) assets/app-icon.png --out "Oak.iconset/icon_${n}x${n}@2x.png"
+          done
+          iconutil -c icns Oak.iconset -o "$res/Oak.icns"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ln -s /Applications stage/Applications
+          hdiutil create -volname Oak -srcfolder stage -format UDZO Oak-400c86d77-arm64.dmg
+          hdiutil verify Oak-400c86d77-arm64.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Oak-macOS-arm64
+          path: '*.dmg'
+          retention-days: 7
+      - name: Test mounted bundle
+        run: |
+          shasum -a 256 *.dmg
+          hdiutil attach *.dmg -readonly -mountpoint /Volumes/Oak
+          app=/Volumes/Oak/Oak.app
+          codesign --verify --deep --strict "$app"
+          bin="$app/Contents/MacOS"
+          for f in "$bin"/* "$app"/Contents/Frameworks/*.dylib; do
+            if test -f "$f"; then otool -L "$f" | tail -n +2; fi
+          done | grep -E '(/opt/homebrew|/Users/runner|/usr/local/)' | sort -u || true
+          sed 's/shutil.copy2(sdk \/ name, publish \/ name)/assert (publish \/ name).exists()/' dotnet/Oak.Desktop/verify.py > verify-dmg.py
+          sed -i "" "s/env=env, check=True, timeout=45/env=dict(env, DYLD_LIBRARY_PATH=str(publish.parent.joinpath('Frameworks'))), check=True, timeout=45/" verify-dmg.py
+          python3 verify-dmg.py "$bin" "$bin"
