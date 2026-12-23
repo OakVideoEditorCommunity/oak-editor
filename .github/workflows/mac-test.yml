@@ -33,5 +33,5 @@ jobs:
             if test -f "$f"; then otool -L "$f" | tail -n +2; fi
           done | grep -E '(/opt/homebrew|/Users/runner|/usr/local/)' | sort -u || true
           sed 's/shutil.copy2(sdk \/ name, publish \/ name)/assert (publish \/ name).exists()/' dotnet/Oak.Desktop/verify.py > verify-dmg.py
-          sed -i "" "s/env=env, check=True, timeout=45/env=dict(env, DYLD_LIBRARY_PATH=str(publish.parent / 'Frameworks')), check=True, timeout=45/" verify-dmg.py
+          sed -i "" "s/env=env, check=True, timeout=45/env=dict(env, DYLD_LIBRARY_PATH=str(publish.parent.joinpath('Frameworks'))), check=True, timeout=45/" verify-dmg.py
           python3 verify-dmg.py "$bin" "$bin"
