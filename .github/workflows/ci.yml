@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches-ignore: [codex/mac-pg-ipv6]
   pull_request:
   schedule:
     - cron: '0 0 * * *'

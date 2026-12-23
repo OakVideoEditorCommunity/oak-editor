@@ -2,6 +2,7 @@ name: Managed SDK and application
 
 on:
   push:
+    branches-ignore: [codex/mac-pg-ipv6]
     paths:
       - 'dotnet/**'
       - 'assets/i18n/**'
