@@ -12,7 +12,7 @@
 
 ## 先打通预览末端
 
-当前 Oak 从 [Quercus.NET](../../../dotnet/Quercus.NET/Viewer.cs) 调用 `quercus_render_preview_f32`。引擎的 [render.rs](https://github.com/OakVideoEditorCommunity/quercus-engine/blob/ad040e5ffdb2aa0dae13dda2c6b1210b73d56b5d/crates/quercus-engine/src/render.rs#L393) 对 GPU 输出执行下载，随后在 CPU 做显示变换。即使时间线合成全程在 GPU，调用者收到的也是主机 RGBA32F。[Wayland 呈现器](../../../dotnet/Oak.Editor/Wayland.cs) 将像素传给 [libplacebo 桥](../../../dotnet/Oak.WaylandProbe/gpu.c)，后者通常在 CPU 转 RGBA16F 后上传。CPU 输出只需最后一次上传。
+当前 Oak 从 [Quercus.NET](../../../dotnet/Quercus.NET/Viewer.cs) 通过 `quercus_task_video_render` 或 `quercus_task_video_render_playback` 向 `RenderManager` 提交任务。GPU 输出在任务结果路径执行显示变换；CPU 输出仍为主机 RGBA32F。[Wayland 呈现器](../../../dotnet/Oak.Editor/Wayland.cs) 将像素传给 [libplacebo 桥](../../../dotnet/Oak.WaylandProbe/gpu.c)，后者通常在 CPU 转 RGBA16F 后上传。CPU 输出只需最后一次上传。
 
 按每秒交付 30 个不同的 3840×2160 画面估算，RGBA32F 每帧 132,710,400 字节，下载约 3.98 GB/s。RGBA16F 上传约 1.99 GB/s，退回 RGBA32F 时约 3.98 GB/s。以上按十进制计算，是各方向的有效载荷。双向带宽、总线开销、其他进程、共享内存架构和实际交付率都影响实测值。不能从这组数字推断 PCIe 已经饱和。GPU 等待和 CPU 调度也是潜在瓶颈。
 
@@ -57,7 +57,7 @@ Linux，RTX 5070 Ti。Vulkan 报告外部内存 FD、外部信号量 FD 和时�
 
 - `quercus-codec/src/ffmpeg.rs` 在软件取帧路径调用 FFmpeg scaling context 的 run，解码端做像素格式转换及缩放，编码端另有一次用于交付。硬件表面转主机发生在 hwdecode 的 transfer 步骤，不能把所有 swscale 调用都计成一次下载。
 - `quercus-render/src/eval.rs` 优先尝试 retrieve_video_frame_gpu。resolve_planar_footage 以实际可见区域、矩阵和范围在 GPU 缩放并转换 YUV。非旧版 sRGB 工作空间再用 GPU 应用 3D LUT。用 CPU 烘焙小型 LUT 无需逐帧下载素材。导入失败、平面解析失败或显式 CPU 消费方会走软件取帧、scale_rgba_f32 和 convert_decoded_to_working。
-- 当前 F32 接口仍必须返回主机数组。消除显示变换的 CPU 运算与消除末端回读分两步验收。最终 GPU 客户端不调用 F32 交付接口，保留旧接口给兼容客户端。
+- 当前 F32 任务接口仍必须返回主机数组。消除显示变换的 CPU 运算与消除末端回读分两步验收。最终 GPU 客户端通过 `quercus_video_buffer_take_fd` 取得共享图像，不再直接执行同步图求值。
 
 ### 工作包与合入门槛
 
@@ -91,7 +91,7 @@ Quercus 0b5a6c9 修复了可导出 Vulkan 图像按编号分配内存的问题�
 
 ## 2026-12-21 多轨播放与呈现
 
-Linux 原生 Wayland 播放已接入 Quercus 07705cf 的 `quercus_render_preview_f32_or_fd`。中间图像保持 F32 ACEScg，显示变换后的 RGBA32F 图像可通过 OPAQUE_FD 交给 libplacebo。导入前校验设备、驱动、内存类型和大小。生产端提交所有权转移并等待完成，消费端使用独立句柄，每帧独立分配。尚未引入跨帧共享池和双向信号量复用。最初一次预取一帧，后续改为下述有界队列。跳转或取消时回收废弃结果，只有播放时钟可发布预取帧。
+Linux 原生 Wayland 播放通过 `quercus_task_video_render_playback` 提交带帧号、距离和代次的任务，并用 `quercus_video_buffer_take_fd` 取得显示变换后的 RGBA32F OPAQUE_FD 图像。中间图像保持 F32 ACEScg，显示变换后的 RGBA32F 图像可通过 OPAQUE_FD 交给 libplacebo。导入前校验设备、驱动、内存类型和大小。生产端提交所有权转移并等待完成，消费端使用独立句柄，每帧独立分配。尚未引入跨帧共享池和双向信号量复用。最初一次预取一帧，后续改为下述有界队列。跳转或取消时回收废弃结果，只有播放时钟可发布预取帧。
 
 设置 `OAK_VK_PREVIEW=0` 可对照原路径。导入失败、暂停取色、示波器等情形保留可读的 F32 路径。这个阶段消除了兼容设备上最后一次显示像素下载和重新上传。解码、CPU 插件、隔离进程和编码器各有自己的传输边界，不能据此认定整条链路零拷贝。Windows 和 macOS 尚未验证同等路径。
 

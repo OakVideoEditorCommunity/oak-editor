@@ -815,12 +815,20 @@ internal static unsafe partial class Native
     internal static partial nuint thumbnail_copy_pixels(nint thumbnail, float* dst, nuint capacity);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_thumbnail_release")]
     internal static partial void thumbnail_release(nint thumbnail);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_task_video_render")]
+    internal static partial ulong task_video_render(ProjectHandle project, ulong viewer, Rational time, int width, int height, int pixel_format, byte force_pq, byte share);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_task_video_render_playback")]
+    internal static partial ulong task_video_render_playback(ProjectHandle project, ulong viewer, Rational time, int width, int height, int pixel_format, long frame, long distance, ulong generation, byte force_pq, byte share);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_task_video_render_track")]
-    internal static partial ulong task_video_render_track(ProjectHandle project, ulong viewer, ulong track, Rational time, int width, int height, int pixel_format);
+    internal static partial ulong task_video_render_track(ProjectHandle project, ulong viewer, ulong track, Rational time, int width, int height, int pixel_format, byte force_pq, byte share);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_task_take_video")]
     internal static partial nint task_take_video(ulong id);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_info")]
     internal static partial byte video_buffer_info(nint frame, VideoFrameInfo* @out);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_is_pq")]
+    internal static partial byte video_buffer_is_pq(nint frame);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_take_fd")]
+    internal static partial byte video_buffer_take_fd(nint frame, ulong* info);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_copy_bytes")]
     internal static partial nuint video_buffer_copy_bytes(nint frame, byte* dst, nuint capacity);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_release")]
@@ -981,10 +989,6 @@ internal static unsafe partial class Native
     internal static partial byte core_color_set_up_default_config_from(byte* path, nuint path_len);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_frame_f32")]
     internal static partial int render_frame_f32(ProjectHandle project, ulong viewer, Rational time, int width, int height, float* dst, nuint dst_capacity);
-    [LibraryImport("quercus_engine", EntryPoint = "quercus_render_preview_f32")]
-    internal static partial int render_preview_f32(ProjectHandle project, ulong viewer, ulong track, Rational time, int width, int height, byte force_pq, float* dst, nuint dst_capacity);
-    [LibraryImport("quercus_engine", EntryPoint = "quercus_render_preview_f32_or_fd")]
-    internal static partial int render_preview_f32_or_fd(ProjectHandle project, ulong viewer, ulong track, Rational time, int width, int height, byte force_pq, float* dst, nuint dst_capacity, ulong* info);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_core_config_load")]
     internal static partial byte core_config_load();
     [LibraryImport("quercus_engine", EntryPoint = "quercus_core_config_get")]

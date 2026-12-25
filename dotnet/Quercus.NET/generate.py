@@ -26,7 +26,7 @@ ofx_interact_key_down ofx_interact_key_up ofx_interact_idle_at ofx_interact_take
 ofx_gl_acquire ofx_gl_release ofx_gl_create_output_texture ofx_gl_create_fbo ofx_gl_bind_fbo ofx_gl_set_viewport
 ofx_gl_clear_color ofx_gl_clear ofx_gl_read_pixels_f32 ofx_gl_delete_fbo ofx_gl_delete_texture
 ofx_sequence_metadata ofx_set_project_metadata ofx_set_viewer_time ofx_clear_viewer ofx_take_viewer_seek
-core_config_set_int64 core_config_set_bool editor_add_ref editor_proxy_status editor_proxy_path editor_proxy_generate editor_proxy_complete
+core_config_set_int64 core_config_set_bool editor_add_ref editor_proxy_status editor_proxy_path editor_set_path_mappings editor_relocate_path_prefix editor_proxy_generate editor_proxy_complete
 node_id_invalid editor_graph_snapshot editor_graph_release editor_graph_revision editor_graph_can_connect
 editor_graph_node_count editor_graph_node_at editor_graph_node_label_at editor_graph_node_type_at
 editor_graph_edge_count editor_graph_edge_at editor_graph_edge_input_at
@@ -43,7 +43,7 @@ editor_captions_v1 editor_replace_captions_v1 editor_legacy_text_v1 editor_conve
 editor_preview_subtitles_v2 editor_serialize_subtitles_v1 editor_text_has_caption_design editor_text_extent
 editor_multicam_clip_at editor_multicam_state editor_multicam_grid editor_multicam_source_track editor_multicam_source_name
 task_thumbnail_render task_take_thumbnail thumbnail_info thumbnail_copy_pixels thumbnail_release
-task_video_render_track task_take_video video_buffer_info video_buffer_copy_bytes video_buffer_release
+task_video_render task_video_render_playback task_video_render_track task_take_video video_buffer_info video_buffer_is_pq video_buffer_take_fd video_buffer_copy_bytes video_buffer_release
 storage_is_sqlite_library editor_open_project_from_library_uri storage_library_create storage_library_count
 storage_library_open_at storage_library_revision storage_library_lease storage_library_save_leased storage_library_save_at storage_library_list_json storage_library_details_json storage_close_sqlite_copy storage_library_import storage_library_duplicate storage_library_rename_if_named storage_library_rename_leased storage_library_delete_if_named storage_library_delete_at storage_library_export
 project_release project_node_count project_node_at project_root folder_child_count folder_child_at node_label node_id_is_valid
@@ -54,7 +54,7 @@ track_block_count track_block_at block_in block_out block_footage node_kind
 track_locked track_muted track_solo block_link_count block_link_at
 sequence_frame_rate sequence_geometry sequence_interlaced footage_filename editor_edit editor_edit_unsubscribe
 footage_video_params footage_video_stream_length sequence_length project_setting project_set_setting project_cache_location project_set_cache_location
-project_set_working_color_space project_set_output_color_spec core_color_set_up_default_config_from render_frame_f32 render_preview_f32 render_preview_f32_or_fd
+project_set_working_color_space project_set_output_color_spec core_color_set_up_default_config_from render_frame_f32
 core_config_load core_config_get core_file_get_configuration_location core_color_set_pipeline_settings core_color_get_working_space core_colormath_output_spec_to_xyz_d65
 footage_audio_stream_count footage_audio_routing footage_duration task_audio_render task_cancel task_error task_wait task_release task_take_audio
 audio_buffer_info audio_buffer_copy_samples audio_buffer_release audio_manager_create_instance audio_manager_destroy_instance
@@ -153,7 +153,7 @@ for name in functions:
         kind, arg = param.removeprefix("const ").rsplit(" ", 1)
         cs = types[kind]
         # editor_from_project_handle consumes its argument, not a borrowed SafeHandle.
-        if cs == "nint" and not name.endswith("_release") and name not in ("capture_read", "capture_stop", "thumbnail_info", "thumbnail_copy_pixels", "waveform_info", "waveform_point_at", "editor_from_project_handle", "audio_buffer_info", "audio_buffer_copy_samples", "video_buffer_info", "video_buffer_copy_bytes"):
+        if cs == "nint" and not name.endswith("_release") and name not in ("capture_read", "capture_stop", "thumbnail_info", "thumbnail_copy_pixels", "waveform_info", "waveform_point_at", "editor_from_project_handle", "audio_buffer_info", "audio_buffer_copy_samples", "video_buffer_info", "video_buffer_is_pq", "video_buffer_take_fd", "video_buffer_copy_bytes"):
             cs = {"params": "ParamHandle" if name.startswith("editor_params_") else "OptionsHandle", "graph": "GraphHandle", "session": "DecoderHandle" if name.startswith("codec_") else "SessionHandle",
                   "project": "ProjectHandle", "this_": "DisplayHandle" if name.startswith("core_colorproc_") else "FrameHandle",
                   "p": "OptionsHandle"}[arg]

@@ -46,7 +46,8 @@ internal sealed partial class Viewer
         if (!upcoming.TryPeek(out var next) || next.Position != position || next.Revision != project.Revision)
         {
             DiscardUpcoming();
-            return await project.RenderSharedAsync(id, time, width, height, token);
+            return await project.RenderPlaybackAsync(id, time, width, height,
+                position, 0, (ulong)project.Revision, true, token);
         }
         upcoming.Dequeue();
         if (upcoming.Count == 0) tail = null;
@@ -71,7 +72,8 @@ internal sealed partial class Viewer
         {
             var time = new Rational(checked((current + 1) * rate.Denominator), rate.Numerator);
             var item = new Upcoming(current + 1, project.Revision, cancel,
-                project.RenderSharedAsync(id, time, width, height, cancel.Token));
+                project.RenderPlaybackAsync(id, time, width, height, current + 1,
+                    Math.Abs(current + 1 - transport.ClockFrame), (ulong)project.Revision, true, cancel.Token));
             upcoming.Enqueue(item);
             PeakLookahead = Math.Max(PeakLookahead, upcoming.Count);
             tail = item;

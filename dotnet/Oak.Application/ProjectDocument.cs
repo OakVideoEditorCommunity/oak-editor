@@ -102,6 +102,10 @@ public sealed partial class ProjectDocument : IDisposable
     public Task<DisplayFrame> RenderSharedAsync(ulong id, Rational time, int width, int height, CancellationToken cancel) =>
         Track(session.RenderSharedAsync(id, time, width, height, cancel));
 
+    public Task<DisplayFrame> RenderPlaybackAsync(ulong id, Rational time, int width, int height,
+        long frame, long distance, ulong generation, bool share, CancellationToken cancel) =>
+        Track(session.RenderPlaybackAsync(id, time, width, height, frame, distance, generation, share, cancel));
+
     public Task<DisplayFrame> RenderIntoAsync(ulong id, Rational time, int width, int height, float[] buffer, CancellationToken cancel) =>
         Track(session.RenderIntoAsync(id, time, width, height, buffer, cancel));
 

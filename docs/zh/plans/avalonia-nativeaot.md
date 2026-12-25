@@ -116,7 +116,7 @@ python3 test-playback.py
 
 ### Wayland 预览信号与 SDR 回退
 
-编辑器要求 Quercus [63f3448](https://github.com/OakVideoEditorCommunity/quercus-engine/commit/63f3448b92499682dea6a6263cba5f9c69104820) 或包含 `quercus_render_preview_f32` 的更新版本。SDR 素材默认走 sRGB。合成中有 PQ 或 HLG 输入才优先使用 BT.2020 PQ、每通道至少 10 位的 Vulkan 交换链。合成器只协商到标准 sRGB 或未标注的常规 SDR 目标时，编辑器使用 libplacebo 将预览映射到 sRGB。可用 `oak-editor-nativeaot --sdr-preview` 主动选择此路径。查看器时间码旁的标记表示交给合成器的信号，不能证明物理屏幕的亮度或位深。示波器仍读取映射前的数据，不改变工程或导出设置。需要 Vulkan 与 Wayland 呈现反馈支持。
+编辑器要求包含 `quercus_task_video_render` 任务接口的 Quercus 版本。SDR 素材默认走 sRGB。合成中有 PQ 或 HLG 输入才优先使用 BT.2020 PQ、每通道至少 10 位的 Vulkan 交换链。合成器只协商到标准 sRGB 或未标注的常规 SDR 目标时，编辑器使用 libplacebo 将预览映射到 sRGB。可用 `oak-editor-nativeaot --sdr-preview` 主动选择此路径。查看器时间码旁的标记表示交给合成器的信号，不能证明物理屏幕的亮度或位深。示波器仍读取映射前的数据，不改变工程或导出设置。需要 Vulkan 与 Wayland 呈现反馈支持。
 
 隔离 KWin 的双查看器均通过默认 HDR10 和显式 SDR 呈现反馈检查。此环境两种模式都选用了 rgb10a2。额外测试构建禁用高位深 SDR 格式，实际以 rgba8 呈现两路 SDR。无扩展设备仍需实机验证。在具备 HDR10 的测试环境中可设置 `OAK_EXPECT_HDR10=1` 强制验证双查看器默认信号。独立 HDR 探针拒绝 SDR。
 
