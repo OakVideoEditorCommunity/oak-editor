@@ -110,7 +110,7 @@ Architecture: any
 Description: Oak Video Editor
 EOF
 STAGING_ABS="$PWD/$STAGING"
-DEPS=$(cd "$DEPS_DIR" && for bin in "$STAGING_ABS"/usr/bin/*; do
+DEPS=$(cd "$DEPS_DIR" && for bin in "$STAGING_ABS"/usr/bin/* "$STAGING_ABS"/usr/lib/oak-editor/*.so; do
 	dpkg-shlibdeps -O --ignore-missing-info "$bin" || exit 1
 done \
 	| sed 's/^shlibs:Depends=//' | tr ',' '\n' | sed 's/^ //;s/ $//' | sort -u \
