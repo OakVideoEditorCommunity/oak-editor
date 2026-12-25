@@ -38,10 +38,11 @@ public sealed unsafe partial class EditorSession
     }
 
     /// <summary>Use an unoccupied video range or append one new video track in the same undo step.</summary>
-    public ulong PlaceTitle(ulong sequence, ulong? track, long start, long end, string value, bool overwrite = false)
+    public ulong PlaceTitle(ulong sequence, ulong? track, long start, long end, string value, bool overwrite = false,
+        IReadOnlyDictionary<string, string>? parameters = null)
     {
         CheckTitle(value);
-        return PlaceGenerated(sequence, track, start, end, value, null, overwrite);
+        return PlaceGenerated(sequence, track, start, end, value, null, overwrite, parameters);
     }
 
     internal static string GeneratorType(VideoGenerator generator) => "org.olivevideoeditor.Olive." + (generator switch
@@ -56,7 +57,8 @@ public sealed unsafe partial class EditorSession
     public ulong PlaceGenerator(ulong sequence, ulong? track, long start, long end, VideoGenerator generator, bool overwrite = false) =>
         PlaceGenerated(sequence, track, start, end, GeneratorType(generator), generator, overwrite);
 
-    private ulong PlaceGenerated(ulong sequence, ulong? track, long start, long end, string value, VideoGenerator? generator, bool overwrite)
+    private ulong PlaceGenerated(ulong sequence, ulong? track, long start, long end, string value,
+        VideoGenerator? generator, bool overwrite, IReadOnlyDictionary<string, string>? parameters = null)
     {
         CheckAccess();
         var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
@@ -115,6 +117,13 @@ public sealed unsafe partial class EditorSession
                 }
                 clip = RunEdit(generator == null ? EditOperation.PlaceTextClip : EditOperation.PlaceGeneratorClip,
                     new() { a = node, in_ts = start, out_ts = end, track_index = (nuint)index }, "").primary;
+                if (parameters is { Count: > 0 })
+                {
+                    var graph = Graph(sequence, clip);
+                    var title = Title(graph) ?? throw new InvalidOperationException("Missing text generator");
+                    foreach (var (id, text) in parameters.OrderBy(p => p.Key == "auto_size_in" ? 0 : 1))
+                        SetParameter(graph, title.Node, id, id == "args_in" ? 1 : -1, text);
+                }
             }
         }
         catch

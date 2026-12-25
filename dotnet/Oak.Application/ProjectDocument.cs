@@ -123,8 +123,13 @@ public sealed partial class ProjectDocument : IDisposable
     public void PlaceGenerator(ulong sequence, ulong? track, long start, long end, VideoGenerator generator) =>
         Change(() => session.PlaceGenerator(sequence, track, start, end, generator, overwrite: true));
 
-    public void PlaceTitle(ulong sequence, ulong? track, long start, long end, string value) =>
-        Change(() => session.PlaceTitle(sequence, track, start, end, value, overwrite: true));
+    public ulong PlaceTitle(ulong sequence, ulong? track, long start, long end, string value,
+        IReadOnlyDictionary<string, string>? parameters = null)
+    {
+        ulong clip = 0;
+        Change(() => clip = session.PlaceTitle(sequence, track, start, end, value, overwrite: true, parameters));
+        return clip;
+    }
 
     public (int Width, int Height) TitleExtent(ulong node, Rational time) => session.TitleExtent(node, time);
     public (ulong Node, string Text)? Title(EffectGraph graph) => session.Title(graph);
