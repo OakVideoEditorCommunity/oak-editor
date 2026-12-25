@@ -6,8 +6,9 @@ lib="$QUERCUS_LIB/libquercus_engine.so"
 test -r "$lib"
 python3 -B ../Quercus.NET/check-exports.py "$lib"
 src=${Src:-$(../WaylandBackend/prepare.sh)}
-dotnet publish -c Release -r linux-x64 -o artifacts/aot \
-    -p:PublishAotUsingRuntimePack=true -p:NETCoreSdkRuntimeIdentifier=linux-x64 \
+rid=${RID:-linux-x64}
+dotnet publish -c Release -r "$rid" -o artifacts/aot \
+    -p:PublishAotUsingRuntimePack=true -p:NETCoreSdkRuntimeIdentifier="$rid" \
     -p:RestoreLockedMode=true -p:Src="$src"
 install -m 755 "$lib" artifacts/aot/libquercus_engine.so
 install -m 755 "$QUERCUS_LIB/quercus-worker" artifacts/aot/quercus-worker

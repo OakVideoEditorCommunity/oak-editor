@@ -256,6 +256,8 @@ jobs:
       - name: Publish NativeAOT editor (Linux)
         if: matrix.platform == 'linux'
         shell: bash
+        env:
+          RID: ${{ matrix.rid }}
         run: |
           export QUERCUS_LIB="$PWD/quercus-engine/target/release"
           bash -x dotnet/Oak.Editor/publish.sh
