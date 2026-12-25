@@ -189,7 +189,7 @@ case "$(uname -s)" in
 				libxkbcommon libxkbcommon-x11 wayland-protocols wayland libplacebo \
 				xorg-server-xvfb xorg-xauth gdb file ttf-dejavu \
 				librsvg patchelf \
-				ffnvcodec-headers libva libdrm libvpl
+				ffnvcodec-headers libva libdrm libvpl numactl
 		else
 			echo "Unsupported Linux distribution (need apt-get, dnf or pacman)." >&2
 			exit 1
