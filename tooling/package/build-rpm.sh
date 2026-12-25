@@ -43,6 +43,10 @@ mkdir -p "$STAGE/usr/bin" "$STAGE/usr/share/applications" \
 install -m755 target/release/oak-editor target/release/quercus-worker \
 	"$STAGE/usr/bin/"
 install -m755 target/release/libquercus_engine.so "$STAGE/usr/lib/oak-editor/"
+install -m755 dotnet/Oak.Editor/artifacts/aot/liboakgpu.so \
+	dotnet/Oak.Editor/artifacts/aot/libSkiaSharp.so \
+	dotnet/Oak.Editor/artifacts/aot/libHarfBuzzSharp.so \
+	"$STAGE/usr/lib/oak-editor/"
 patchelf --set-rpath '$ORIGIN/../lib/oak-editor' \
 	"$STAGE/usr/bin/oak-editor" "$STAGE/usr/bin/quercus-worker"
 install -m644 LICENSE "$STAGE/usr/share/licenses/oak-editor/LICENSE"

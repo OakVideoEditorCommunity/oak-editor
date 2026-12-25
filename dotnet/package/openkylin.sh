@@ -19,6 +19,7 @@ test -f "$pkg/usr/share/applications/oak.desktop"
 # The distro supplies Whisper and GGML, including the loadable CPU backends.
 rm -f "$dst/libwhisper.so.1" "$pkg/usr/share/licenses/oak-editor/whisper.LICENSE"
 install -m755 "$runtime"/{libquercus_engine.so,quercus-worker,liboakgpu.so,libquercus_speech.so} "$dst/"
+install -m755 dotnet/Oak.Editor/artifacts/aot/{libSkiaSharp.so,libHarfBuzzSharp.so} "$dst/"
 strip --strip-unneeded "$dst"/{quercus-worker,libquercus_engine.so,liboakgpu.so,libquercus_speech.so}
 install -Dm644 "$pkg/usr/share/licenses/oak-editor/LICENSE" "$pkg/usr/share/doc/oak-editor/copyright"
 cat >"$pkg/DEBIAN/control" <<CONTROL
