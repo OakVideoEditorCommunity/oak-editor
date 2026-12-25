@@ -2632,6 +2632,21 @@ fn open_manager(
 	content
 }
 
+/// Rows with the wall-clock stamps zeroed: the mock regenerates the
+/// timestamps on reload, so a comparison that crosses a second
+/// boundary must not fail on time alone (P2-2: `manager_database_picker`
+/// failed deterministically with `created_at` off by 1-2s).
+fn strip_times(rows: &[crate::oakui::LibraryProject]) -> Vec<crate::oakui::LibraryProject> {
+	rows.iter()
+		.map(|row| {
+			let mut row = row.clone();
+			row.created_at = 0;
+			row.modified_at = 0;
+			row
+		})
+		.collect()
+}
+
 /// The manager's listed rows.
 fn manager_rows(
 	cx: &mut TestAppContext,
@@ -2835,21 +2850,30 @@ async fn manager_database_picker(cx: &mut TestAppContext) {
 		});
 		cx.run_until_parked();
 		if path != Some("valid.db") {
-			assert_eq!(manager_rows(cx, &content), original);
+			assert_eq!(
+				strip_times(&manager_rows(cx, &content)),
+				strip_times(&original)
+			);
 			assert_eq!(
 				cx.read(|app| content.read(app).selected_uuid()),
 				Some(uuid.clone())
 			);
 		}
 	}
-	assert_eq!(manager_rows(cx, &content), original[..1]);
+	assert_eq!(
+		strip_times(&manager_rows(cx, &content)),
+		strip_times(&original[..1])
+	);
 	assert_eq!(cx.read(|app| content.read(app).selected_uuid()), None);
 	cx.update(|app| {
 		root.update(app, |app, cx| {
 			app.on_manager_event(&ManagerEvent::DefaultDatabase, cx)
 		})
 	});
-	assert_eq!(manager_rows(cx, &content), original);
+	assert_eq!(
+		strip_times(&manager_rows(cx, &content)),
+		strip_times(&original)
+	);
 }
 
 /// The manager's 导入 opens the platform path picker and lands the file

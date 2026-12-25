@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 pub const CODE_UNKNOWN_TOOL: &str = "UNKNOWN_TOOL";
 /// The arguments did not validate against the frozen JSON Schema.
 pub const CODE_SCHEMA_VALIDATION: &str = "SCHEMA_VALIDATION_FAILED";
+/// The frozen schema directory itself could not be loaded (missing
+/// directory, broken JSON, title mismatch, draft-07 compile failure):
+/// the AI face degrades with this code instead of panicking.
+pub const CODE_SCHEMA_LOAD: &str = "SCHEMA_LOAD_FAILED";
 /// A time value was rejected by the parsing layer (bare float, string,
 /// zero denominator, negative frame, ...).
 pub const CODE_TIMECODE: &str = "TIMECODE_INVALID";

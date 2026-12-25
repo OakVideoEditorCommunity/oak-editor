@@ -99,6 +99,13 @@ fn error_i18n_key_maps_structured_codes() {
 		"ai.error.not_configured"
 	);
 	assert_eq!(error_i18n_key("AI_HTTP_ERROR"), "ai.error.http");
+	// Mock mode: its own wording, never the network one.
+	assert_eq!(error_i18n_key("AI_MOCK_BACKEND"), "ai.error.mock_backend");
+	assert_ne!(
+		error_i18n_key("AI_MOCK_BACKEND"),
+		"ai.error.http",
+		"mock mode must not borrow the network failure wording"
+	);
 	assert_eq!(error_i18n_key("AI_API_ERROR"), "ai.error.api");
 	assert_eq!(error_i18n_key("AI_BAD_RESPONSE"), "ai.error.bad_response");
 	assert_eq!(
@@ -106,6 +113,17 @@ fn error_i18n_key_maps_structured_codes() {
 		"ai.error.engine_unsupported"
 	);
 	assert_eq!(error_i18n_key("COST_LIMIT"), "ai.error.cost_limit");
+	// Tool-layer codes that used to fall through to `unknown` (U3-1).
+	assert_eq!(
+		error_i18n_key("TRANSACTION_FAILED"),
+		"ai.error.engine_state"
+	);
+	assert_eq!(error_i18n_key("IO_ERROR"), "ai.error.io");
+	assert_eq!(error_i18n_key("INVALID_PARAMS"), "ai.error.bad_request");
+	assert_eq!(error_i18n_key("NOT_FOUND"), "ai.error.tool_missing");
+	assert_eq!(error_i18n_key("OUTDIR_NOT_ALLOWED"), "ai.error.outdir");
+	assert_eq!(error_i18n_key("BACKEND_FAILED"), "ai.error.engine_failed");
+	assert_eq!(error_i18n_key("UNSUPPORTED"), "ai.error.unsupported");
 	assert_eq!(error_i18n_key("SOMETHING_NEW"), "ai.error.unknown");
 }
 
@@ -118,13 +136,64 @@ fn outcome_i18n_key_maps_loop_outcomes() {
 	assert_eq!(outcome_i18n_key("??"), "ai.error.unknown");
 }
 
-/// One run at a time; a run needs a key and a non-empty draft.
+/// A send needs a key and a non-empty draft. Busy no longer blocks the
+/// button — a send during a run queues the line (U2-3).
 #[test]
-fn send_guard_blocks_busy_unconfigured_and_blank() {
-	assert!(can_send(false, true, true));
-	assert!(!can_send(true, true, true), "busy blocks a second send");
-	assert!(!can_send(false, false, true), "missing key blocks");
-	assert!(!can_send(false, true, false), "blank draft blocks");
+fn send_guard_needs_key_and_draft_not_an_idle_run() {
+	assert!(can_send(true, true));
+	assert!(!can_send(false, true), "missing key blocks");
+	assert!(!can_send(true, false), "blank draft blocks");
+}
+
+/// U2-1: plain Enter sends; Shift+Enter, any other key, and a pending
+/// new-session confirm never do.
+#[test]
+fn enter_sends_only_plain_enter_outside_a_confirm() {
+	assert!(enter_sends("enter", false, false));
+	assert!(
+		!enter_sends("enter", true, false),
+		"Shift+Enter leaves the composer alone"
+	);
+	assert!(
+		!enter_sends("escape", false, false),
+		"other keys never send"
+	);
+	assert!(
+		!enter_sends("enter", false, true),
+		"the pending prompt owns Enter"
+	);
+}
+
+/// U3-1: the strip appends the concrete detail (status/provider) next
+/// to the category, and only when there is one.
+#[test]
+fn strip_body_appends_the_error_detail() {
+	let with = strip_body(
+		true,
+		false,
+		None,
+		Some("AI_API_ERROR"),
+		Some("HTTP 429 from provider"),
+		None,
+	)
+	.expect("error body");
+	assert!(
+		with.starts_with(crate::i18n::tr("ai.error.api")),
+		"keeps the category: {with}"
+	);
+	assert!(
+		with.contains("HTTP 429 from provider"),
+		"adds the facts: {with}"
+	);
+	let without =
+		strip_body(true, false, None, Some("AI_API_ERROR"), None, None).expect("category only");
+	assert_eq!(without, crate::i18n::tr("ai.error.api"));
+	let busy =
+		strip_body(true, true, Some("[1/2 50%] round"), None, None, None).expect("busy body");
+	assert!(
+		busy.contains("[1/2 50%] round"),
+		"progress rides along: {busy}"
+	);
 }
 
 /// **O3**: a stalled run must reach the panel as a notice, not as a
@@ -2173,16 +2242,40 @@ async fn closing_the_tab_denies_a_pending_confirmation(cx: &mut TestAppContext) 
 	let window: gpui_kit::AnyWindowHandle = window.into();
 	let visual = VisualTestContext::from_window(window, cx).into_mut();
 	visual.run_until_parked();
+	// The run's cancel flag, as `send` installs it: closing the tab
+	// must take it and set it (the agent stops at the next round
+	// boundary — no undo group survives the tab).
+	let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 	visual.update(|window, cx| {
 		panel.update(cx, |panel, cx| {
+			panel.cancel_flag = Some(std::sync::Arc::clone(&flag));
+			// A line queued while busy, exactly as `send_line` leaves it.
+			panel.queued_message = Some("queued while busy".to_string());
+			panel.queued_replaced = true;
 			panel.on_removed(window, cx);
 			assert!(
 				panel.confirm_tx.is_none(),
 				"the answer half must be dropped with the tab"
 			);
 			assert!(
+				panel.queued_message.is_none(),
+				"a queued line must be discarded with the tab, never fired unseen"
+			);
+			assert!(
+				!panel.queued_replaced,
+				"the replacement flag goes with the queued line"
+			);
+			assert!(
 				panel.confirm_rx.is_none(),
 				"the request half must be dropped with the tab"
+			);
+			assert!(
+				flag.load(std::sync::atomic::Ordering::SeqCst),
+				"closing the tab must set the run's cancel flag"
+			);
+			assert!(
+				panel.cancel_flag.is_none(),
+				"the flag is taken with the tab"
 			);
 			assert!(
 				panel.pending_confirm.is_none(),
@@ -2767,5 +2860,359 @@ fn real_sequence_set_format_unknown_sequence_rejected_without_touching_undo() {
 		graphops::undo_index(),
 		index,
 		"undo stack index must not change"
+	);
+}
+
+/// The busy strip line carries the latest progress event once one has
+/// arrived, and degrades to the plain spinner copy before that.
+#[test]
+fn busy_text_appends_the_latest_progress() {
+	assert_eq!(busy_text(None), crate::i18n::tr("ai.busy"));
+	let line = busy_text(Some("[2/5 40%] round"));
+	assert!(
+		line.starts_with(crate::i18n::tr("ai.busy")),
+		"keeps the spinner copy: {line}"
+	);
+	assert!(
+		line.contains("[2/5 40%] round"),
+		"appends the event: {line}"
+	);
+}
+
+/// The Stop action sets the in-flight run's cancel flag (the agent
+/// stops at the next round boundary) and repaints; with no run it is a
+/// harmless no-op, never a panic.
+#[gpui_kit::test]
+async fn stop_sets_the_cancel_flag_of_the_live_run(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			// No run: Stop must be a no-op.
+			panel.request_stop(cx);
+			// With a run, as `send` installs it.
+			panel.cancel_flag = Some(std::sync::Arc::clone(&flag));
+			panel.request_stop(cx);
+			assert!(
+				flag.load(std::sync::atomic::Ordering::SeqCst),
+				"Stop must set the live run's cancel flag"
+			);
+		});
+	});
+}
+
+/// U2-1 end to end: a dispatched Enter on the focused panel runs the
+/// send path — the line lands in the transcript and is remembered for
+/// retry — instead of relying on the Send button alone.
+#[gpui_kit::test]
+async fn dispatched_enter_sends_the_draft(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	let _g = crate::oakui::graphops::test_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	unsafe { std::env::set_var("OAK_AI_API_KEY", "stub-key-not-a-secret") };
+	// The mock backend keeps the run on this machine (no network).
+	unsafe { std::env::set_var("OAK_AI_BACKEND", "mock") };
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		engine.update(cx, |engine, cx| engine.new_project(cx));
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			set_input_text(&panel.input, "hello there", cx);
+		});
+	});
+	let window: gpui_kit::AnyWindowHandle = window.into();
+	let visual = VisualTestContext::from_window(window, cx).into_mut();
+	visual.update(|window, cx| {
+		let fh = panel.read(cx).focus_handle.clone();
+		window.focus(&fh, cx);
+	});
+	visual.run_until_parked();
+	visual.dispatch_keystroke(
+		window,
+		gpui_kit::Keystroke::parse("enter").expect("parse enter"),
+	);
+	visual.run_until_parked();
+	let (sent, last) = cx.update(|app| {
+		let p = panel.read(app);
+		(
+			p.bubbles
+				.iter()
+				.any(|b| matches!(b, Bubble::User(t) if t == "hello there")),
+			p.last_user_message.clone(),
+		)
+	});
+	assert!(sent, "the dispatched Enter must have run the send path");
+	assert_eq!(last.as_deref(), Some("hello there"), "kept for retry");
+	// Let the scripted run finish, then restore the shared env.
+	cx.run_until_parked();
+	unsafe { std::env::remove_var("OAK_AI_BACKEND") };
+}
+
+/// U2-3/U2-2 mechanics without a live run: a send while busy queues
+/// the line and leaves the composer alone, retry refills the last line,
+/// and a detail expands once per click.
+#[gpui_kit::test]
+async fn queue_retry_and_detail_toggle_mechanics(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	// The composer setter defers through `cx.defer`: let it land before
+	// `send` reads the line back.
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.busy = true;
+			set_input_text(&panel.input, "queued line", cx);
+		});
+	});
+	cx.run_until_parked();
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			// (1) Busy ⇒ queue: the line is kept, the composer is not
+			// cleared — the queued line fires from `on_agent_done`.
+			panel.send(cx);
+			assert_eq!(
+				panel.queued_message.as_deref(),
+				Some("queued line"),
+				"a send during a run must queue"
+			);
+			assert_eq!(
+				panel.input.read(cx).value(),
+				"queued line",
+				"the queue must not clear the composer"
+			);
+			// (2) Retry hands the *stored* line straight to the send
+			// path (no composer round-trip): while busy it lands in the
+			// queue, which is the observable proof.
+			panel.queued_message = None;
+			panel.last_user_message = Some("last line".to_string());
+			panel.error = Some("AI_HTTP_ERROR".to_string());
+			panel.retry_last(cx);
+			assert_eq!(
+				panel.queued_message.as_deref(),
+				Some("last line"),
+				"retry must re-send the last line without retyping"
+			);
+			// (3) Detail toggle flips exactly once per click.
+			assert!(panel.expanded_details.is_empty());
+			panel.toggle_detail(3);
+			assert!(panel.expanded_details.contains(&3), "first click expands");
+			panel.toggle_detail(3);
+			assert!(panel.expanded_details.is_empty(), "second click collapses");
+		});
+	});
+}
+
+/// P2-1: a queued line is visible the moment it is queued (bubble in
+/// the transcript, composer cleared), a second queued line replaces
+/// the first with a stated notice, and both lines stay visible — the
+/// strip names the queue and the replacement.
+#[gpui_kit::test]
+async fn queued_lines_are_visible_and_replacement_is_stated(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+
+	// First line while busy: shown at once, composer cleared, no
+	// replacement flag.
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.busy = true;
+			set_input_text(&panel.input, "first line", cx);
+		});
+	});
+	cx.run_until_parked();
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.send(cx);
+			assert_eq!(panel.queued_message.as_deref(), Some("first line"));
+			assert!(
+				panel
+					.bubbles
+					.iter()
+					.any(|b| matches!(b, Bubble::User(t) if t == "first line")),
+				"the queued line must be visible at once"
+			);
+			assert!(!panel.queued_replaced, "the first queue has no predecessor");
+		});
+	});
+	cx.run_until_parked();
+	assert_eq!(
+		cx.update(|app| panel.read(app).input.read(app).value()),
+		"",
+		"the deferred composer clear must have landed"
+	);
+
+	// The strip names the queue, and the replacement, verbatim from i18n.
+	let queued = strip_body(true, true, Some("[1/2] round"), None, None, Some(false));
+	assert_eq!(
+		queued.as_deref(),
+		Some(crate::i18n::tr("ai.queued")),
+		"strip says the line is queued"
+	);
+	let replaced = strip_body(true, true, None, None, None, Some(true));
+	assert_eq!(
+		replaced.as_deref(),
+		Some(crate::i18n::tr("ai.queued_replaced")),
+		"strip must state that the previous queued line was not sent"
+	);
+
+	// Second line replaces the first: both stay visible, flag raised.
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			set_input_text(&panel.input, "second line", cx)
+		});
+	});
+	cx.run_until_parked();
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.send(cx);
+			assert_eq!(
+				panel.queued_message.as_deref(),
+				Some("second line"),
+				"the queue holds the latest line"
+			);
+			assert!(panel.queued_replaced, "the replacement must be flagged");
+			let users: Vec<&str> = panel
+				.bubbles
+				.iter()
+				.filter_map(|b| match b {
+					Bubble::User(t) => Some(t.as_str()),
+					_ => None,
+				})
+				.collect();
+			assert_eq!(
+				users,
+				vec!["first line", "second line"],
+				"both lines stay visible — nothing silently disappears"
+			);
+		});
+	});
+}
+
+/// A new conversation drops expanded tool details (they index bubbles
+/// that no longer exist), and an empty-state example fills the
+/// composer through the same method the tap uses.
+#[gpui_kit::test]
+async fn clear_drops_expanded_details_and_example_fills_the_composer(cx: &mut TestAppContext) {
+	let _env = env_lock();
+	cx.update(|cx| {
+		gpui_kit::init(cx);
+		cx.init_colors();
+	});
+	let window = cx.open_window(size(px(800.0), px(600.0)), |window, cx| {
+		let engine = cx.new(RealEngine::create);
+		AiAssistantPanel::new(engine, window, cx)
+	});
+	cx.run_until_parked();
+	let panel = window.root(cx).expect("panel root");
+	cx.update(|app| {
+		panel.update(app, |panel, cx| {
+			panel.toggle_detail(2);
+			assert!(panel.expanded_details.contains(&2), "precondition");
+			panel.clear_conversation(cx);
+			assert!(
+				panel.expanded_details.is_empty(),
+				"a fresh conversation must not inherit expanded details"
+			);
+			panel.use_example("example prompt", cx);
+		});
+	});
+	cx.run_until_parked();
+	assert_eq!(
+		cx.update(|app| panel.read(app).input.read(app).value()),
+		"example prompt",
+		"the tapped example must land in the composer"
+	);
+}
+
+/// P2-1: a run stopped by the user (Stop / closed tab) must say it was
+/// stopped — not "round limit reached"; an uncancelled non-converged
+/// run keeps the limit wording.
+#[test]
+fn append_report_cancelled_uses_the_stopped_notice_not_the_limit() {
+	let mut bubbles = Vec::new();
+	let report = AgentReport {
+		converged: false,
+		final_text: None,
+		cancelled: true,
+		..Default::default()
+	};
+	append_report(&mut bubbles, &report);
+	let notice = bubbles
+		.iter()
+		.find_map(|b| match b {
+			Bubble::System(text) => Some(text.clone()),
+			_ => None,
+		})
+		.expect("a cancelled run must produce a system notice");
+	assert_eq!(
+		notice,
+		crate::i18n::tr("ai.notice.stopped"),
+		"cancelled must not read as a round limit: {notice}"
+	);
+
+	let mut bubbles = Vec::new();
+	let report = AgentReport {
+		converged: false,
+		final_text: None,
+		cancelled: false,
+		..Default::default()
+	};
+	append_report(&mut bubbles, &report);
+	let notice = bubbles
+		.iter()
+		.find_map(|b| match b {
+			Bubble::System(text) => Some(text.clone()),
+			_ => None,
+		})
+		.expect("a non-converged run must produce a system notice");
+	assert_eq!(
+		notice,
+		crate::i18n::tr("ai.notice.limit"),
+		"only a cancelled run switches to the stopped wording: {notice}"
+	);
+}
+
+/// P3-1: the poller-generation guard — same generation keeps polling,
+/// a newer run retires the previous poller.
+#[test]
+fn generation_stale_retires_only_superseded_pollers() {
+	assert!(!generation_stale(3, 3), "the current run keeps polling");
+	assert!(
+		generation_stale(4, 3),
+		"a newer run must retire the old poller"
 	);
 }

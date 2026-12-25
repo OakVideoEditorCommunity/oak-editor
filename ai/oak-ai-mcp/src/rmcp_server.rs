@@ -82,7 +82,11 @@ impl ServerHandler for OakMcp {
 			.server
 			.lock()
 			.expect("oak-ai-mcp server mutex")
+			// `?` while the guard is alive: an error unwinds with the
+			// lock released normally. A panic here would poison the
+			// mutex and break every later request (P0 review).
 			.tool_list()
+			.map_err(|err| McpError::internal_error(format!("tools/list: {err}"), None))?
 			.into_iter()
 			.filter_map(tool_from_value)
 			.collect::<Vec<_>>();

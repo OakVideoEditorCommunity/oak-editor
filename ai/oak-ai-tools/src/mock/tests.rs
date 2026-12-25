@@ -78,3 +78,18 @@ fn unknown_tool_and_schema_failures_stay_structured() {
 		"validation failures start no transaction"
 	);
 }
+
+/// An unknown id kind is a structured error, never a panic: the
+/// `unreachable!` that used to sit here could take the whole process
+/// down on a bad dispatch.
+#[test]
+fn unknown_id_kind_is_a_structured_error() {
+	let mut counters = Counters::default();
+	let err = counters
+		.next("bogus")
+		.expect_err("an unknown kind must fail structurally");
+	assert_eq!(err.code, crate::error::CODE_INVALID_PARAMS);
+	assert!(err.message.contains("bogus"), "{}", err.message);
+	// The known kinds still count: the match arms stayed total.
+	assert_eq!(counters.next("clip").expect("known kind"), 1);
+}

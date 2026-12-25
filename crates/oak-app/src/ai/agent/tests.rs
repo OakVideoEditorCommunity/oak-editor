@@ -918,6 +918,7 @@ fn a_reused_agent_does_not_roll_back_the_previous_plans_groups() {
 	let group_a = agent
 		.backend()
 		.serialize()
+		.expect("mock state serialisation")
 		.pointer("/project/sequences/0/tracks/2/id")
 		.cloned()
 		.expect("A's track");
@@ -951,6 +952,7 @@ fn a_reused_agent_does_not_roll_back_the_previous_plans_groups() {
 	let group_a_end = agent
 		.backend()
 		.serialize()
+		.expect("mock state serialisation")
 		.pointer("/project/sequences/0/tracks/2/id")
 		.cloned()
 		.expect("A's track still there");
@@ -1002,6 +1004,7 @@ fn the_rollback_budget_counts_committed_groups_not_applied_labels() {
 	let tracks_after = agent
 		.backend()
 		.serialize()
+		.expect("mock state serialisation")
 		.pointer("/project/sequences/0/tracks")
 		.cloned()
 		.expect("tracks");
@@ -1253,7 +1256,10 @@ fn rollback_does_not_consume_preexisting_user_undo() {
 
 	let depth_before = agent.backend().undo_depth();
 	assert_eq!(depth_before, 3, "open + 2 user groups: {depth_before}");
-	let state_before = agent.backend().serialize();
+	let state_before = agent
+		.backend()
+		.serialize()
+		.expect("mock state serialisation");
 	let tracks_before = timeline_track_count(agent.backend());
 	assert!(
 		tracks_before > 0,
@@ -1301,7 +1307,10 @@ fn rollback_does_not_consume_preexisting_user_undo() {
 	// The user's edits are still *there*, not merely counted: the whole
 	// state (including the user track) matches what it was pre-plan.
 	assert_eq!(
-		agent.backend().serialize(),
+		agent
+			.backend()
+			.serialize()
+			.expect("mock state serialisation"),
 		state_before,
 		"user state survived the rollback"
 	);
@@ -2921,4 +2930,70 @@ fn strict_and_interactive_confirmation_persist_across_plans() {
 			.unwrap();
 		assert_eq!(agent.backend().undo_depth(), before + count);
 	}
+}
+
+/// A cancel request (tab closed / Stop pressed) stops the loop at the
+/// first round boundary: no LLM round is spent, no tool runs, and
+/// therefore no undo group is opened — the re-opened tab can edit
+/// immediately instead of hitting "stack busy".
+#[test]
+fn a_cancel_request_stops_the_loop_before_any_tool_runs() {
+	let mut agent = Agent::new(
+		ScriptedLlm::new(Vec::new()),
+		MockBackend::new(),
+		AgentConfig::default(),
+	);
+	agent
+		.cancel_handle()
+		.store(true, std::sync::atomic::Ordering::SeqCst);
+	let report = agent
+		.run("make a cut")
+		.expect("cancel is a stop, not an error");
+	assert!(report.cancelled, "the report must say it was cancelled");
+	assert_eq!(report.rounds, 0, "no LLM round was spent");
+	assert!(
+		report.tools.is_empty(),
+		"no tool ran, so no undo group was opened"
+	);
+}
+
+/// The flag resets through the panel's per-run store(false): a reused
+/// agent whose flag was set by an earlier tab close must run normally
+/// again (the panel clears it in `send`).
+#[test]
+fn a_cleared_cancel_flag_lets_the_agent_run_again() {
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![ScriptedLlm::say("done")]),
+		MockBackend::new(),
+		AgentConfig::default(),
+	);
+	let flag = agent.cancel_handle();
+	flag.store(true, std::sync::atomic::Ordering::SeqCst);
+	flag.store(false, std::sync::atomic::Ordering::SeqCst);
+	let report = agent.run("hello").expect("run proceeds");
+	assert!(!report.cancelled, "cleared flag must not stop the run");
+	assert!(report.converged, "the scripted answer ends the turn");
+}
+
+/// The panel's per-run wiring: a sink installed with
+/// `set_progress_sink` receives the round events as they happen (the
+/// strip's "n/m" comes from exactly this channel).
+#[test]
+fn set_progress_sink_delivers_round_events() {
+	use crate::ai::progress::FnSink;
+	use std::sync::{Arc, Mutex};
+	let seen = Arc::new(Mutex::new(Vec::new()));
+	let sink_seen = Arc::clone(&seen);
+	let mut agent = Agent::new(
+		ScriptedLlm::new(vec![ScriptedLlm::say("done")]),
+		MockBackend::new(),
+		AgentConfig::default(),
+	);
+	agent.set_progress_sink(FnSink(move |event: &ProgressEvent| {
+		sink_seen.lock().expect("poisoned").push(event.clone());
+	}));
+	agent.run("hello").expect("run proceeds");
+	let events = seen.lock().expect("poisoned");
+	assert!(!events.is_empty(), "the round event must reach the sink");
+	assert_eq!(events[0].step, 1, "first round");
 }

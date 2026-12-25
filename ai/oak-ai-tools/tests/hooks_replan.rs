@@ -111,7 +111,7 @@ fn seconds(value: &Value) -> f64 {
 fn a_missing_clip_is_aborted_fed_back_and_the_retry_succeeds() {
 	let mut backend = MockBackend::new();
 	let (track, clip) = seed(&mut backend);
-	let state = backend.serialize();
+	let state = backend.serialize().expect("mock state serialisation");
 	let snapshot = backend.serialize_timeline();
 	let depth = backend.undo_depth();
 	let mut hook = Recording::default();
@@ -136,7 +136,10 @@ fn a_missing_clip_is_aborted_fed_back_and_the_retry_succeeds() {
 	};
 
 	// Abort means no trace: same document, same undo stack.
-	assert_eq!(backend.serialize(), state);
+	assert_eq!(
+		backend.serialize().expect("mock state serialisation"),
+		state
+	);
 	assert_eq!(backend.undo_depth(), depth);
 	// Feedback keeps the error object and adds the two advisory keys.
 	assert!(
