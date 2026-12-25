@@ -119,23 +119,29 @@ case "$(uname -s)" in
 			libicu-dev dpkg-dev librsvg2-bin patchelf
 			libva-dev libdrm-dev libvpl-dev
 		)
-		# A single unavailable package (e.g. pkgconf on openKylin, which
-		# ships pkg-config under its classic name) must not kill the whole
-		# install: degrade to installing the rest individually.
+		# Filter names absent from the repository before starting the
+		# transaction (notably pkgconf/libvpl-dev on openKylin). Network or
+		# dependency failures still fail the whole install after retries;
+		# treating those as unavailable packages can silently drop cmake.
+		AVAILABLE=()
+		for pkg in "${PKGS[@]}"; do
+			if apt-cache show "$pkg" >/dev/null 2>&1; then
+				AVAILABLE+=("$pkg")
+			else
+				echo "skipping unavailable package: $pkg" >&2
+			fi
+		done
 		installed=false
-			for attempt in 1 2 3 4 5; do
-				if run "${SUDO[@]}" apt-get install -y -o Acquire::Retries=10 "${PKGS[@]}"; then
-					installed=true
-					break
-				fi
-				sleep $((attempt * 10))
-			done
-			if ! "$installed"; then
-			echo "Some packages are unavailable here; installing the rest individually" >&2
-			for pkg in "${PKGS[@]}"; do
-				"${SUDO[@]}" apt-get install -y "$pkg" >/dev/null 2>&1 ||
-					echo "skipping unavailable package: $pkg" >&2
-			done
+		for attempt in 1 2 3 4 5; do
+			if run "${SUDO[@]}" apt-get install -y -o Acquire::Retries=10 "${AVAILABLE[@]}"; then
+				installed=true
+				break
+			fi
+			sleep $((attempt * 10))
+		done
+		if ! "$installed"; then
+			echo "apt-get install failed after 5 attempts" >&2
+			exit 1
 		fi
 		# ffnvcodec headers (NVDEC for the project FFmpeg build) are NOT
 		# in Debian/Ubuntu apt under a stable name: `libffnvcodec-dev`
