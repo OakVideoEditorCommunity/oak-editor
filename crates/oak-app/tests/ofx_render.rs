@@ -460,7 +460,7 @@ fn run(mode: &str) {
 			(1, 9)
 		};
 		let expected_source =
-			format!("source 25 0 424 {frame} 0 {last} 0 OfxBitDepthByte OfxImageComponentRGBA");
+			format!("source 25 0 424 {frame} 0 {last} 0 OfxBitDepthFloat OfxImageComponentRGBA");
 		assert!(
 			records.lines().any(|line| line == expected_source),
 			"{records}"

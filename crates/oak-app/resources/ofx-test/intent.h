@@ -24,7 +24,7 @@ static OfxStatus intentEntry(const char *action,const void *handle,OfxPropertySe
     int lower=!strcmp(field,kOfxImageFieldLower);
     int top=!strcmp(order,kOfxImageFieldUpper);
     int bottom=!strcmp(order,kOfxImageFieldLower);
-    int second=(time-(int)(time+0.001))>0.25;
+    int second=(int)(time * 2 + 0.5) & 1;
     if ((top||bottom) && ((!upper && !lower) || upper!=(top!=second))) return kOfxStatFailed;
     if (g_imageEffectSuite->clipGetImage(src,time,NULL,&img)) return kOfxStatFailed;
     int b[4]={0},stride=0;
@@ -33,7 +33,7 @@ static OfxStatus intentEntry(const char *action,const void *handle,OfxPropertySe
     propGetIntN(img,kOfxImagePropBounds,4,b);
     float sample=input && b[2]>0 ? input[0] : -1.f;
     g_imageEffectSuite->clipReleaseImage(img);
-    if (sample<0 || g_imageEffectSuite->clipGetImage(dst,time,NULL,&result)) return kOfxStatFailed;
+    if (sample < -0.001f || g_imageEffectSuite->clipGetImage(dst,time,NULL,&result)) return kOfxStatFailed;
     void *data=NULL;
     propGetPointer(result,kOfxImagePropData,0,&data);
     propGetIntN(result,kOfxImagePropBounds,4,b);

@@ -327,10 +327,23 @@ fn real_media(editor: &EditorSession, seq: NodeId) {
 	);
 	let proxy = editor.proxy_path(footage).expect("proxy path");
 	write(Path::new(&proxy), 26);
+	let assert_proxy = |p: &Project| {
+		let xml = String::from_utf8(p.to_xml_bytes().unwrap()).unwrap();
+		assert!(
+			xml.contains(r#"<proxy enabled="1" state="ready" stream="0""#),
+			"proxy is not enabled for the original stream: {xml}"
+		);
+		assert!(
+			xml.contains(&format!(">{proxy}</proxy>")),
+			"proxy path was not persisted: {xml}"
+		);
+	};
+	assert_proxy(&p);
 	let reopened = Project::from_xml_bytes(&p.to_xml_bytes().unwrap())
 		.unwrap()
 		.0
 		.unwrap();
+	assert_proxy(&reopened);
 	let viewer = reopened
 		.node_ids()
 		.into_iter()

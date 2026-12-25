@@ -180,11 +180,13 @@ pub(super) fn check(editor: &EditorSession, seq: NodeId, host: NodeId, worker: b
 	snapshot(&p);
 	check(&p, seq, 0, [0.; 3]);
 	assert!(undo());
+	assert!(redo());
 	editor
 		.execute(EditCommand::DeleteEntry { node: white })
 		.unwrap();
 	snapshot(&p);
 	check(&p, seq, 0, [0.; 3]);
+	assert!(undo());
 	assert!(undo());
 	snapshot(&p);
 	check(&p, seq, 0, [1., 0., 1.]);
