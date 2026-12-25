@@ -130,6 +130,53 @@ internal static class TrackChecks
         if (Track(TrackMedia.Video, 0).Blocks.Count != 2 || Track(TrackMedia.Audio, 0).Blocks.Count != 2)
             throw new Exception("A subtitle selection blocked the original media paste target");
         EditHistory.Undo();
+
+        ulong a1Clip = Track(TrackMedia.Audio, 0).Blocks.Single().Id;
+        ulong a2Clip = session.PlaceAudio(source, 1, 0, 6);
+        ulong a3 = session.AddTrack(TrackMedia.Audio);
+        ulong a4 = session.AddTrack(TrackMedia.Audio);
+        session.CopyTimeline(seq, [a1Clip, a2Clip], followLinks: false);
+
+        void CheckUnchanged(IReadOnlyList<TimelineTrack> before, long position)
+        {
+            var after = session.Tracks(seq);
+            if (EditHistory.Position != position || before.Count != after.Count ||
+                before.Zip(after).Any(pair => pair.First.Id != pair.Second.Id ||
+                    pair.First.Locked != pair.Second.Locked || !pair.First.Blocks.SequenceEqual(pair.Second.Blocks)))
+                throw new Exception("Multi-track paste left changes after rejection or undo");
+        }
+
+        void Refuses(ulong target, bool insert)
+        {
+            var before = session.Tracks(seq);
+            long position = EditHistory.Position;
+            try { session.PasteTimeline(seq, 20, insert, target); throw new Exception("Invalid paste accepted"); }
+            catch (InvalidOperationException ex) when (ex.Message == "Missing or locked destination") { }
+            CheckUnchanged(before, position);
+        }
+
+        foreach (bool insert in new[] { false, true })
+        {
+            var before = session.Tracks(seq);
+            long position = EditHistory.Position;
+            session.PasteTimeline(seq, 20, insert, a3);
+            foreach (var (index, end) in new[] { (2, 30), (3, 26) })
+            {
+                var pasted = Track(TrackMedia.Audio, index).Blocks.Single();
+                if (!pasted.IsClip || Oak.Application.FrameTime.Count(pasted.Start, new(30, 1)) != 20 ||
+                    Oak.Application.FrameTime.Count(pasted.End, new(30, 1)) != end)
+                    throw new Exception($"Wrong clip on A{index + 1} after paste (insert={insert})");
+            }
+            EditHistory.Undo();
+            CheckUnchanged(before, position);
+            Refuses(a4, insert);
+        }
+
+        session.SetTrack(a4, TrackSwitch.Locked, true);
+        Refuses(a3, false);
+        Refuses(a3, true);
+        EditHistory.Undo();
+
         Console.WriteLine("PASTE_TARGET_TRACK_OK");
     }
 
