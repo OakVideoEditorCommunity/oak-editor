@@ -2367,7 +2367,8 @@ internal sealed partial class Workspace
         SendKey(split, Key.X);
         if (First(video).Blocks.Count != 0) throw new Exception("Cut selection");
         SendKey(timeline, Key.V);
-        if (First(video).Blocks.Count != 1) throw new Exception("Paste after cut");
+        if (First(video).Blocks.Count != 1)
+            throw new Exception($"Paste after cut: track={timeline.SelectedTrack}, {status.Text}");
         Click(undo);
         Click(undo);
         split.Focus();
@@ -2508,8 +2509,17 @@ internal sealed partial class Workspace
         var audioPoint = InLane(TrackMedia.Audio);
         timeline.SelectTool(Key.X);
         if (!timeline.ApplyTool(videoPoint, false) || timeline.SelectedClipCount != 2 ||
-            timeline.PrimaryClip != First(video).Blocks.Single().Id || sequenceViewer.Position != 10)
+            timeline.PrimaryClip != First(video).Blocks.Single().Id || timeline.SelectedTrack != First(video).Id ||
+            sequenceViewer.Position != 10)
             throw new Exception("Edit tool selection");
+        Click(speechCaptions);
+        await Task.Delay(40);
+        var clipSpeech = OwnedWindows.Single(w => Equals(w.Tag, "speech-dialog"));
+        clipSpeech.UpdateLayout();
+        var clipSource = clipSpeech.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "speech-source"));
+        if (clipSource.SelectedItem?.ToString()?.StartsWith(Labels.Translate("ui.SpeechDialog.clip", "Clip") + " · ") != true)
+            throw new Exception("Speech did not default to the selected clip");
+        clipSpeech.Close();
         timeline.SelectTool(Key.A);
         timeline.ApplyTool(audioPoint, false);
         timeline.ApplyTool(videoPoint, false);

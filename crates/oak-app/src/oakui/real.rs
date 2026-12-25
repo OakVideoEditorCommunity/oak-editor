@@ -11440,16 +11440,18 @@ mod session_smoke_tests {
 			cx.init_colors();
 		});
 		let engine = cx.update(|cx| cx.new(RealEngine::create));
+		let media = test_media();
 		cx.update(|app| {
 			engine.update(app, |engine, cx| engine.new_project(cx));
 			engine
-				.update(app, |engine, cx| engine.import_footage(test_media(), cx))
+				.update(app, |engine, cx| engine.import_footage(media.clone(), cx))
 				.expect("import the demo footage");
+			let name = media.file_name().unwrap().to_string_lossy().into_owned();
 			let footage = engine
 				.read(app)
 				.roots()
 				.into_iter()
-				.find(|entry| !entry.is_dir)
+				.find(|entry| entry.name.as_ref() == name)
 				.expect("imported footage entry")
 				.id;
 			engine.update(app, |engine, cx| {

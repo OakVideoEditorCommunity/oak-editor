@@ -30,24 +30,49 @@ public sealed unsafe partial class EditorSession
         clipboard = copy;
     }
 
-    public void PasteTimeline(ulong sequence, long frame, bool insert)
+    public void PasteTimeline(ulong sequence, long frame, bool insert, ulong? targetTrack = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         if (clipboard.Length == 0) throw new InvalidOperationException("Empty clip clipboard");
         ActivateSequence(sequence);
-        var tracks = Tracks(sequence);
-        foreach (var clip in clipboard)
-        {
-            var rows = tracks.Where(t => (int)t.Media == clip.kind).OrderBy(t => t.Index).ToArray();
-            if (rows.Length == 0 || rows[Math.Min((int)clip.track_index, rows.Length - 1)].Locked)
-                throw new InvalidOperationException("Missing or locked destination");
-            _ = checked(frame + (clip.start_ts - clipboard[0].start_ts) + clip.length_ts);
-        }
+        ulong destination = ValidatePaste(Tracks(sequence), clipboard, frame, targetTrack);
         var output = new ulong[clipboard.Length];
         fixed (ulong* ids = output)
             RunEdit(insert ? EditOperation.PasteClipsInsert : EditOperation.PasteClips, new() {
-                in_ts = frame, result_ids = (nint)ids, result_ids_capacity = (nuint)output.Length
+                a = destination, in_ts = frame, result_ids = (nint)ids, result_ids_capacity = (nuint)output.Length
             }, "");
+    }
+
+    internal static ulong ValidatePaste(IReadOnlyList<TimelineTrack> tracks, QuercusClipboardClip[] clipboard,
+        long frame, ulong? targetTrack)
+    {
+        var target = targetTrack is ulong id
+            ? tracks.SingleOrDefault(track => track.Id == id) ?? throw new InvalidOperationException("Missing destination track")
+            : null;
+        if (target?.Media == TrackMedia.Subtitle) target = null;
+        if (target is { Locked: true })
+            throw new InvalidOperationException("Missing or locked destination");
+        foreach (var group in clipboard.GroupBy(c => c.kind))
+        {
+            var rows = tracks.Where(t => (int)t.Media == group.Key).OrderBy(t => t.Index).ToArray();
+            if (rows.Length == 0) throw new InvalidOperationException("Missing or locked destination");
+            int targetPos = -1, minIndex = 0;
+            if (target != null && (int)target.Media == group.Key)
+            {
+                targetPos = Array.FindIndex(rows, t => t.Id == target.Id);
+                minIndex = group.Min(c => checked((int)c.track_index));
+            }
+            foreach (var clip in group)
+            {
+                _ = checked(frame + (clip.start_ts - clipboard[0].start_ts) + clip.length_ts);
+                int destIndex = targetPos >= 0
+                    ? checked(targetPos + ((int)clip.track_index - minIndex))
+                    : Math.Min((int)clip.track_index, rows.Length - 1);
+                if (destIndex < 0 || destIndex >= rows.Length || rows[destIndex].Locked)
+                    throw new InvalidOperationException("Missing or locked destination");
+            }
+        }
+        return target?.Id ?? 0;
     }
 
     /// <summary>The command consumes one half of the transition. Round to

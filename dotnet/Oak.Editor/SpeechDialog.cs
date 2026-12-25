@@ -8,7 +8,8 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
-    private sealed record SpeechSource(string Label, ulong Viewer, double Duration, ulong? Sequence)
+    private sealed record SpeechSource(string Label, ulong Viewer, double Start, double Duration,
+        ulong? Sequence, double CaptionOffset)
     {
         public override string ToString() => Label;
     }
@@ -25,19 +26,27 @@ internal sealed partial class Workspace
 
         static double Seconds(Rational time) => time.Denominator > 0
             ? (double)time.Numerator / time.Denominator : 0;
-        var sources = project.Sequences.Select(sequence => new SpeechSource(
-                $"{Labels.Translate("ui.ExportQueueView.sequence", "Sequence")} · {sequence.Name}", sequence.Id, Seconds(project.Length(sequence.Id)), sequence.Id))
+        ulong? primary = timeline.PrimaryClip;
+        if (primary == null && timeline.Selection() is [ulong only]) primary = only;
+        var clip = SpeechClipSource.Select(document.Tracks(seq.Id), primary,
+            project.Sources.ToDictionary(item => item.Id), document.LinkedBlocks);
+        IEnumerable<SpeechSource> selectedClip = clip is { } choice
+            ? [new SpeechSource($"{Labels.Translate("ui.SpeechDialog.clip", "Clip")} · {choice.Name}",
+                choice.Viewer, choice.Start, choice.Duration, seq.Id, choice.CaptionOffset)] : [];
+        var sources = selectedClip.Concat(project.Sequences.Select(sequence => new SpeechSource(
+                $"{Labels.Translate("ui.ExportQueueView.sequence", "Sequence")} · {sequence.Name}", sequence.Id, 0,
+                Seconds(project.Length(sequence.Id)), sequence.Id, 0))
             .Concat(project.Sources.Where(source => source.HasAudio).Select(source =>
             {
                 string name = Path.GetFileName(source.Path);
                 if (name.Length == 0) name = $"{Labels.Translate("ui.AssistantPanel.media", "Media")} {source.Id}";
                 string kind = source.Width > 0 ? Labels.Translate("ui.AssistantSetup.video", "Video") : Labels.Translate("ui.ExportDialogs.audio", "Audio");
-                return new SpeechSource($"{kind} · {name}", source.Id, Seconds(source.Length), null);
-            })).ToArray();
+                return new SpeechSource($"{kind} · {name}", source.Id, 0, Seconds(source.Length), null, 0);
+            }))).ToArray();
         var source = new ComboBox
         {
             Tag = "speech-source", ItemsSource = sources,
-            SelectedIndex = Math.Max(0, Array.FindIndex(sources, item => item.Sequence == seq.Id)),
+            SelectedIndex = clip != null ? 0 : Math.Max(0, Array.FindIndex(sources, item => item.Sequence == seq.Id)),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         string[] codes = ["auto", "zh", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"];
@@ -75,8 +84,8 @@ internal sealed partial class Workspace
         {
             if (!Current(revision)) throw new InvalidOperationException(Labels.Translate("ui.SpeechDialog.the_project_or_active_sequence_changed", "The project or active sequence changed; reopen Speech Transcription."));
         }
-        bool ActiveTranscript() => transcriptSource is { } origin && origin.Sequence == seq.Id &&
-            source.SelectedItem is SpeechSource choice && choice.Viewer == origin.Viewer && choice.Sequence == origin.Sequence;
+        bool ActiveTranscript() => transcriptSource is { } origin &&
+            source.SelectedItem is SpeechSource choice && choice == origin;
 
         static string Stamp(double seconds)
         {
@@ -177,7 +186,7 @@ internal sealed partial class Workspace
             await Run(Labels.Translate("ui.SpeechDialog.transcribing", "Transcribing…"), async (cancel, progress) =>
             {
                 Check(revision);
-                var result = await speech.TranscribeAsync(project, choice.Viewer, 0, choice.Duration, progress, cancel);
+                var result = await speech.TranscribeAsync(project, choice.Viewer, choice.Start, choice.Duration, progress, cancel);
                 Check(revision);
                 cancel.ThrowIfCancellationRequested();
                 transcript = result;
@@ -201,11 +210,12 @@ internal sealed partial class Workspace
         };
         rows.SelectionChanged += (_, _) =>
         {
-            if (rows.SelectedItem is not ListBoxItem { Tag: SpeechSegment segment } || !ActiveTranscript()) return;
+            if (rows.SelectedItem is not ListBoxItem { Tag: SpeechSegment segment } ||
+                transcriptSource is not { } origin || !ActiveTranscript()) return;
             try
             {
                 Check(transcriptRevision);
-                sequenceViewer.Seek(Frame(segment.Start));
+                sequenceViewer.Seek(Frame(segment.Start + origin.CaptionOffset));
                 error.Text = "";
             }
             catch (Exception ex) { error.Text = ex.Message; }
@@ -215,13 +225,14 @@ internal sealed partial class Workspace
             try
             {
                 Check(transcriptRevision);
-                if (transcript.Length == 0 || !ActiveTranscript()) throw new InvalidOperationException(Labels.Translate("ui.SpeechDialog.transcribe_the_active_sequence_first", "Transcribe the active sequence first."));
+                if (transcript.Length == 0 || !ActiveTranscript() || transcriptSource is not { } origin)
+                    throw new InvalidOperationException(Labels.Translate("ui.SpeechDialog.transcribe_the_selected_source_first", "Transcribe the selected source first."));
                 var before = project.ReadCaptions(seq.Id);
                 var after = before.AddTranscript($"{Labels.Translate("ui.SpeechDialog.speech", "Speech")} {before.Tracks.Count + 1}",
                     transcriptLanguage, transcript.Select(segment =>
                     {
-                        long start = Frame(segment.Start);
-                        return (start, Math.Max(start + 1, Frame(segment.End)), segment.Text);
+                        long start = Frame(segment.Start + origin.CaptionOffset);
+                        return (start, Math.Max(start + 1, Frame(segment.End + origin.CaptionOffset)), segment.Text);
                     }));
                 Check(transcriptRevision);
                 // One immutable replacement keeps the track and every cue in one undo step.

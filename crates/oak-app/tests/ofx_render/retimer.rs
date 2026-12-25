@@ -21,6 +21,7 @@ use quercus_engine_rs::node::{NodeKind, Project, redo, undo};
 use quercus_engine_rs::{
 	editor::KeyframeInterpolation,
 	node::{NodeId, NodeValue},
+	state::Config,
 	types::PixelFormat,
 };
 const RETIMER: &str = "ofx:retimer:org.oak.test-plugin.retime";
@@ -244,10 +245,12 @@ pub(super) fn check(editor: &EditorSession, seq: NodeId, host: NodeId, worker: b
 // frames 24 and 25 lie in media frames 25 and 26, past the first slip.
 fn real_media(editor: &EditorSession, seq: NodeId) {
 	use std::io::Write;
+	Config::global()
+		.set_bool("UseProxyMedia", true)
+		.expect("enable proxy decoding for this test");
 	let base = std::env::var("OAK_TEST_PROJECT").unwrap();
-	let write = |name: &str, bright: usize| {
-		let path = Path::new(&base).with_extension(format!("{name}.y4m"));
-		let mut file = std::fs::File::create(&path).unwrap();
+	let write = |path: &Path, bright: usize| {
+		let mut file = std::fs::File::create(path).unwrap();
 		writeln!(file, "YUV4MPEG2 W64 H36 F25:1 Ip A1:1 C420jpeg").unwrap();
 		for f in 0..48 {
 			writeln!(file, "FRAME").unwrap();
@@ -255,10 +258,10 @@ fn real_media(editor: &EditorSession, seq: NodeId) {
 				.unwrap();
 			file.write_all(&[128; 64 * 18]).unwrap();
 		}
-		path.to_str().unwrap().to_owned()
 	};
-	let original = write("original", 25);
-	let proxy = write("proxy", 26);
+	let original = Path::new(&base).with_extension("original.y4m");
+	write(&original, 25);
+	let original = original.to_str().unwrap().to_owned();
 	let p = editor.project();
 	let footage = p.import_footage(&original).unwrap();
 	let host = editor
@@ -309,8 +312,38 @@ fn real_media(editor: &EditorSession, seq: NodeId) {
 		);
 	};
 	sample(&p, seq, [1., 0.5, 0.]);
-	let xml=String::from_utf8(p.to_xml_bytes().unwrap()).unwrap().replace(&format!("<filename>{original}</filename>"),&format!(r#"<filename>{original}</filename><proxy enabled="1" state="ready" stream="0" preset="1">{proxy}</proxy>"#));
-	let reopened = Project::from_xml_bytes(xml.as_bytes()).unwrap().0.unwrap();
+	let cache = Path::new(&base)
+		.parent()
+		.unwrap()
+		.to_string_lossy()
+		.into_owned();
+	let task = editor
+		.generate_proxy(footage, &cache)
+		.expect("generate proxy");
+	assert!(task.wait(), "proxy generation failed: {}", task.error());
+	assert!(
+		editor.complete_proxy(footage, &task, true),
+		"associate generated proxy"
+	);
+	let proxy = editor.proxy_path(footage).expect("proxy path");
+	write(Path::new(&proxy), 26);
+	let assert_proxy = |p: &Project| {
+		let xml = String::from_utf8(p.to_xml_bytes().unwrap()).unwrap();
+		assert!(
+			xml.contains(r#"<proxy enabled="1" state="ready" stream="0""#),
+			"proxy is not enabled for the original stream: {xml}"
+		);
+		assert!(
+			xml.contains(&format!(">{proxy}</proxy>")),
+			"proxy path was not persisted: {xml}"
+		);
+	};
+	assert_proxy(&p);
+	let reopened = Project::from_xml_bytes(&p.to_xml_bytes().unwrap())
+		.unwrap()
+		.0
+		.unwrap();
+	assert_proxy(&reopened);
 	let viewer = reopened
 		.node_ids()
 		.into_iter()

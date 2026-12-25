@@ -92,8 +92,8 @@ fi
 # FFmpeg 8.1. Its official extension name is stable, so use the string literal
 # when the SDK omits the macro.
 if ! grep -q 'VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME' /usr/include/vulkan/vulkan_core.h 2>/dev/null; then
-	sed -i 's/VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME/"VK_KHR_portability_subset"/g' \
-		"$SRC/libavutil/hwcontext_vulkan.c"
+	sed -i.bak 's/VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME/"VK_KHR_portability_subset"/g' \
+		"$SRC/libavutil/hwcontext_vulkan.c" && rm -f "$SRC/libavutil/hwcontext_vulkan.c.bak"
 fi
 
 # Resolve the external libraries against the private prefix FIRST (they

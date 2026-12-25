@@ -114,7 +114,7 @@ internal sealed partial class Workspace
     private void PasteSelection(bool insert)
     {
         if (captionClipboard != null) { PasteCaption(insert: insert); return; }
-        Change(() => document.PasteTimeline(ActiveSequence.Id, sequenceViewer.Position, insert));
+        Change(() => document.PasteTimeline(ActiveSequence.Id, sequenceViewer.Position, insert, timeline.SelectedTrack));
     }
 
     private void RunClip(EditOperation operation, string name = "", double speed = 1)

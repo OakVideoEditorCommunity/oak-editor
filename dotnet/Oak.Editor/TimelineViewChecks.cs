@@ -30,6 +30,19 @@ internal sealed partial class TimelineView
         if (TargetTracks(tracks, all).Count != 0 ||
             EditorSession.TargetClips(tracks, new HashSet<ulong>(), new(5, 1)).Length != 0)
             throw new Exception("Empty targets must not fall back to all tracks");
+        if (SelectionTrack(tracks, 101) != 1 || SelectionTrack(tracks, 103) != 3 ||
+            SelectionTrack(tracks, 999) != null)
+            throw new Exception("Clip track selection");
+        var view = new TimelineView(null!, _ => { }, new(), new(), new(), new(), new());
+        view.Load(null, tracks, new(60, 1));
+        view.selectedClips.Add(101);
+        view.PrimaryClip = 101;
+        view.PaintSelection();
+        if (view.SelectedTrack != 1) throw new Exception("Clip did not select its track");
+        view.HighlightTrack(3);
+        view.SelectClips(false);
+        if (view.SelectedTrack != 3 || view.PrimaryClip != null || view.SelectedClipCount != 0)
+            throw new Exception("Manual track selection did not replace clip selection");
         Console.WriteLine("TIMELINE_TARGET_UNIT_OK");
     }
 

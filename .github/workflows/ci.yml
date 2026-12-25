@@ -27,20 +27,20 @@ jobs:
             platform: linux
             distro: ubuntu
             arch: x64
-            runner: ubuntu-24.04
+            runner: warp-ubuntu-latest-x64-4x
             triplet: x64-linux
           - name: macOS
             platform: macos
             distro: macos
             arch: arm64
-            runner: macos-26
+            runner: warp-macos-26-arm64-6x
             triplet: arm64-osx
             container: ''
           - name: Windows
             platform: windows
             distro: windows
             arch: x64
-            runner: windows-2025-vs2026
+            runner: warp-windows-2025-vs2026-x64-4x
             triplet: x64-windows
             container: ''
 
@@ -115,8 +115,8 @@ jobs:
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-          $asset = "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip"
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01"
+          $asset = "ffmpeg-n8.1.4-45-gf8dfad3613-win64-gpl-shared-8.1.zip"
           $dir = Join-Path $env:RUNNER_TEMP "ffmpeg-prebuilt"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Invoke-WebRequest -Uri "$base/checksums.sha256" -OutFile "$dir\checksums.sha256"
@@ -352,7 +352,7 @@ jobs:
           OAK_REQUIRE_GPU: ${{ matrix.distro == 'debian' && '1' || '0' }}
         run: |
           run_suite() {
-            xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace --locked &
+            xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --workspace --locked -- --test-threads=1 --nocapture &
             TEST_PID=$!
             # The watchdog inherits the step's stdout/stderr; detach it so
             # it cannot keep the runner's I/O pipes open after the step
@@ -395,7 +395,7 @@ jobs:
           # offending test's native stack lands in the log) before killing
           # the suite.
           run_suite() {
-            cargo test --workspace --locked &
+            cargo test --workspace --locked -- --test-threads=1 --nocapture &
             TEST_PID=$!
             (
               sleep 900

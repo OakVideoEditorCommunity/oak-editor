@@ -69,7 +69,7 @@ internal sealed partial class Workspace
         if (clip.MediaStart is long origin)
         {
             long frame = checked(Convert(origin) + shift);
-            Change(() => document.PasteWithCaptions(seq.Id, frame, insert, before, after));
+            Change(() => document.PasteWithCaptions(seq.Id, frame, insert, before, after, timeline.SelectedTrack));
         }
         else Change(() => document.ReplaceCaptions(seq.Id, before, after));
     }

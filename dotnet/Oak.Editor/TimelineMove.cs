@@ -125,6 +125,7 @@ internal sealed partial class TimelineView
         }
         foreach (var (id, entry) in cueButtons) PaintCue(entry.Button, selectedCues.Contains(id));
         if (PrimaryClip is { } primary && !selectedClips.Contains(primary)) PrimaryClip = null;
+        if (SelectionTrack(snapshot, PrimaryClip) is ulong selected) HighlightTrack(selected);
         foreach (var (id, button) in clipButtons)
         {
             bool main = PrimaryClip == id;
