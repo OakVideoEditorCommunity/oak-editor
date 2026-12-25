@@ -253,6 +253,13 @@ jobs:
         run: |
           ! ldd quercus-engine/target/release/libquercus_engine.so | grep -E 'libav(codec|format|device|util|filter|swscale|swresample)'
 
+      - name: Refresh the ARM64 NativeAOT runtime package
+        if: matrix.rid == 'linux-arm64'
+        shell: bash
+        run: |
+          dotnet nuget locals http-cache --clear
+          rm -rf "${NUGET_PACKAGES:-$HOME/.nuget/packages}/runtime.linux-arm64.microsoft.dotnet.ilcompiler"
+
       - name: Publish NativeAOT editor (Linux)
         if: matrix.platform == 'linux'
         shell: bash
