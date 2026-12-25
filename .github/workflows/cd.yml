@@ -134,7 +134,10 @@ jobs:
         shell: pwsh
         run: |
           choco install nsis -y --no-progress
-          "MAKENSIS=makensis" >> $env:GITHUB_ENV
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { $nsis = "C:\Program Files\NSIS\makensis.exe" }
+          if (-not (Test-Path $nsis)) { throw "makensis.exe not found" }
+          "MAKENSIS=$nsis" >> $env:GITHUB_ENV
 
       - name: Build and test the speech backend (Arch)
         if: matrix.distro == 'arch'
