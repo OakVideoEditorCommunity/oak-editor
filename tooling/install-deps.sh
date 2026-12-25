@@ -169,7 +169,7 @@ case "$(uname -s)" in
 				libxkbcommon-devel libxkbcommon-x11-devel
 					wayland-protocols-devel wayland-devel libplacebo-devel
 				xorg-x11-server-Xvfb xorg-x11-xauth gdb file dejavu-sans-fonts
-				rpm-build librsvg2-tools
+				rpm-build librsvg2-tools patchelf
 				libva-devel libdrm-devel libvpl-devel
 			)
 			if ! run "${SUDO[@]}" dnf install -y --setopt=install_weak_deps=False \
@@ -188,7 +188,7 @@ case "$(uname -s)" in
 				mesa vulkan-headers vulkan-icd-loader \
 				libxkbcommon libxkbcommon-x11 wayland-protocols wayland libplacebo \
 				xorg-server-xvfb xorg-xauth gdb file ttf-dejavu \
-				librsvg \
+				librsvg patchelf \
 				ffnvcodec-headers libva libdrm libvpl
 		else
 			echo "Unsupported Linux distribution (need apt-get, dnf or pacman)." >&2
