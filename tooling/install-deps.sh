@@ -93,7 +93,7 @@ case "$(uname -s)" in
 		;;
 	Linux)
 		if command -v apt-get >/dev/null; then
-		run "${SUDO[@]}" apt-get update
+		run timeout -k 30s 5m "${SUDO[@]}" apt-get update
 		# One list for every apt-based distro (Debian/Ubuntu/openKylin).
 		# Codec libraries are deliberately absent: they are built from
 		# source by tooling/ffmpeg/build-deps.sh. libva/libdrm stay —
@@ -133,7 +133,9 @@ case "$(uname -s)" in
 		done
 		installed=false
 		for attempt in 1 2 3 4 5; do
-			if run "${SUDO[@]}" apt-get install -y -o Acquire::Retries=10 "${AVAILABLE[@]}"; then
+			if run timeout -k 30s 5m "${SUDO[@]}" apt-get install -y \
+				-o Acquire::Retries=10 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+				"${AVAILABLE[@]}"; then
 				installed=true
 				break
 			fi
