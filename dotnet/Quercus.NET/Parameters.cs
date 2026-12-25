@@ -141,7 +141,11 @@ public sealed unsafe partial class EditorSession
     {
         CheckEditableParameter(graph, node);
         var fields = Parameters(graph, node);
-        var field = fields.Single(p => p.Id == id && p.Element == element);
+        var field = fields.SingleOrDefault(p => p.Id == id && p.Element == element);
+        if (field == null && id == "args_in" && element >= 1 &&
+            graph.Nodes.Any(n => n.Id == node && n.Type == TextType))
+            field = new(id, "Arguments", element, ParameterKind.Text, "", false, [], []);
+        if (field == null) throw new ArgumentException("Missing parameter");
         if (time.HasValue && (!field.Animatable || !Enum.IsDefined(mode)))
             throw new ArgumentException("Invalid keyframe");
         if (field.Options.Count > 0 && field.Kind == ParameterKind.Combo &&

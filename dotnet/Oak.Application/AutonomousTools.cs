@@ -42,6 +42,7 @@ public sealed partial class AutonomousTools
         previous = Snapshot();
         RegisterTimeline();
         RegisterClips();
+        RegisterTitles();
         RegisterEffects();
         RegisterSound();
     }
@@ -277,8 +278,8 @@ public sealed partial class AutonomousTools
             document.ApplyProposal(plan, revision);
             return new JsonObject { ["frame"] = plan.Frame };
         });
-        Register("title_add", "Insert a title between start and end seconds. Omit track for a free video lane. Only use a free range.",
-            """{"type":"object","properties":{"track":{"type":"string"},"start":{"type":"number"},"end":{"type":"number"},"text":{"type":"string","minLength":1}},"required":["start","end","text"],"additionalProperties":false}""", true, a =>
+        Register("title_add", "Insert a title between start and end seconds. Omit track for a free video lane. Only use a free range. Optional inputs cover position, size, font, alignment, outline, glow and caption motion.",
+            "{\"type\":\"object\",\"properties\":{\"track\":{\"type\":\"string\"},\"start\":{\"type\":\"number\"},\"end\":{\"type\":\"number\"},\"text\":{\"type\":\"string\",\"minLength\":1}" + TitleOptionalSchema + "},\"required\":[\"start\",\"end\",\"text\"],\"additionalProperties\":false}", true, a =>
         {
             ulong? track = a.ContainsKey("track") ? Id(a, "track") : null;
             long start = Frame(a, "start"), end = Frame(a, "end");
@@ -290,10 +291,9 @@ public sealed partial class AutonomousTools
                 if (lane.Blocks.Any(b => b.IsClip && FrameTime.Count(b.Start, sequence.FrameRate) < end &&
                     FrameTime.Count(b.End, sequence.FrameRate) > start)) throw new JsonException();
             }
-            var prior = before.SelectMany(t => t.Blocks).Select(b => b.Id).ToHashSet();
-            document.PlaceTitle(sequence.Id, track, start, end, a["text"]!.GetValue<string>());
-            var added = document.Tracks(sequence.Id).SelectMany(t => t.Blocks).Single(b => b.IsClip && !prior.Contains(b.Id));
-            return new JsonObject { ["clip"] = added.Id.ToString(CultureInfo.InvariantCulture) };
+            ulong added = document.PlaceTitle(sequence.Id, track, start, end,
+                a["text"]!.GetValue<string>(), TitleCreationParameters(a));
+            return new JsonObject { ["clip"] = added.ToString(CultureInfo.InvariantCulture) };
         });
     }
 }

@@ -17,6 +17,7 @@ if (args is ["--export", var exportSource, var destination, .. var remaining] &&
 if (args is ["--shadertoy", var shaderWorker]) { OpenFxChecks.Shadertoy(shaderWorker); return; }
 if (args is ["--ofx", var worker]) { OpenFxChecks.Run(worker); return; }
 if (args is ["--layout"]) { Layout.Print(); return; }
+if (args is ["--assistant-text", var titleRoot]) { TitleParameterChecks.Run(titleRoot); return; }
 if (args is ["--legacy-gain", var legacyFile]) { AudioEffectChecks.Legacy(legacyFile); return; }
 if (args is ["--graph", var graphFile]) { GraphChecks.Run(graphFile); return; }
 if (args is ["--proxy", var inputFile, var blueFile]) { ProxyChecks.Run(inputFile, blueFile); return; }
@@ -56,6 +57,7 @@ var dir = Directory.CreateTempSubdirectory("oak-sdk-");
 try
 {
     AutonomousChecks.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "assistant")).FullName);
+    TitleParameterChecks.Run(Directory.CreateDirectory(Path.Combine(dir.FullName, "assistant-title")).FullName);
     var file = Path.Combine(dir.FullName, "剪辑 🎬.ove");
     const string name = "素材 · 序列一 🎬";
     Expect<InvalidDataException>(() => EditorSession.Open(file).Dispose());
