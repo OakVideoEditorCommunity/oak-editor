@@ -293,6 +293,8 @@ jobs:
           export AVALONIA_LICENSE="$(dirname "$(dotnet/WaylandBackend/prepare.sh)")/licence.md"
           useradd -m builder
           mkdir -p target/arch
+          install -m644 "$AVALONIA_LICENSE" target/arch/licence.md
+          export AVALONIA_LICENSE="$PWD/target/arch/licence.md"
           chown -R builder:builder target
           runuser -u builder -- env HOME=/home/builder AVALONIA_LICENSE="$AVALONIA_LICENSE" \
             dotnet/package/arch.sh dotnet/Oak.Editor "$PWD/target/arch"
