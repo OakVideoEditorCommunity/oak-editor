@@ -1,5 +1,6 @@
 using Oak.Application;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -157,5 +158,48 @@ public sealed class AiSettingsTests : IDisposable
         Assert.Equal("environment-model", resolved.Model);
         Assert.Equal("environment-secret", resolved.CredentialFor(resolved.Endpoint));
         Assert.DoesNotContain("environment-secret", resolved.ToString());
+    }
+
+    [Fact]
+    public void EnforcesAssistantHistoryKeyLimitOnResolvedEndpoints()
+    {
+        const string prefix = "https://example.invalid/";
+        const string suffix = "/chat/completions";
+        int maxBaseLength = AssistantHistory.MaxKeyBytes - prefix.Length - suffix.Length;
+        string atLimit = prefix + new string('a', maxBaseLength);
+        string overLimit = atLimit + "a";
+        string overLimitFull = overLimit + suffix;
+        string overLimitPercentEncoded = prefix + new string('é', 2724);
+        string overUriLimit = prefix + new string('a', 65486);
+        string escapedOverFileLimit = prefix + new string('&', 11000);
+
+        var resolved = Assistant.ResolveEndpoint(atLimit);
+        Assert.Equal(AssistantHistory.MaxKeyBytes, Encoding.UTF8.GetByteCount(resolved.AbsoluteUri));
+        Assert.EndsWith("/models", Assistant.ResolveModelsEndpoint(atLimit).AbsoluteUri, StringComparison.Ordinal);
+
+        var settings = new AiSettings(atLimit, "manual-model", "saved-secret", resolved.AbsoluteUri);
+        AiSettingsStore.Save(File, settings);
+        var loaded = AiSettingsStore.Read(File);
+        Assert.Equal(resolved.AbsoluteUri, loaded.Endpoint.AbsoluteUri);
+        Assert.Empty(new AssistantHistory(Path.Combine(root, "history"), "project", loaded.Endpoint.AbsoluteUri).List());
+
+        foreach (string invalid in new[] { overLimit, overLimitFull, overLimitPercentEncoded, overUriLimit })
+        {
+            var error = Assert.Throws<ArgumentException>(() => Assistant.ResolveEndpoint(invalid));
+            Assert.Equal("OAK_AI_BASE_URL", error.Message);
+            Assert.Throws<ArgumentException>(() => Assistant.ResolveModelsEndpoint(invalid));
+        }
+
+        string blockedFile = Path.Combine(root, "blocked-ai-settings.json");
+        Assert.Throws<ArgumentException>(() => AiSettingsStore.Save(blockedFile, new AiSettings(overLimit, "manual-model")));
+        Assert.False(System.IO.File.Exists(blockedFile));
+        Assert.Throws<ArgumentException>(() => AiSettingsStore.Save(blockedFile, new AiSettings(escapedOverFileLimit, "manual-model")));
+        Assert.False(System.IO.File.Exists(blockedFile));
+
+        System.IO.File.WriteAllText(File, $$"""{"version":1,"baseUrl":"{{overLimit}}","model":"manual-model","apiKey":"secret","apiKeyEndpoint":"{{overLimitFull}}"}""");
+        var fallback = AiSettingsStore.Read(File);
+        Assert.Equal("", fallback.BaseUrl);
+        Assert.Equal(Assistant.DefaultModel, fallback.Model);
+        Assert.Empty(fallback.ApiKey);
     }
 }

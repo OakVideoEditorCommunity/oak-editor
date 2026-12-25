@@ -133,4 +133,20 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.Throws<ArgumentException>(() => history.Append(null, Turn("\ud800")));
         Assert.Empty(history.List());
     }
+
+    [Fact]
+    public void MatchesResolvedEndpointKeyLimit()
+    {
+        const string prefix = "https://example.invalid/";
+        const string suffix = "/chat/completions";
+        string atLimit = Assistant.ResolveEndpoint(prefix + new string('a', AssistantHistory.MaxKeyBytes - prefix.Length - suffix.Length)).AbsoluteUri;
+        Assert.Equal(AssistantHistory.MaxKeyBytes, System.Text.Encoding.UTF8.GetByteCount(atLimit));
+
+        var store = History("project", atLimit);
+        var saved = store.Append(null, Turn("hello", "world"));
+        Assert.Equal(saved.Id, Assert.Single(store.List()).Id);
+
+        Assert.Throws<ArgumentException>(() => History("project", new string('a', AssistantHistory.MaxKeyBytes + 1)));
+        Assert.Throws<ArgumentException>(() => History(new string('p', AssistantHistory.MaxKeyBytes + 1), atLimit));
+    }
 }

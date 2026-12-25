@@ -111,6 +111,10 @@ public sealed unsafe partial class EditorSession
             if (source.Reversed) amount = slip ? -amount : Length(0, delta) + -amount;
             return source.Offset + amount;
         }
+        // Reversed clips anchor their start frame at media_in + length, so a
+        // tail resize shifts media_in opposite to the length change.
+        PrecisionTime TailOffset(PrecisionSource source, long delta) =>
+            source.Reversed ? source.Offset + -Length(0, delta) : source.Offset;
         long MediaFrame(PrecisionTime time)
         {
             var frames = time * new PrecisionTime(rate.Numerator, rate.Denominator);
@@ -161,8 +165,8 @@ public sealed unsafe partial class EditorSession
             {
                 long end = head ? checked(b.End - delta) : checked(b.End + delta);
                 var source = Source(b);
-                var media = head && !source.Generated && !source.Still
-                    ? MovedOffset(source, delta, slip: false) : source.Offset;
+                var media = source.Generated || source.Still ? source.Offset :
+                    head ? MovedOffset(source, delta, slip: false) : TailOffset(source, delta);
                 Check(b, b.Start, end, media);
                 foreach (var after in row.Skip(index + 1))
                 {
@@ -173,10 +177,14 @@ public sealed unsafe partial class EditorSession
                     if (following.Generated && !moving.Contains(after.Id))
                         CheckTitleRange(rate, after.Start + shift, after.End + shift);
                 }
-                var list = new List<Action>();
+                var list = new List<Action>
+                {
+                    () => RunEdit(EditOperation.RippleTrimClip, new() { a = b.Id, new_frame = end }, "")
+                };
+                // Apply the final head offset after the tail shrink so reversed
+                // tail-trim compensation does not shift media_in a second time.
                 if (head && !source.Generated && !source.Still)
                     list.Add(() => RunEdit(EditOperation.SlipClip, new() { a = b.Id, new_frame = MediaFrame(media) }, ""));
-                list.Add(() => RunEdit(EditOperation.RippleTrimClip, new() { a = b.Id, new_frame = end }, ""));
                 edits = [.. list];
                 Require(mutated.Add(b.Id));
             }
@@ -187,7 +195,7 @@ public sealed unsafe partial class EditorSession
                 var right = head ? b : row[index + 1];
                 Require(left.End == right.Start && mutated.Add(left.Id) && mutated.Add(right.Id));
                 long cut = checked(left.End + delta);
-                Check(left, left.Start, cut, Source(left).Offset);
+                Check(left, left.Start, cut, TailOffset(Source(left), delta));
                 Check(right, cut, right.End, MovedOffset(Source(right), delta, slip: false));
                 affected.Add(left.Id);
                 affected.Add(right.Id);
@@ -204,7 +212,7 @@ public sealed unsafe partial class EditorSession
                 {
                     var left = row[index - 1];
                     Require(left.End == b.Start);
-                    Check(left, left.Start, start, Source(left).Offset);
+                    Check(left, left.Start, start, TailOffset(Source(left), delta));
                     affected.Add(left.Id);
                 }
                 if (index + 1 < row.Length)

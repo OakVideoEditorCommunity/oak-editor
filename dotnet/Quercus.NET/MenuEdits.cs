@@ -9,12 +9,27 @@ public sealed unsafe partial class EditorSession
         if (CurrentSequence != sequence) SelectSequence(sequence);
     }
 
+    internal static ulong[] IntegralSelection(IReadOnlyList<TimelineTrack> tracks, Rational rate, IEnumerable<ulong> selected)
+    {
+        var ids = selected.ToHashSet();
+        return new ClipMove(0, rate, ClipMove.Spans(tracks, rate, ids), ids, tracks: tracks)
+            .Moving.Select(span => span.Id).ToArray();
+    }
+
+    private ulong[] IntegralSelection(ulong sequence, IEnumerable<ulong> selection, bool followLinks)
+    {
+        var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
+        var tracks = Tracks(sequence);
+        var ids = ResolveSelection(tracks, selection, followLinks ? LinkedBlocks : _ => []);
+        return IntegralSelection(tracks, rate, ids);
+    }
+
     public void CopyTimeline(ulong sequence, ulong[] selection, bool followLinks = true)
     {
         ActivateSequence(sequence);
         // Wire clipboard timestamps use frames. Reject non-integral bounds
         // before Cut can remove the originals or a paste can shorten them.
-        var ids = PlanMove(sequence, selection, followLinks).Moving.Select(span => span.Id).ToArray();
+        var ids = IntegralSelection(sequence, selection, followLinks);
         var copy = new QuercusClipboardClip[ids.Length];
         clipboard = [];
         fixed (ulong* blocks = ids)
@@ -74,7 +89,7 @@ public sealed unsafe partial class EditorSession
             or EditOperation.DuplicateClips or EditOperation.AddDefaultTransition))
             throw new ArgumentException(nameof(op));
         if (op is EditOperation.DuplicateClips or EditOperation.NestClips)
-            _ = PlanMove(sequence, ids);
+            _ = IntegralSelection(sequence, ids, followLinks: false);
         var output = new ulong[ids.Length];
         fixed (ulong* input = ids, result = output)
             RunEdit(op, new() {
