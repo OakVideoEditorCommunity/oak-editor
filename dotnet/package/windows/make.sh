@@ -29,7 +29,7 @@ sha256sum -c "$src/ffmpeg.sha256"
 cp ff/*/bin/{*.dll,ffmpeg.exe,ffprobe.exe} stage/
 cp ff/*/LICENSE.txt stage/LICENSE-FFmpeg.txt
 cp "$src"/LICENSE stage/LICENSE-Oak.txt
-cp "$src"/engine/LICENSE stage/LICENSE-Quercus.txt
+cp "$src"/quercus-engine/LICENSE stage/LICENSE-Quercus.txt
 rm -f stage/oak-opp-reader.exe
 cp "$src"/dotnet/artifacts/desktop/* stage/
 if [[ -n ${OAK_OPP_READER:-} ]]; then

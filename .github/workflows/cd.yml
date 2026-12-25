@@ -271,8 +271,8 @@ jobs:
         run: |
           mkdir -p target/release
           ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/oak-editor
-          ln -sf ../../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
-          ln -sf ../../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
+          ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
+          ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
           tooling/package/build-deb.sh 0.6.0-beta-rc1 "${{ matrix.distro }}"
 
       - name: Package Fedora release
@@ -281,8 +281,8 @@ jobs:
         run: |
           mkdir -p target/release icons
           ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/oak-editor
-          ln -sf ../../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
-          ln -sf ../../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
+          ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
+          ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
           cp assets/app-icon.png icons/icon.png
           tooling/package/build-rpm.sh 0.6.0-beta-rc1
 
@@ -290,7 +290,7 @@ jobs:
         if: matrix.distro == 'arch'
         shell: bash
         run: |
-          export AVALONIA_LICENSE="$(dotnet/WaylandBackend/prepare.sh)/licence.md"
+          export AVALONIA_LICENSE="$(dirname "$(dotnet/WaylandBackend/prepare.sh)")/licence.md"
           dotnet/package/arch.sh dotnet/Oak.Editor "$PWD/target/arch"
           package=$(ls target/arch/*.pkg.tar.zst | head -1)
           bsdtar -tf "$package" | grep -qx 'usr/lib/oak-editor/libquercus_speech.so'
