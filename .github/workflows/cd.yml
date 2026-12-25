@@ -295,9 +295,17 @@ jobs:
           mkdir -p target/arch
           install -m644 "$AVALONIA_LICENSE" target/arch/licence.md
           export AVALONIA_LICENSE="$PWD/target/arch/licence.md"
+          rsp=dotnet/Oak.Editor/obj/Release/net10.0/linux-x64/native/oak-editor.ilc.rsp
+          runtime=$(grep -Eo 'microsoft[.]netcore[.]app[.]runtime[.]nativeaot[.]linux-x64/[0-9.]+' "$rsp" | sort -u)
+          mapfile -t assets < <(grep -Eo '(skiasharp|harfbuzzsharp)[.]nativeassets[.]linux/[0-9.]+' dotnet/Oak.Editor/obj/project.assets.json | sort -u)
+          export NUGET_PACKAGES="$PWD/target/nuget"
+          for dependency in "$runtime" "${assets[@]}"; do
+            mkdir -p "$NUGET_PACKAGES/$dependency"
+            cp -a "/root/.nuget/packages/$dependency/." "$NUGET_PACKAGES/$dependency/"
+          done
           chown -R builder:builder target
-          runuser -u builder -- env HOME=/home/builder AVALONIA_LICENSE="$AVALONIA_LICENSE" \
-            dotnet/package/arch.sh dotnet/Oak.Editor "$PWD/target/arch"
+          runuser -u builder -- env HOME=/home/builder NUGET_PACKAGES="$NUGET_PACKAGES" \
+            AVALONIA_LICENSE="$AVALONIA_LICENSE" dotnet/package/arch.sh dotnet/Oak.Editor "$PWD/target/arch"
           package=$(ls target/arch/*.pkg.tar.zst | head -1)
           bsdtar -tf "$package" | grep -qx 'usr/lib/oak-editor/libquercus_speech.so'
           bsdtar -tf "$package" | grep -qx 'usr/lib/oak-editor/libwhisper.so.1'
