@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: OakVideoEditorCommunity/quercus-engine
-          ref: 22b17f0333a35dddced7037223b568f69c56de85
+          ref: 711f8e3ff74b711941c273a273bbfc3b41d23ad6
           path: engine
           persist-credentials: false
 
@@ -111,8 +111,8 @@ jobs:
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-          $asset = "ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip"
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01"
+          $asset = "ffmpeg-n8.1.4-45-gf8dfad3613-win64-gpl-shared-8.1.zip"
           $dir = Join-Path $env:RUNNER_TEMP "ffmpeg-prebuilt"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Invoke-WebRequest -Uri "$base/checksums.sha256" -OutFile "$dir\checksums.sha256"

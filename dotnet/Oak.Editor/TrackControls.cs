@@ -16,6 +16,9 @@ internal sealed partial class TimelineView
     private HashSet<ulong> targets = [];
     internal event Action<ulong, TrackSwitch, bool>? SwitchTrack;
 
+    internal static ulong? SelectionTrack(IEnumerable<TimelineTrack> tracks, ulong? clip) => clip is ulong id
+        ? tracks.FirstOrDefault(track => track.Blocks.Any(block => block.Id == id))?.Id : null;
+
     private HashSet<ulong> ExclusionsFor(ulong sequence)
     {
         if (!targetExclusions.TryGetValue(sequence, out var set)) targetExclusions[sequence] = set = [];

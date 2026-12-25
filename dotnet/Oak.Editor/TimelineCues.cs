@@ -46,6 +46,8 @@ internal sealed partial class TimelineView
             Focus();
             SelectClips(false);
             selectedCues.Add(cue.Id);
+            if (snapshot.FirstOrDefault(item => item.Media == TrackMedia.Subtitle && item.Index == track) is { } lane)
+                HighlightTrack(lane.Id);
             CaptionTarget?.Invoke(track);
             PaintCue(button, true);
         }

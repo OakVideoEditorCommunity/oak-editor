@@ -22,6 +22,7 @@ if (args is ["--legacy-gain", var legacyFile]) { AudioEffectChecks.Legacy(legacy
 if (args is ["--graph", var graphFile]) { GraphChecks.Run(graphFile); return; }
 if (args is ["--proxy", var inputFile, var blueFile]) { ProxyChecks.Run(inputFile, blueFile); return; }
 if (args is ["--peaks", var waveFile]) { TrackChecks.Peaks(waveFile); return; }
+if (args is ["--paste-targets", var pasteFile]) { TrackChecks.PasteTargets(pasteFile); return; }
 if (args is ["--capture", var captureFile]) { RecordingChecks.Run(captureFile); return; }
 if (args is ["--track-mixer", var trackFile]) { TrackAudioSessionTests.Run(); TrackMixerChecks.Run(Path.GetFullPath(trackFile)); return; }
 if (args is ["--audio", var audioFile]) { AudioChecks.Run(Path.GetFullPath(audioFile)); return; }

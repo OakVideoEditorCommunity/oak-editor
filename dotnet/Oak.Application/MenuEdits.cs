@@ -34,21 +34,21 @@ public sealed partial class ProjectDocument
         Change(() => session.PlaceSequence(host, source, target, start, frames));
     }
     public void CopyTimeline(ulong sequence, ulong[] ids) => session.CopyTimeline(sequence, ids, followLinks: false);
-    public void PasteWithCaptions(ulong sequence, long frame, bool insert, Captions before, Captions after) =>
+    public void PasteWithCaptions(ulong sequence, long frame, bool insert, Captions before, Captions after, ulong? targetTrack = null) =>
         Change(() =>
         {
             session.BeginEditGroup("Paste clips and captions");
             try
             {
                 session.ReplaceCaptions(sequence, before, after);
-                session.PasteTimeline(sequence, frame, insert);
+                session.PasteTimeline(sequence, frame, insert, targetTrack);
             }
             catch { session.FinishEditGroup(false); throw; }
             session.FinishEditGroup(true);
         });
 
-    public void PasteTimeline(ulong sequence, long frame, bool insert) =>
-        Change(() => session.PasteTimeline(sequence, frame, insert));
+    public void PasteTimeline(ulong sequence, long frame, bool insert, ulong? targetTrack = null) =>
+        Change(() => session.PasteTimeline(sequence, frame, insert, targetTrack));
     public void ClipCommand(ulong sequence, ulong[] ids, EditOperation op, string name = "", double speed = 1) =>
         ClipCommand(sequence, ids, op, name, speed, 0.5m);
 

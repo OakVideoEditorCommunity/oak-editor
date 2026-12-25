@@ -42,6 +42,41 @@ public class TrackTests
     }
 
     [Fact]
+    public void PastePreservesGapsFromTheLowestMatchingTrack()
+    {
+        TimelineTrack[] tracks =
+        [
+            new(4, TrackMedia.Audio, 3, [], false, false, false),
+            new(3, TrackMedia.Audio, 2, [], true, false, false),
+            new(2, TrackMedia.Audio, 1, [], false, false, false),
+            new(1, TrackMedia.Audio, 0, [], false, false, false),
+            new(5, TrackMedia.Video, 0, [], false, false, false)
+        ];
+        QuercusClipboardClip[] clips =
+        [
+            new() { kind = (int)TrackMedia.Audio, track_index = 3, length_ts = 10 },
+            new() { kind = (int)TrackMedia.Video, track_index = 0, length_ts = 10 },
+            new() { kind = (int)TrackMedia.Audio, track_index = 1, length_ts = 10 }
+        ];
+        // A2 and A4 straddle a locked lane. Shifting to A1 instead lands on it.
+        Assert.Equal(2UL, EditorSession.ValidatePaste(tracks, clips, 0, 2));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.ValidatePaste(tracks, clips, 0, 1));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.ValidatePaste(tracks, clips, 0, 4));
+    }
+
+    [Fact]
+    public void PasteChecksEndFrameOfEveryRetargetedClip()
+    {
+        TimelineTrack[] tracks = [new(1, TrackMedia.Audio, 0, [], false, false, false)];
+        QuercusClipboardClip[] clips =
+        [
+            new() { kind = (int)TrackMedia.Audio, length_ts = 1 },
+            new() { kind = (int)TrackMedia.Audio, start_ts = 1, length_ts = 1 }
+        ];
+        Assert.Throws<OverflowException>(() => EditorSession.ValidatePaste(tracks, clips, long.MaxValue - 1, 1));
+    }
+
+    [Fact]
     public void OnlyUnlockedTargetedMediaClips()
     {
         TimelineTrack[] tracks =
