@@ -33,7 +33,7 @@ jobs:
             platform: macos
             distro: macos
             arch: arm64
-            runner: warp-macos-26-arm64-4x
+            runner: warp-macos-26-arm64-6x
             triplet: arm64-osx
             container: ''
           - name: Windows
