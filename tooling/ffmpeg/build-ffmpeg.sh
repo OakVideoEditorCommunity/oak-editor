@@ -88,6 +88,14 @@ fi
 
 # --- Configure flags --------------------------------------------------------
 
+# Some Vulkan SDKs no longer expose the portability-subset macro used by
+# FFmpeg 8.1. Its official extension name is stable, so use the string literal
+# when the SDK omits the macro.
+if ! grep -q 'VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME' /usr/include/vulkan/vulkan_core.h 2>/dev/null; then
+	sed -i.bak 's/VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME/"VK_KHR_portability_subset"/g' \
+		"$SRC/libavutil/hwcontext_vulkan.c" && rm -f "$SRC/libavutil/hwcontext_vulkan.c.bak"
+fi
+
 # Resolve the external libraries against the private prefix FIRST (they
 # are all there); the system pkg-config path stays appended for the
 # driver/OS interface probes below (libva, vdpau, libdrm, ffnvcodec).
@@ -168,7 +176,7 @@ if [ -d /usr/local/cuda ] || pkg-config --exists ffnvcodec 2>/dev/null; then
 else
 	echo "  - nvdec/nvenc/cuda (no ffnvcodec headers)"
 fi
-if have_pkg libvpl; then
+if have_pkg vpl; then
 	FLAGS+=(--enable-libvpl)
 	echo "  + Intel QSV (libvpl)"
 else

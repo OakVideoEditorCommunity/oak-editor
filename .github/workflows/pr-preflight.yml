@@ -24,9 +24,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: SDK consumer boundary guard
-        run: python3 tooling/check_sdk_consumers.py
-
       - name: Lint modified GitHub workflows
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

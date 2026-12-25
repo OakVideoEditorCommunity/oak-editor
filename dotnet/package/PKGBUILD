@@ -1,0 +1,23 @@
+# NativeAOT desktop editor, assembled by arch.sh.
+pkgname=oak-editor
+conflicts=('oak-editor-nativeaot')
+replaces=('oak-editor-nativeaot')
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Oak Video Editor'
+arch=('x86_64')
+url='https://github.com/OakVideoEditorCommunity/oak-editor'
+license=('GPL-3.0-or-later')
+options=('!debug' '!strip')
+depends=('glibc' 'libgcc' 'libstdc++' 'alsa-lib' 'libpipewire' 'libx11'
+         'sndio' 'bzip2' 'numactl' 'libva' 'libvdpau' 'libdrm' 'libplacebo'
+         'libxkbcommon' 'libglvnd' 'vulkan-icd-loader' 'wayland' 'icu'
+         'fontconfig' 'freetype2' 'xz' 'zlib' 'dbus' 'libsecret')
+optdepends=('ffmpeg: proxy creation' 'xdg-desktop-portal: file selection')
+if [[ -f payload/usr/lib/oak-editor/libquercus_speech.so ]]; then
+    depends+=(ggml)
+    optdepends+=("ggml-vulkan: recommended Vulkan acceleration for Whisper transcription" "ggml-cuda: CUDA speech recognition")
+fi
+package() {
+    cp -a "$startdir/payload/usr" "$pkgdir/"
+}

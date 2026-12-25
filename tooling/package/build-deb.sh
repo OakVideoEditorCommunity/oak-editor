@@ -15,10 +15,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-# Build the .deb by hand: stage the release binaries + resources, compute
+# Build the .deb by hand: stage the NativeAOT editor + resources, compute
 # the FULL runtime dependency set with dpkg-shlibdeps (Debian-family names
 # of the build distro), and pack with dpkg-deb. Run from the repo root
-# after `cargo build --release`.
+# after `Oak.Editor/publish.sh`.
 #
 # Usage: tooling/package/build-deb.sh <version> [<variant>]
 #   <variant> marks the build distro in the package version and file name:
@@ -40,10 +40,16 @@ rm -rf "$STAGING"
 mkdir -p "$STAGING/usr/bin" "$STAGING/usr/share/applications" \
 	"$STAGING/usr/share/icons/hicolor/512x512/apps" "$STAGING/usr/share/oak/i18n" \
 	"$STAGING/usr/share/oak/icons" \
-	"$STAGING/usr/share/icons/hicolor/scalable/apps" "$STAGING/DEBIAN"
+	"$STAGING/usr/share/icons/hicolor/scalable/apps" \
+	"$STAGING/usr/lib/oak-editor" "$STAGING/usr/share/licenses/oak-editor" "$STAGING/DEBIAN"
 
-install -m755 target/release/oak-editor target/release/oak-cli target/release/quercus-worker \
+install -m755 target/release/oak-editor target/release/quercus-worker \
 	"$STAGING/usr/bin/"
+install -m755 target/release/libquercus_engine.so "$STAGING/usr/lib/oak-editor/"
+patchelf --set-rpath '$ORIGIN/../lib/oak-editor' \
+	"$STAGING/usr/bin/oak-editor" "$STAGING/usr/bin/quercus-worker"
+install -m644 LICENSE "$STAGING/usr/share/licenses/oak-editor/LICENSE"
+install -m644 quercus-engine/LICENSE "$STAGING/usr/share/licenses/oak-editor/LICENSE-Quercus"
 install -m644 packaging/oak.desktop "$STAGING/usr/share/applications/oak.desktop"
 if [ -f icons/icon.png ]; then
 	install -m644 icons/icon.png "$STAGING/usr/share/icons/hicolor/512x512/apps/oak.png"
@@ -115,9 +121,10 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: Oak Team
 Depends: $DEPS
+Recommends: libggml-vulkan | ggml-vulkan, mesa-vulkan-drivers | vulkan-icd
 Description: Oak Video Editor — a free, open-source non-linear video editor
- Oak is a non-linear video editor written in Rust (OpenFX plug-in host,
- proxy editing, multicam, hardware decoding).
+ Oak is a NativeAOT non-linear video editor with an OpenFX plug-in host,
+ proxy editing, multicam and hardware decoding.
 EOF
 
 dpkg-deb --root-owner-group --build "$STAGING" "target/release/oak-editor_${DEB_VERSION}_${ARCH}.deb"

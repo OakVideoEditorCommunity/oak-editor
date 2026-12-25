@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}我的账号 · Oak 远程项目库{% endblock %}
+{% block content %}
+<h1>我的账号</h1>
+<section class="card">
+  <p>用户名:<b>{{ username }}</b></p>
+  <p class="muted">数据库:{{ dbname }} @ {{ host }}:{{ port }}</p>
+  <p class="muted">在 Oak 客户端登录时输入你的用户名和密码即可;客户端会向服务端换取连接串,再凭你的密码直连数据库。</p>
+</section>
+<section class="card">
+  <h2>修改密码</h2>
+  <form method="post" action="{{ url_for('web.change_password') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>当前密码<input type="password" name="old_password" required></label>
+    <label>新密码(8-64 位)<input type="password" name="new_password" required></label>
+    <label>再次输入新密码<input type="password" name="new_password2" required></label>
+    <button type="submit">修改</button>
+  </form>
+</section>
+{% endblock %}

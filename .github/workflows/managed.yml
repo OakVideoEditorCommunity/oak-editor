@@ -1,0 +1,205 @@
+name: Managed SDK and application
+
+on:
+  push:
+    paths:
+      - 'dotnet/**'
+      - 'assets/i18n/**'
+      - 'ai/schema/tools/**'
+      - '.github/workflows/managed.yml'
+  pull_request:
+    paths:
+      - 'dotnet/**'
+      - 'assets/i18n/**'
+      - 'ai/schema/tools/**'
+      - '.github/workflows/managed.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: managed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Managed unit tests (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [warp-ubuntu-latest-x64-4x, warp-windows-2025-vs2026-x64-4x, warp-macos-26-arm64-6x]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore Oak.UnitTests --locked-mode
+      - run: dotnet test Oak.UnitTests -c Release --no-restore
+      - name: Exercise Linux SDK export checks
+        if: runner.os == 'Linux'
+        run: python3 -B Oak.SdkTests/test-exports.py
+
+  desktop:
+    name: NativeAOT editor (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows, rid: win-x64, runner: warp-windows-2025-vs2026-x64-4x }
+          - { platform: macos, rid: osx-arm64, runner: warp-macos-26-arm64-6x }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.114'
+      - name: Publish native desktop editor
+        working-directory: dotnet
+        shell: bash
+        run: |
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet --version
+          dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=${{ matrix.rid }} -o artifacts/desktop -p:RestoreLockedMode=true -p:PublishAotUsingRuntimePack=true
+      - uses: actions/checkout@v7
+        with:
+          repository: OakVideoEditorCommunity/quercus-engine
+          ref: 909d6f72f12634bcb39b480641a2a093f56a910b
+          path: engine
+          persist-credentials: false
+
+      - name: Set up MSVC (Windows)
+        if: matrix.platform == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure MSVC linker (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          # Git for Windows ships /usr/bin/link.exe (a Unix tool) and it
+          # shadows MSVC's link.exe even after msvc-dev-cmd. Pin the real
+          # linker for cargo.
+          $linker = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x64\link.exe"
+          if (-not (Test-Path $linker)) { throw "MSVC link.exe not found: $linker" }
+          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$linker" >> $env:GITHUB_ENV
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ matrix.platform == 'windows' && 'stable-x86_64-pc-windows-msvc' || 'stable' }}
+
+      - name: Install system dependencies (Linux/macOS)
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: tooling/install-deps.sh
+
+      - name: Install prebuilt FFmpeg (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01"
+          $asset = "ffmpeg-n8.1.4-45-gf8dfad3613-win64-gpl-shared-8.1.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg-prebuilt"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -Uri "$base/checksums.sha256" -OutFile "$dir\checksums.sha256"
+          $line = Select-String -Path "$dir\checksums.sha256" -Pattern ([regex]::Escape($asset) + "\s*$") | Select-Object -First 1
+          if (-not $line) { throw "no checksum for $asset" }
+          $expected = $line.Line.Split()[0].ToLowerInvariant()
+          Invoke-WebRequest -Uri "$base/$asset" -OutFile "$dir\$asset"
+          $actual = (Get-FileHash "$dir\$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line.Line | Set-Content "$env:GITHUB_WORKSPACE/ffmpeg.sha256" -Encoding ascii
+          if ($actual -ne $expected) { throw "FFmpeg checksum mismatch" }
+          $root = "$env:GITHUB_WORKSPACE\engine\.cache"
+          Remove-Item "$root\ffmpeg", "$root\ffmpeg-extract" -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive -Path "$dir\$asset" -DestinationPath "$root\ffmpeg-extract" -Force
+          $inner = Get-ChildItem "$root\ffmpeg-extract" -Directory | Select-Object -First 1
+          Move-Item $inner.FullName "$root\ffmpeg"
+
+      - name: Install pkg-config (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          C:\msys64\usr\bin\pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-pkgconf
+          "PKG_CONFIG=C:\msys64\ucrt64\bin\pkgconf.exe" >> $env:GITHUB_ENV
+
+      - name: Cache FFmpeg (macOS)
+        if: matrix.platform == 'macos'
+        uses: actions/cache@v4
+        with:
+          path: engine/.cache/ffmpeg
+          key: oak-desktop-ffmpeg-arm64-${{ hashFiles('engine/tooling/ffmpeg/build-ffmpeg.sh', 'engine/tooling/ffmpeg/build-deps.sh') }}
+
+      - name: Build shared FFmpeg (macOS)
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          if [[ ! -f .cache/ffmpeg/.build-complete || ! -f .cache/ffmpeg/lib/pkgconfig/libavcodec.pc ]]; then
+            tooling/ffmpeg/build-ffmpeg.sh --shared
+          fi
+
+      - name: Configure build environment
+        shell: bash
+        run: |
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            ffmpeg="$GITHUB_WORKSPACE/engine/.cache/ffmpeg"
+            echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
+            echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+            echo "OCIO_RS_ENABLE_REAL=1" >> "$GITHUB_ENV"
+            echo "OCIO_RS_LINK=static" >> "$GITHUB_ENV"
+            echo "CC=cl" >> "$GITHUB_ENV"
+            echo "CXX=cl" >> "$GITHUB_ENV"
+            echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+          else
+            ffmpeg="$PWD/.cache/ffmpeg"
+            echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
+            echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+            echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+            echo "DYLD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
+            bash tooling/ocio-env.sh >> "$GITHUB_ENV"
+          fi
+
+      - name: Cache Quercus engine artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+          shared-key: oak-managed-engine-${{ matrix.rid }}
+          cache-on-failure: true
+
+      - name: Build matching C ABI and worker
+        run: cargo build --locked -p quercus-engine
+      - name: Run editor and caption timeline on native window system
+        working-directory: dotnet
+        run: python3 Oak.Desktop/verify.py artifacts/desktop ../engine/target/debug
+
+      - name: Retain tested Windows binaries for local VM verification
+        if: matrix.platform == 'windows' && github.event_name == 'push' && github.ref == 'refs/heads/migration/avalonia-nativeaot'
+        uses: actions/upload-artifact@v7
+        with:
+          name: oak-vm-win-x64
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            dotnet/artifacts/desktop/*.exe
+            dotnet/artifacts/desktop/*.dll
+            LICENSE
+            engine/LICENSE
+            ffmpeg.sha256
+
+      - name: Verify Windows offline media replacement and timeline controls
+        if: matrix.platform == 'windows'
+        working-directory: dotnet
+        run: python3 Oak.Desktop/verify-tracks.py artifacts/desktop

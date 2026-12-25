@@ -93,7 +93,7 @@ case "$(uname -s)" in
 		;;
 	Linux)
 		if command -v apt-get >/dev/null; then
-		run "${SUDO[@]}" apt-get update
+		run timeout -k 30s 5m "${SUDO[@]}" apt-get update
 		# One list for every apt-based distro (Debian/Ubuntu/openKylin).
 		# Codec libraries are deliberately absent: they are built from
 		# source by tooling/ffmpeg/build-deps.sh. libva/libdrm stay —
@@ -114,19 +114,36 @@ case "$(uname -s)" in
 			libgl-dev libglvnd-dev libgl1-mesa-dev libgl1-mesa-dri
 			mesa-vulkan-drivers libvulkan-dev
 			libxkbcommon-dev libxkbcommon-x11-dev
+				wayland-protocols libwayland-dev libwayland-bin libplacebo-dev
 			xvfb gdb file fonts-dejavu-core icc-profiles-free
-			dpkg-dev librsvg2-bin patchelf
+			libicu-dev dpkg-dev librsvg2-bin patchelf
 			libva-dev libdrm-dev libvpl-dev
 		)
-		# A single unavailable package (e.g. pkgconf on openKylin, which
-		# ships pkg-config under its classic name) must not kill the whole
-		# install: degrade to installing the rest individually.
-		if ! run "${SUDO[@]}" apt-get install -y "${PKGS[@]}"; then
-			echo "Some packages are unavailable here; installing the rest individually" >&2
-			for pkg in "${PKGS[@]}"; do
-				"${SUDO[@]}" apt-get install -y "$pkg" >/dev/null 2>&1 ||
-					echo "skipping unavailable package: $pkg" >&2
-			done
+		# Filter names absent from the repository before starting the
+		# transaction (notably pkgconf/libvpl-dev on openKylin). Network or
+		# dependency failures still fail the whole install after retries;
+		# treating those as unavailable packages can silently drop cmake.
+		AVAILABLE=()
+		for pkg in "${PKGS[@]}"; do
+			if apt-cache show "$pkg" >/dev/null 2>&1; then
+				AVAILABLE+=("$pkg")
+			else
+				echo "skipping unavailable package: $pkg" >&2
+			fi
+		done
+		installed=false
+		for attempt in 1 2 3 4 5; do
+			if run timeout -k 30s 5m "${SUDO[@]}" apt-get install -y \
+				-o Acquire::Retries=10 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+				"${AVAILABLE[@]}"; then
+				installed=true
+				break
+			fi
+			sleep $((attempt * 10))
+		done
+		if ! "$installed"; then
+			echo "apt-get install failed after 5 attempts" >&2
+			exit 1
 		fi
 		# ffnvcodec headers (NVDEC for the project FFmpeg build) are NOT
 		# in Debian/Ubuntu apt under a stable name: `libffnvcodec-dev`
@@ -158,8 +175,9 @@ case "$(uname -s)" in
 				mesa-libGL-devel mesa-vulkan-drivers
 				vulkan-headers vulkan-loader-devel
 				libxkbcommon-devel libxkbcommon-x11-devel
+					wayland-protocols-devel wayland-devel libplacebo-devel
 				xorg-x11-server-Xvfb xorg-x11-xauth gdb file dejavu-sans-fonts
-				rpm-build librsvg2-tools
+				rpm-build librsvg2-tools patchelf
 				libva-devel libdrm-devel libvpl-devel
 			)
 			if ! run "${SUDO[@]}" dnf install -y --setopt=install_weak_deps=False \
@@ -176,10 +194,10 @@ case "$(uname -s)" in
 				autoconf autoconf-archive automake libtool gperf \
 				pipewire jack2 alsa-lib libpulse libsndfile \
 				mesa vulkan-headers vulkan-icd-loader \
-				libxkbcommon libxkbcommon-x11 \
+				libxkbcommon libxkbcommon-x11 wayland-protocols wayland libplacebo \
 				xorg-server-xvfb xorg-xauth gdb file ttf-dejavu \
-				librsvg \
-				ffnvcodec-headers libva libdrm libvpl
+				librsvg patchelf \
+				ffnvcodec-headers libva libdrm libvpl numactl
 		else
 			echo "Unsupported Linux distribution (need apt-get, dnf or pacman)." >&2
 			exit 1

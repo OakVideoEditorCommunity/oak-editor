@@ -1,0 +1,36 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+       background: #f4f6f8; color: #243; }
+.top { background: #1f5132; color: #fff; padding: 10px 0; }
+.top .wrap { display: flex; justify-content: space-between; align-items: center; }
+.brand { font-weight: 700; font-size: 18px; }
+.top a { color: #d7ead9; text-decoration: none; margin-left: 16px; font-size: 14px; }
+.top a:hover { color: #fff; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+main.wrap { padding-top: 24px; }
+h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 0; }
+.card { background: #fff; border: 1px solid #e2e8ee; border-radius: 10px;
+        padding: 18px 20px; margin-bottom: 18px; }
+label { display: block; margin: 10px 0 4px; font-size: 14px; color: #465; }
+input { width: 100%; padding: 8px 10px; border: 1px solid #cbd5dc; border-radius: 6px; font-size: 14px; }
+button { margin-top: 14px; padding: 8px 22px; border: 0; border-radius: 6px;
+         background: #1f5132; color: #fff; font-size: 14px; cursor: pointer; }
+button:hover { background: #2a6b42; }
+button.small { margin: 0; padding: 4px 10px; font-size: 13px; }
+button.warn { background: #a33; }
+.flash { background: #e7f4ea; border: 1px solid #b7dcc0; border-radius: 8px;
+         padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.flash.err { background: #fbeaea; border-color: #eab7b7; }
+.muted { color: #789; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #edf1f4; }
+code { background: #eef2f5; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+.badge.on { background: #dcf3e2; color: #1c6b31; }
+.badge.off { background: #f3dede; color: #933; }
+.ops form { display: inline-block; margin-right: 6px; }
+.inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline-form input { width: auto; flex: 1; min-width: 180px; }
+.inline-form button { margin-top: 0; }
+code.secret { display: inline-block; font-size: 18px; padding: 8px 14px;
+               letter-spacing: 1px; background: #fffbe8; border: 1px solid #e8ddab; }

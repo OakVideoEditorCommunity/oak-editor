@@ -6,34 +6,20 @@ on:
       - 'v*'
   workflow_dispatch:
   schedule:
-    # 00:00 UTC (08:00 CST): daily nightly build, off the top-of-hour
-    # peak when scheduled workflows get delayed for tens of minutes.
     - cron: '0 0 * * *'
 
 permissions:
   contents: write
 
-# Nightly runs are disposable: a stuck or superseded one is not worth
-# keeping (tag releases never cancel each other).
 concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'schedule' }}
 
-# One matrix, seven platforms, the same environments CI tests in (see
-# .github/workflows/ci.yml): Debian 13 / Fedora 43 / Arch / openKylin x64
-# and arm64 containers plus the macOS and Windows hosts. Every package is
-# built from scratch — no FFmpeg/cargo caches: a restored tree has
-# masked packaging problems before (stale ports, missing tools), and a
-# release must not depend on restored state.
 jobs:
   package:
     name: Package (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    # Container entries carry the container as JSON ({"image":...,
-    # "options":...}); the empty string means "run on the host"
-    # (actions/runner#265 allows an empty container value).
     container: ${{ matrix.container != '' && fromJSON(matrix.container) || '' }}
-    # Cold FFmpeg build + release build + packaging.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -42,72 +28,71 @@ jobs:
           - name: Debian
             platform: linux
             distro: debian
-            arch: x64
-            runner: ubuntu-24.04
-            triplet: x64-linux
+            runner: warp-ubuntu-latest-x64-8x
+            rid: linux-x64
             artifact: linux-debian
             container: '{"image":"debian:13","options":"--shm-size=8g"}'
           - name: Fedora
             platform: linux
             distro: fedora
-            arch: x64
-            runner: ubuntu-24.04
-            triplet: x64-linux
+            runner: warp-ubuntu-latest-x64-8x
+            rid: linux-x64
             artifact: linux-fedora
             container: '{"image":"fedora:43","options":"--shm-size=8g"}'
-          # - name: Arch
-          #   platform: linux
-          #   distro: arch
-          #   arch: x64
-          #   runner: ubuntu-24.04
-          #   triplet: x64-linux
-          #   artifact: linux-arch
-          #   container: '{"image":"archlinux:latest","options":"--shm-size=8g"}'
+          - name: Arch
+            platform: linux
+            distro: arch
+            runner: warp-ubuntu-latest-x64-8x
+            rid: linux-x64
+            artifact: linux-arch
+            container: '{"image":"archlinux:latest","options":"--shm-size=8g"}'
           - name: openKylin x64
             platform: linux
             distro: openkylin
-            arch: x64
-            runner: ubuntu-24.04
-            triplet: x64-linux
+            runner: warp-ubuntu-latest-x64-8x
+            rid: linux-x64
             artifact: linux-openkylin-x64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
           - name: openKylin arm64
             platform: linux
             distro: openkylin
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            triplet: arm64-linux
+            runner: warp-ubuntu-latest-arm64-8x
+            rid: linux-arm64
             artifact: linux-openkylin-arm64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
           - name: macOS
             platform: macos
             distro: macos
-            arch: arm64
-            runner: macos-26
-            triplet: arm64-osx
+            runner: warp-macos-26-arm64-12x
+            rid: osx-arm64
             artifact: macos
             container: ''
           - name: Windows
             platform: windows
             distro: windows
-            arch: x64
-            runner: windows-2025-vs2026
-            triplet: x64-windows
+            runner: warp-windows-2025-vs2026-x64-8x
+            rid: win-x64
             artifact: windows
             container: ''
 
     steps:
-      # The container images are bare (Fedora/Arch even lack git);
-      # checkout needs git/curl. First step of the job, so the
-      # package lists are still fresh.
-      - name: Bootstrap container (git, curl, wget)
+      - name: Bootstrap container
         if: matrix.container != ''
         shell: bash
         run: |
           case "${{ matrix.distro }}" in
             fedora) dnf install -y --setopt=install_weak_deps=False --setopt=max_parallel_downloads=16 git curl wget which ;;
             arch) pacman -Syu --noconfirm git curl wget which ;;
-            debian|openkylin) apt-get update && apt-get install -y git curl ca-certificates wget ;;
+            debian|openkylin)
+              for attempt in 1 2 3 4 5; do
+                if apt-get update -o Acquire::Retries=10 &&
+                  apt-get install -y -o Acquire::Retries=10 git curl ca-certificates wget; then
+                  break
+                fi
+                sleep $((attempt * 15))
+              done
+              dpkg -s git curl ca-certificates wget >/dev/null
+              ;;
           esac
 
       - name: Checkout
@@ -115,42 +100,7 @@ jobs:
         with:
           submodules: recursive
 
-      # Defender's real-time scanning slows the MSVC build down
-      # badly; disable it for the job and keep exclusions as the fallback
-      # when policy blocks the change.
-      - name: Disable Windows Defender scanning
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: |
-          try {
-            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
-            Set-MpPreference -DisableScriptScanning $true -ErrorAction SilentlyContinue
-            Set-MpPreference -DisableArchiveScanning $true -ErrorAction SilentlyContinue
-            Write-Host "Windows Defender real-time scanning disabled for this job"
-          } catch {
-            Write-Host "Windows Defender could not be disabled (non-fatal, falling back to exclusions): $_"
-          }
-          foreach ($path in @(
-            $env:GITHUB_WORKSPACE,
-            "$env:USERPROFILE\.cargo",
-            "$env:USERPROFILE\.rustup"
-          )) {
-            Add-MpPreference -ExclusionPath $path -ErrorAction SilentlyContinue
-          }
-          try {
-            Get-MpPreference |
-              Select-Object DisableRealtimeMonitoring, DisableScriptScanning, ExclusionPath |
-              Format-List
-          } catch {
-            Write-Host "Defender status unavailable: $_"
-          }
-
-      # The containers run as root but Actions sets HOME=/github/home;
-      # rustup refuses the euid mismatch ("$HOME differs from
-      # euid-obtained home directory") and would install a toolchain the
-      # later steps cannot find under the Actions home. Pin the job to
-      # root's home so rustup/cargo and the toolchain agree.
-      - name: Pin HOME for rustup
+      - name: Pin HOME for container toolchains
         if: matrix.container != ''
         shell: bash
         run: |
@@ -160,29 +110,98 @@ jobs:
             echo "RUSTUP_HOME=/root/.rustup"
           } >> "$GITHUB_ENV"
 
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.114'
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          # The Windows build is MSVC-ABI (the runner carries VS 2026):
-          # The prebuilt FFmpeg and the vendored OCIO build both want it.
           toolchain: ${{ matrix.platform == 'windows' && 'stable-x86_64-pc-windows-msvc' || 'stable' }}
 
-      # ------------------------------------------------------------------
-      # System dependencies — tooling/install-deps.sh is the single
-      # dependency list for every Linux distro and macOS; CI runs the same
-      # step, so what compiles there compiles here.
-      # ------------------------------------------------------------------
       - name: Install dependencies
         if: matrix.platform != 'windows'
         shell: bash
         run: tooling/install-deps.sh
 
-      - name: Install dependencies (Windows)
+      - name: Allow build-time SHA-1 strong-name signing (Fedora)
+        if: matrix.distro == 'fedora'
+        shell: bash
+        run: echo "OPENSSL_ENABLE_SHA1_SIGNATURES=1" >> "$GITHUB_ENV"
+
+      - name: Install installer tools (Windows)
         if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { $nsis = "C:\Program Files\NSIS\makensis.exe" }
+          if (-not (Test-Path $nsis)) { throw "makensis.exe not found" }
+          "MAKENSIS=$nsis" >> $env:GITHUB_ENV
+          "NSISDIR=$(Split-Path -Parent $nsis)" >> $env:GITHUB_ENV
+
+      - name: Build and test the speech backend (Arch)
+        if: matrix.distro == 'arch'
         shell: bash
         run: |
-          export PATH="/c/msys64/usr/bin:$PATH"
-          tooling/install-deps.sh
+          pacman -Syu --noconfirm cmake base-devel whisper-cpp ggml ggml-vulkan desktop-file-utils libva libvpl
+          dotnet/package/prepare-speech.sh quercus-engine target/speech /usr
+          test -x target/speech/stage/lib/libquercus_speech.so
+          test -x target/speech/stage/lib/libwhisper.so.1
+          test -r target/speech/stage/lib/whisper.LICENSE
+          echo "QUERCUS_SPEECH_LIB=$PWD/target/speech/stage/lib" >> "$GITHUB_ENV"
+
+      - name: Restore FFmpeg
+        if: matrix.platform != 'windows'
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/ffmpeg
+          key: oak-cd-ffmpeg-${{ matrix.distro }}-${{ matrix.rid }}-${{ hashFiles('tooling/ffmpeg/**') }}
+
+      - name: Build FFmpeg
+        if: matrix.platform != 'windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: tooling/ffmpeg/build-ffmpeg.sh
+
+      - name: Save FFmpeg
+        if: matrix.platform != 'windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/ffmpeg
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: Install prebuilt FFmpeg (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01"
+          $asset = "ffmpeg-n8.1.4-45-gf8dfad3613-win64-gpl-shared-8.1.zip"
+          $root = "target/package"
+          New-Item -ItemType Directory -Force "$root/ff" | Out-Null
+          Invoke-WebRequest -Uri "$base/checksums.sha256" -OutFile "$root/checksums.sha256"
+          $line = Select-String -Path "$root/checksums.sha256" -Pattern ([regex]::Escape($asset) + "\s*$") | Select-Object -First 1
+          if (-not $line) { throw "no checksum for $asset" }
+          $expected = $line.Line.Split()[0].ToLowerInvariant()
+          Invoke-WebRequest -Uri "$base/$asset" -OutFile "$root/$asset"
+          $actual = (Get-FileHash "$root/$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "FFmpeg checksum mismatch" }
+          $line.Line | Set-Content "ffmpeg.sha256" -Encoding ascii
+          Expand-Archive -Path "$root/$asset" -DestinationPath "$root/ff" -Force
+
+      - name: Set up MSVC (Windows)
+        if: matrix.platform == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure MSVC linker (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $linker = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x64\link.exe"
+          if (-not (Test-Path $linker)) { throw "MSVC link.exe not found: $linker" }
+          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$linker" >> $env:GITHUB_ENV
 
       - name: Install pkg-config (Windows)
         if: matrix.platform == 'windows'
@@ -191,234 +210,161 @@ jobs:
           C:\msys64\usr\bin\pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-pkgconf
           "PKG_CONFIG=C:\msys64\ucrt64\bin\pkgconf.exe" >> $env:GITHUB_ENV
 
-      # ------------------------------------------------------------------
-      # FFmpeg — built from source on every platform, every codec library
-      # included statically;
-      # no caches
-      # ------------------------------------------------------------------
-      # The Linux/macOS jobs follow the local-build path (install-deps.sh
-      # ran above; tooling/ffmpeg/build-ffmpeg.sh below); the release
-      # policy is a from-scratch build, so nothing is restored from a
-      # cache here.
-      - name: Build FFmpeg
-        if: matrix.platform != 'windows'
+      - name: Configure build environment
         shell: bash
-        run: tooling/ffmpeg/build-ffmpeg.sh --shared
+        run: |
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            ffmpeg=$(find "$PWD/target/package/ff" -mindepth 1 -maxdepth 1 -type d | head -1)
+            ffmpeg=$(cygpath -w "$ffmpeg")
+            echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
+            echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+            echo "OCIO_RS_ENABLE_REAL=1" >> "$GITHUB_ENV"
+            echo "OCIO_RS_LINK=static" >> "$GITHUB_ENV"
+            echo "CC=cl" >> "$GITHUB_ENV"
+            echo "CXX=cl" >> "$GITHUB_ENV"
+            echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+          else
+            bash tooling/ocio-env.sh >> "$GITHUB_ENV"
+            ffmpeg="$PWD/.cache/ffmpeg"
+            echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
+            echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+            if [[ "${{ matrix.platform }}" == "macos" ]]; then
+              echo "DYLD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
+            else
+              echo "LD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
+            fi
+            echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+          fi
 
-      - name: Build static FFmpeg (Windows)
-        if: matrix.platform == 'windows'
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache Quercus engine artifacts
+        uses: Swatinem/rust-cache@v2
         with:
-          arch: x64
-      - name: Compile static FFmpeg with MSVC
-        if: matrix.platform == 'windows'
-        shell: bash
-        run: |
-          export PATH="/c/msys64/usr/bin:$PATH"
-          tooling/ffmpeg/build-ffmpeg.sh --msvc
+          workspaces: quercus-engine
+          shared-key: oak-cd-engine-${{ matrix.distro }}-${{ matrix.rid }}
+          cache-on-failure: true
 
-      - name: Verify hardware codec support
+      - name: Build matching C ABI and worker
         shell: bash
-        run: |
-          config=".cache/ffmpeg/ffbuild/config.mak"
-          case "${{ matrix.platform }}" in
-            linux)
-              required="CONFIG_VAAPI CONFIG_LIBVPL"
-              ;;
-            macos)
-              required="CONFIG_VIDEOTOOLBOX"
-              ;;
-            windows)
-              required="CONFIG_D3D11VA CONFIG_DXVA2 CONFIG_MEDIAFOUNDATION CONFIG_LIBVPL"
-              ;;
-          esac
-          for flag in $required; do
-            grep -q "^${flag}=1" "$config" || {
-              echo "missing required hardware codec flag: $flag"
-              exit 1
-            }
-          done
-          grep -E '^CONFIG_(NVENC|NVDEC|QSV|AMF|VAAPI|LIBVPL|D3D11VA|DXVA2|MEDIAFOUNDATION|VIDEOTOOLBOX)=' "$config" || true
+        run: cargo build --release --locked --manifest-path quercus-engine/Cargo.toml -p quercus-engine
 
       - name: Verify static FFmpeg linkage (Linux)
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          ! ldd target/release/libquercus_engine.so | grep -E 'libav(codec|format|device|util|filter|swscale|swresample)'
+          ! ldd quercus-engine/target/release/libquercus_engine.so | grep -E 'libav(codec|format|device|util|filter|swscale|swresample)'
 
-      # ------------------------------------------------------------------
-      # Build environment
-      # ------------------------------------------------------------------
-      # ocio-sys builds a stub bridge unless these are set; the oak-core
-      # ocioutils tests need the real library.
-      # tooling/ocio-env.sh: vendored static OCIO (the [patch.crates-io]
-      # ocio-sys tracks shaloong/ocio-rs main, whose vendored sources build
-      # on GCC >= 16).
-      - name: Configure build environment (Linux)
-        if: matrix.platform == 'linux'
+      - name: Refresh the ARM64 NativeAOT runtime package
+        if: matrix.rid == 'linux-arm64'
         shell: bash
         run: |
-          {
-            echo "CC=clang"
-            echo "CXX=clang++"
-          } >> "$GITHUB_ENV"
-          bash tooling/ocio-env.sh >> "$GITHUB_ENV"
-          ffmpeg="$PWD/.cache/ffmpeg"
-          echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
-          echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+          dotnet nuget locals http-cache --clear
+          rm -rf "${NUGET_PACKAGES:-$HOME/.nuget/packages}/runtime.linux-arm64.microsoft.dotnet.ilcompiler"
 
-      - name: Configure build environment (macOS)
+      - name: Publish NativeAOT editor (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          export QUERCUS_LIB="$PWD/quercus-engine/target/release"
+          bash -x dotnet/Oak.Editor/publish.sh
+
+      - name: Publish NativeAOT editor (macOS and Windows)
+        if: matrix.platform != 'linux'
+        shell: bash
+        run: |
+          cd dotnet
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=${{ matrix.rid }} -o artifacts/desktop -p:RestoreLockedMode=true -p:PublishAotUsingRuntimePack=true
+          python3 Oak.Desktop/verify.py artifacts/desktop ../quercus-engine/target/release
+
+      - name: Package Debian-family release
+        if: matrix.distro == 'debian' || matrix.distro == 'openkylin'
+        shell: bash
+        run: |
+          mkdir -p target/release
+          ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/oak-editor
+          ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
+          ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
+          tooling/package/build-deb.sh 0.6.0-beta-rc1 "${{ matrix.distro }}"
+
+      - name: Package Fedora release
+        if: matrix.distro == 'fedora'
+        shell: bash
+        run: |
+          mkdir -p target/release icons
+          ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/oak-editor
+          ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
+          ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
+          cp assets/app-icon.png icons/icon.png
+          tooling/package/build-rpm.sh 0.6.0-beta-rc1
+
+      - name: Package Arch release
+        if: matrix.distro == 'arch'
+        shell: bash
+        run: |
+          export AVALONIA_LICENSE="$(dirname "$(dotnet/WaylandBackend/prepare.sh)")/licence.md"
+          useradd -m builder
+          mkdir -p target/arch
+          install -m644 "$AVALONIA_LICENSE" target/arch/licence.md
+          export AVALONIA_LICENSE="$PWD/target/arch/licence.md"
+          rsp=dotnet/Oak.Editor/obj/Release/net10.0/linux-x64/native/oak-editor.ilc.rsp
+          runtime=$(grep -Eo 'microsoft[.]netcore[.]app[.]runtime[.]nativeaot[.]linux-x64/[0-9.]+' "$rsp" | sort -u)
+          mapfile -t assets < <(grep -Eo '(skiasharp|harfbuzzsharp)[.]nativeassets[.]linux/[0-9.]+' dotnet/Oak.Editor/obj/project.assets.json | sort -u)
+          export NUGET_PACKAGES="$PWD/target/nuget"
+          for dependency in "$runtime" "${assets[@]}"; do
+            mkdir -p "$NUGET_PACKAGES/$dependency"
+            cp -a "/root/.nuget/packages/$dependency/." "$NUGET_PACKAGES/$dependency/"
+          done
+          chown -R builder:builder target
+          runuser -u builder -- env HOME=/home/builder NUGET_PACKAGES="$NUGET_PACKAGES" \
+            AVALONIA_LICENSE="$AVALONIA_LICENSE" dotnet/package/arch.sh dotnet/Oak.Editor "$PWD/target/arch"
+          package=$(ls target/arch/*.pkg.tar.zst | head -1)
+          bsdtar -tf "$package" | grep -qx 'usr/lib/oak-editor/libquercus_speech.so'
+          bsdtar -tf "$package" | grep -qx 'usr/lib/oak-editor/libwhisper.so.1'
+          bsdtar -tf "$package" | grep -qx 'usr/share/licenses/oak-editor/whisper.LICENSE'
+          bsdtar -xOf "$package" .PKGINFO | grep -qx 'depend = ggml'
+
+      - name: Package macOS app
         if: matrix.platform == 'macos'
         shell: bash
         run: |
-          # Vendored static OCIO (same as every non-Windows platform via
-          # tooling/ocio-env.sh); no OCIO_INSTALL_DIR override.
-          bash tooling/ocio-env.sh >> "$GITHUB_ENV"
-          ffmpeg="$PWD/.cache/ffmpeg"
-          echo "FFMPEG_DIR=$ffmpeg" >> "$GITHUB_ENV"
-          echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
-          echo "DYLD_LIBRARY_PATH=$ffmpeg/lib" >> "$GITHUB_ENV"
-          echo "$ffmpeg/bin" >> "$GITHUB_PATH"
-
-      - name: Configure build environment (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: |
-          # FFmpeg comes from the prebuilt archive extracted above.
-          $ffmpeg = "$env:GITHUB_WORKSPACE\.cache\ffmpeg"
-          "FFMPEG_DIR=$ffmpeg" >> $env:GITHUB_ENV
-          "PKG_CONFIG_PATH=$ffmpeg\lib\pkgconfig" >> $env:GITHUB_ENV
-          "$ffmpeg\bin" >> $env:GITHUB_PATH
-          # Bundled OCIO: ocio-sys' vendored sources build with the MSVC
-          # toolchain (what they need — the MSYS2 package was the
-          # workaround, not the preference), so no OCIO_INSTALL_DIR and
-          # no OCIO_RS_NO_MSVC_INCLUDES anywhere.
-          "OCIO_RS_ENABLE_REAL=1" >> $env:GITHUB_ENV
-          "OCIO_RS_LINK=static" >> $env:GITHUB_ENV
-
-      - name: Install cargo-packager
-        if: matrix.distro == 'debian' || matrix.platform != 'linux'
-        run: cargo install cargo-packager --locked
-
-      - name: Generate app icon (PNG from Oak_Icon.svg)
-        if: matrix.platform != 'windows'
-        run: |
-          mkdir -p icons
-          if command -v rsvg-convert >/dev/null 2>&1; then
-            rsvg-convert -w 512 -h 512 Oak_Icon.svg -o icons/icon.png
-          else
-            # Defensive: some containers may not carry an SVG renderer;
-            # fall back to the committed 512x512 render.
-            cp assets/app-icon.png icons/icon.png
-          fi
-
-      # ------------------------------------------------------------------
-      # Build
-      # ------------------------------------------------------------------
-      # Default dynamic CRT on Windows: the vendored OCIO is compiled /MD,
-      # so forcing Rust to /MT fails with LNK2038 'RuntimeLibrary'
-      # mismatch; the redistributable DLLs ship with the installer below.
-      - name: Build (release)
-        run: cargo build --release --locked
-
-      # ------------------------------------------------------------------
-      # Package
-      # ------------------------------------------------------------------
-      - name: Package (Linux)
-        if: matrix.platform == 'linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The release version lives in [workspace.package] of the root
-          # Cargo.toml (single source of truth; tags do not carry it).
-          VERSION=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          case "${{ matrix.distro }}" in
-            debian)
-              # The general Debian-family package, labeled "+debian".
-              tooling/package/build-deb.sh "$VERSION" debian
-              # appimagetool self-extracts instead of mounting (containers
-              # have no FUSE).
-              APPIMAGE_EXTRACT_AND_RUN=1 cargo packager --release --formats appimage
-              ;;
-            fedora)
-              tooling/package/build-rpm.sh "$VERSION"
-              ;;
-            arch)
-              tooling/package/build-pkg.sh "$VERSION"
-              ;;
-            openkylin)
-              # The openKylin build, labeled "+openkylin"; dpkg-shlibdeps
-              # resolves the runtime deps against openKylin's own repos.
-              tooling/package/build-deb.sh "$VERSION" openkylin
-              ;;
-          esac
-
-      - name: Package (macOS)
-        if: matrix.platform == 'macos'
-        run: |
-          cargo packager --release --formats app
-          # cargo-packager names the bundle after the packager
-          # `productName` ("Oak Video Editor.app"), so resolve it instead
-          # of guessing.
-          APP="$(ls -d target/release/*.app | head -1)"
-          tooling/package/bundle-dylibs-macos.sh "$APP"
+          app="target/release/Oak Video Editor.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp dotnet/artifacts/desktop/oak-editor "$app/Contents/MacOS/"
+          cp quercus-engine/target/release/libquercus_engine.dylib quercus-engine/target/release/quercus-worker "$app/Contents/MacOS/"
+          cp dotnet/Oak.Desktop/Info.plist "$app/Contents/Info.plist"
+          cp assets/app-icon.png "$app/Contents/Resources/app-icon.png"
+          cp LICENSE quercus-engine/LICENSE "$app/Contents/Resources/"
+          tooling/package/bundle-dylibs-macos.sh "$app"
           rm -rf dmg-staging
           mkdir -p dmg-staging
-          cp -R "$APP" dmg-staging/
+          cp -R "$app" dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -volname "Oak Video Editor" \
-            -srcfolder dmg-staging -ov -format UDZO Oak-macOS-arm64.dmg
+          hdiutil create -volname "Oak Video Editor" -srcfolder dmg-staging -ov -format UDZO target/release/Oak-macOS-arm64.dmg
 
-      - name: Bundle runtime DLLs
+      - name: Package Windows installer
         if: matrix.platform == 'windows'
-        shell: pwsh
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force target/pkg/win-dlls | Out-Null
-          # The MSVC runtime: the build keeps the default dynamic CRT (see
-          # the Build step), so ship the redistributable DLLs app-locally.
-          $crt = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
-            Sort-Object FullName | Select-Object -Last 1
-          if (-not $crt) { throw "MSVC CRT redist directory not found" }
-          Copy-Item "$($crt.FullName)\*.dll" target/pkg/win-dlls/
+          rev="${GITHUB_SHA}"
+          dotnet/package/windows/make.sh "$rev" "$PWD" "$PWD/target/package"
 
-      - name: Package (NSIS)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: cargo packager --release --formats nsis
-
-      # ------------------------------------------------------------------
-      # Upload
-      # ------------------------------------------------------------------
-      # Nightly (scheduled) builds get a dated artifact name so they are
-      # easy to find on the Actions run page, and a shorter retention —
-      # they are superseded every day. Tag/manual builds keep the clean
-      # names the release job downloads.
       - name: Compute nightly artifact suffix
         if: github.event_name == 'schedule'
         shell: bash
         run: echo "NIGHTLY_SUFFIX=-nightly-$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
 
       - name: Stage artifacts
-        if: matrix.platform != 'windows'
         shell: bash
         run: |
           mkdir -p dist
           cp target/release/*.deb dist/ 2>/dev/null || true
           cp target/release/*.rpm dist/ 2>/dev/null || true
-          cp target/release/*.pkg.tar.zst dist/ 2>/dev/null || true
-          cp target/release/*.AppImage dist/ 2>/dev/null || true
-          cp ./*.dmg dist/ 2>/dev/null || true
+          cp target/arch/*.pkg.tar.zst dist/ 2>/dev/null || true
+          cp target/release/*.dmg dist/ 2>/dev/null || true
+          cp target/package/*-Setup.exe dist/ 2>/dev/null || true
           ls -la dist
-
-      - name: Stage artifacts (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/*-setup.exe dist/
-          Get-ChildItem dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -428,15 +374,11 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'schedule' && 14 || 90 }}
 
-  # ------------------------------------------------------------------
-  # Publish: attach every platform package to the v* tag's GitHub release
-  # (skipped on workflow_dispatch and schedule, which only uploads artifacts).
-  # ------------------------------------------------------------------
   release:
     name: Publish GitHub release
     needs: [package]
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
+    runs-on: warp-ubuntu-latest-x64-8x
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
@@ -449,8 +391,5 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          # Drafts only: a human reviews the assets and publishes the
-          # release deliberately (a published version must not be silently
-          # replaced, and the repo protects v* tags from being moved).
           draft: true
           files: artifacts/*

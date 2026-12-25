@@ -1,0 +1,412 @@
+diff --git a/src/Avalonia.Wayland/Server/Persistent/IWSurface.cs b/src/Avalonia.Wayland/Server/Persistent/IWSurface.cs
+index 8783db8..5550991 100644
+--- a/src/Avalonia.Wayland/Server/Persistent/IWSurface.cs
++++ b/src/Avalonia.Wayland/Server/Persistent/IWSurface.cs
+@@ -16,6 +16,8 @@ internal interface IWSurface
+ {
+     /// <summary>Tears down all wayland-side resources and unregisters this surface.</summary>
+     void Disconnect();
++    void RequestSubsurfaceFrame(object key);
++    void UpdateSubsurface(object key, SubsurfaceState? state);
+
+     /// <summary>
+     /// Sets the cursor and refreshes the pointer cursor if this surface is focused.
+diff --git a/src/Avalonia.Wayland/Server/Persistent/WSurface.Subsurfaces.cs b/src/Avalonia.Wayland/Server/Persistent/WSurface.Subsurfaces.cs
+new file mode 100644
+index 0000000..d78862a
+--- /dev/null
++++ b/src/Avalonia.Wayland/Server/Persistent/WSurface.Subsurfaces.cs
+@@ -0,0 +1,137 @@
++using System;
++using System.Collections.Generic;
++using NWayland.Protocols.Viewporter;
++using NWayland.Protocols.Wayland;
++
++namespace Avalonia.Wayland.Server.Persistent;
++
++partial class WSurface
++{
++    private readonly Dictionary<object, SubsurfaceState> _wanted = new();
++    private readonly Dictionary<object, Child> _live = new();
++
++    private readonly HashSet<object> _pending = new();
++
++    public void RequestSubsurfaceFrame(object key)
++    {
++        // The video clock posts out of band, so a stale request must never
++        // resurrect a removed child or overwrite a pending layout update.
++        if (WlSurface == null || !_wanted.TryGetValue(key, out var state))
++            return;
++        if (!CanCommitOutOfBand || _pending.Contains(key))
++        {
++            _pending.Add(key);
++            return;
++        }
++        PresentChild(key, state);
++        WlSurface.Commit();
++    }
++
++    public void UpdateSubsurface(object key, SubsurfaceState? state)
++    {
++        if (state == null)
++        {
++            _wanted.Remove(key);
++            _pending.Remove(key);
++            if (_live.Remove(key, out var removed))
++                removed.Dispose();
++            return;
++        }
++        // A frame request with unchanged geometry may be the only change:
++        // an idle parent has no new UI buffer to trigger the pre-commit hook.
++        if (CanCommitOutOfBand && WlSurface != null && !_pending.Contains(key) &&
++            _wanted.TryGetValue(key, out var previous) && previous == state)
++        {
++            PresentChild(key, state);
++            WlSurface.Commit();
++            return;
++        }
++        _wanted[key] = state;
++        _pending.Add(key);
++    }
++
++    private void RestoreSubsurfaces()
++    {
++        _pending.UnionWith(_wanted.Keys);
++    }
++
++    private void PrepareSubsurfaces()
++    {
++        foreach (var key in _pending)
++            PresentChild(key, _wanted[key]);
++        _pending.Clear();
++    }
++
++    private void ReleaseSubsurfaces()
++    {
++        foreach (var child in _live.Values)
++            child.Dispose();
++        _live.Clear();
++    }
++
++    private void PresentChild(object key, SubsurfaceState state)
++    {
++        try
++        {
++            if (!_live.TryGetValue(key, out var child))
++            {
++                if (Globals?.Subcompositor == null || Globals.Viewporter == null)
++                    throw new NotSupportedException("Requires wl_subcompositor and wp_viewporter");
++                child = new Child(Globals.WlCompositor.CreateSurface(null), state.Fail);
++                _live.Add(key, child);
++                child.Role = Globals.Subcompositor.GetSubsurface(child.Surface, WlSurface!);
++                child.Viewport = Globals.Viewporter.GetViewport(child.Surface);
++                var empty = Globals.WlCompositor.CreateRegion();
++                child.Surface.SetInputRegion(empty);
++                empty.Destroy();
++                empty.Dispose();
++                child.Renderer = state.Factory(CurrentDisplay!.Handle, child.Surface.Handle);
++            }
++            var r = state.Bounds;
++            child.Role!.SetPosition(r.X, r.Y);
++            child.Viewport!.SetDestination(r.Width, r.Height);
++            var suggested = PixelSize.FromSize(state.FullSize, state.Scale);
++            var size = child.Renderer!.GetBufferSize(suggested);
++            if (size.Width <= 0 || size.Height <= 0)
++                throw new InvalidOperationException("Renderer returned an empty buffer");
++            var crop = state.Crop;
++            // Quantize both edges before subtracting to avoid exceeding the buffer.
++            static double Edge(double value, int limit) =>
++                Math.Round(Math.Clamp(value, 0, 1) * limit * 256) / 256;
++            double x = Edge(crop.X, size.Width), y = Edge(crop.Y, size.Height);
++            double w = Edge(crop.Right, size.Width) - x, h = Edge(crop.Bottom, size.Height) - y;
++            if (w <= 0 || h <= 0)
++                throw new InvalidOperationException("Empty viewport source");
++            child.Viewport.SetSource(new(x), new(y), new(w), new(h));
++            child.Renderer.Draw(suggested);
++            if (!child.Renderer.CommitsSurface)
++                child.Surface.Commit();
++        }
++        catch (Exception e)
++        {
++            if (_live.Remove(key, out var failed))
++                failed.Dispose();
++            state.Fail(e);
++        }
++    }
++
++    private sealed class Child(WlSurface surface, Action<Exception> report) : IDisposable
++    {
++        public readonly WlSurface Surface = surface;
++        public WlSubsurface? Role;
++        public WpViewport? Viewport;
++        public IWaylandSubsurfaceRenderer? Renderer;
++
++        public void Dispose()
++        {
++            try { Renderer?.Dispose(); }
++            catch (Exception error) { report(error); }
++            Viewport?.Destroy();
++            Viewport?.Dispose();
++            Role?.Destroy();
++            Role?.Dispose();
++            Surface.Destroy();
++            Surface.Dispose();
++        }
++    }
++}
+diff --git a/src/Avalonia.Wayland/Server/Persistent/WSurface.cs b/src/Avalonia.Wayland/Server/Persistent/WSurface.cs
+index 8378b82..d4fc69c 100644
+--- a/src/Avalonia.Wayland/Server/Persistent/WSurface.cs
++++ b/src/Avalonia.Wayland/Server/Persistent/WSurface.cs
+@@ -17,7 +17,7 @@ using NWayland.Protocols.XdgShell;
+
+ namespace Avalonia.Wayland.Server.Persistent;
+
+-class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
++partial class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
+ {
+     protected WaylandWorker Worker { get; }
+     protected WaylandConnection? Connection { get; private set; }
+@@ -192,6 +192,8 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
+             Viewport = globals.Viewporter!.GetViewport(WlSurface);
+         }
+
++        RestoreSubsurfaces();
++
+         // Re-apply the cached input region on (re)connect. It's double-buffered
+         // state, promoted by the next commit — which happens before the surface
+         // can receive any input.
+@@ -302,6 +304,7 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
+         else
+             WlSurface!.SetBufferScale(Math.Max(1, (int)Math.Ceiling(sceneInfo.Scaling)));
+
++        PrepareSubsurfaces();
+         _frameCallback = WlSurface!.Frame(new FrameListener(this));
+     }
+
+@@ -363,6 +366,7 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
+
+     public virtual void OnDisconnected()
+     {
++        ReleaseSubsurfaces();
+         Outputs.Clear();
+         LastPreferredBufferScale = null;
+         PreferredFractionalScale = null;
+diff --git a/src/Avalonia.Wayland/Server/Transient/WaylandCursorManager.cs b/src/Avalonia.Wayland/Server/Transient/WaylandCursorManager.cs
+index 5e1c9a5..651c7d0 100644
+--- a/src/Avalonia.Wayland/Server/Transient/WaylandCursorManager.cs
++++ b/src/Avalonia.Wayland/Server/Transient/WaylandCursorManager.cs
+@@ -85,7 +85,8 @@ partial class WaylandCursorManager : IDisposable
+         }
+
+         var surface = _compositor.CreateSurface(null);
+-        var wlBuffer =  WlBuffer.Import(this._display, null, buffer, true, null);
++        // libwayland-cursor owns these proxies until wl_cursor_theme_destroy.
++        var wlBuffer = WlBuffer.Import(_display, null, buffer, false, null);
+         surface.Attach(wlBuffer, 0, 0);
+         surface.Commit();
+
+diff --git a/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs b/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
+index 994ff92..acc6cb6 100644
+--- a/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
++++ b/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
+@@ -26,6 +26,7 @@ class WaylandGlobals
+     public event Action<uint>? GlobalRemoved;
+     public WlShm WlShm { get; }
+     public List<WlShm.FormatEnum> ShmFormats { get; } = new();
++    public WlSubcompositor? Subcompositor { get; }
+     public WlCompositor WlCompositor { get; }
+     public XdgWmBase XdgWmBase { get; }
+     public WlDataDeviceManager? DataDeviceManager { get; }
+@@ -146,6 +147,7 @@ class WaylandGlobals
+         DataDeviceManager = Bind<WlDataDeviceManager>(3, 3, null);
+         LinuxDmabuf = Bind<ZwpLinuxDmabufV1>(4, 4, null);
+         FractionalScaleManager = Bind<WpFractionalScaleManagerV1>(1, 1, null);
++        Subcompositor = Bind<WlSubcompositor>(1, 1, null);
+         Viewporter = Bind<WpViewporter>(1, 1, null);
+         TextInputManagerV3 = Bind<ZwpTextInputManagerV3>(1, 1, null);
+         XdgExporter = Bind<ZxdgExporterV2>(1, 1, null);
+@@ -196,6 +198,7 @@ class WaylandGlobals
+     public void Dispose()
+     {
+         InputDispatcher.Dispose();
++        CursorManager.Dispose();
+         Worker.PlatformGraphics.Reset();
+     }
+ }
+diff --git a/src/Avalonia.Wayland/WaylandSubsurfaceControl.cs b/src/Avalonia.Wayland/WaylandSubsurfaceControl.cs
+new file mode 100644
+index 0000000..ec6bece
+--- /dev/null
++++ b/src/Avalonia.Wayland/WaylandSubsurfaceControl.cs
+@@ -0,0 +1,145 @@
++using System;
++using System.Collections.Generic;
++using Avalonia.Controls;
++using Avalonia.Layout;
++using Avalonia.Rendering;
++using Avalonia.VisualTree;
++
++namespace Avalonia.Wayland;
++
++/// <summary>
++/// Renderer owned by one child surface on the Wayland worker. Attach a buffer
++/// and damage it in Draw. Do not dispatch the parent's
++/// queue, dispose borrowed pointers, or access UI objects from these callbacks.
++/// The factory, Draw and Dispose must never synchronously wait for the UI
++/// thread or change GL state or the current context, even temporarily.
++/// </summary>
++public interface IWaylandSubsurfaceRenderer : IDisposable
++{
++    /// <summary>Return the actual attached buffer size at buffer scale one.</summary>
++    PixelSize GetBufferSize(PixelSize suggestedSize);
++    /// <summary>True when Draw commits the surface, as Vulkan WSI does.</summary>
++    bool CommitsSurface { get; }
++    void Draw(PixelSize suggestedSize);
++}
++
++internal sealed record SubsurfaceState(PixelRect Bounds, Rect Crop, Size FullSize, double Scale,
++    Func<IntPtr, IntPtr, IWaylandSubsurfaceRenderer> Factory, Action<Exception> Fail);
++
++/// <summary>
++/// A rectangular, input-transparent video plane above the window's content.
++/// Use native popups for overlays. The factory receives the borrowed wl_display
++/// and child wl_surface for the renderer's lifetime, ending at Dispose.
++/// </summary>
++public sealed class WaylandSubsurfaceControl : Control
++{
++    private readonly object _key = new();
++    private Rect? _viewport;
++    private PresentationSource? _root;
++    private volatile WindowImpl? _window;
++    private SubsurfaceState? _last;
++    private readonly Func<IntPtr, IntPtr, IWaylandSubsurfaceRenderer> _factory;
++
++    public WaylandSubsurfaceControl(Func<IntPtr, IntPtr, IWaylandSubsurfaceRenderer> factory)
++    {
++        _factory = factory ?? throw new ArgumentNullException(nameof(factory));
++    }
++
++    public event Action<Exception>? Failed;
++
++    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
++    {
++        base.OnAttachedToVisualTree(e);
++        _root = (PresentationSource)e.PresentationSource;
++        _window = _root.PlatformImpl as WindowImpl;
++        LayoutUpdated += UpdateLayoutState;
++        EffectiveViewportChanged += OnViewport;
++        if (_window == null)
++            Failed?.Invoke(new NotSupportedException("Requires a Wayland top-level window"));
++        RequestFrame();
++    }
++
++    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
++    {
++        LayoutUpdated -= UpdateLayoutState;
++        EffectiveViewportChanged -= OnViewport;
++        _window?.SetSubsurface(_key, null);
++        _last = null;
++        _viewport = null;
++        _window = null;
++        _root = null;
++        base.OnDetachedFromVisualTree(e);
++    }
++
++    private void OnViewport(object? sender, EffectiveViewportChangedEventArgs args)
++    {
++        _viewport = args.EffectiveViewport;
++        Update(false);
++    }
++
++    private void UpdateLayoutState(object? sender, EventArgs args) => Update(false);
++
++    /// <summary>
++    /// Request a redraw from any thread using the last worker-side geometry.
++    /// No effect while detached. The producer should limit outstanding requests.
++    /// </summary>
++    public void RequestVideoFrame() => _window?.RequestSubsurfaceFrame(_key);
++
++    /// <summary>Schedule a new buffer from the UI thread.</summary>
++    public void RequestFrame()
++    {
++        VerifyAccess();
++        Update(true);
++    }
++
++    private void Update(bool force)
++    {
++        if (_window == null || _root?.RootVisual is not Visual root)
++            return;
++        SubsurfaceState? next = null;
++        if (IsEffectivelyVisible && this.TransformToVisual(root) is { } transform)
++        {
++            var full = new Rect(Bounds.Size);
++            var clip = _viewport is { } viewport ? full.Intersect(viewport) : full;
++            var r = clip.TransformToAABB(transform);
++            int x = (int)Math.Round(r.Left), y = (int)Math.Round(r.Top);
++            int width = (int)Math.Round(r.Right) - x, height = (int)Math.Round(r.Bottom) - y;
++            if (width > 0 && height > 0)
++                next = new(new PixelRect(x, y, width, height),
++                    new Rect(clip.X / full.Width, clip.Y / full.Height,
++                        clip.Width / full.Width, clip.Height / full.Height),
++                    full.Size, _window.RenderScaling, _factory, Report);
++        }
++        if (next != _last || (force && next != null))
++        {
++            _window.SetSubsurface(_key, _last = next);
++            InvalidateVisual();
++        }
++    }
++
++    private void Report(Exception error) =>
++        Threading.Dispatcher.UIThread.Post(() => Failed?.Invoke(error));
++}
++
++internal partial class WindowImpl
++{
++    private readonly Dictionary<object, SubsurfaceState> _children = new();
++
++    internal void SetSubsurface(object key, SubsurfaceState? state)
++    {
++        if (state == null)
++            _children.Remove(key);
++        else
++            _children[key] = state;
++        _surfaceProxy?.UpdateSubsurface(key, state);
++    }
++
++    internal void RequestSubsurfaceFrame(object key) =>
++        _surfaceProxy?.RequestSubsurfaceFrame(key, Server.WaylandDispatchPriority.Oob);
++
++    private void ReplaySubsurfaces()
++    {
++        foreach (var item in _children)
++            _surfaceProxy!.UpdateSubsurface(item.Key, item.Value);
++    }
++}
+diff --git a/src/Avalonia.Wayland/WindowImpl.Sink.cs b/src/Avalonia.Wayland/WindowImpl.Sink.cs
+index 4519e67..adec0f6 100644
+--- a/src/Avalonia.Wayland/WindowImpl.Sink.cs
++++ b/src/Avalonia.Wayland/WindowImpl.Sink.cs
+@@ -23,6 +23,7 @@ partial class WindowImpl
+             _surfaceProxy = _handle.Proxy;
+             Parent._handle = _handle;
+             Parent._surfaceProxy = _surfaceProxy;
++            Parent.ReplaySubsurfaces();
+
+             var initialBatch = _handle.BasicInitCompleted.GetAwaiter().GetResult();
+             _initialBatch = initialBatch;
+diff --git a/src/Avalonia.Wayland/WindowImpl.cs b/src/Avalonia.Wayland/WindowImpl.cs
+index 52c8e37..20d6833 100644
+--- a/src/Avalonia.Wayland/WindowImpl.cs
++++ b/src/Avalonia.Wayland/WindowImpl.cs
+@@ -20,7 +20,7 @@ namespace Avalonia.Wayland;
+ internal partial class WindowImpl : WindowBaseImpl, IWindowImpl, IWaylandOptionsToplevelImplFeature
+ {
+     private WaylandSurfaceCreateResult<WXdgTopLevelProxy>? _handle;
+-    private WXdgTopLevelProxy? _surfaceProxy;
++    private volatile WXdgTopLevelProxy? _surfaceProxy;
+     private WaylandTextInputMethod? _textInputMethod;
+     private bool _isActivated;
+     private Size _maxAutoSizeHint;

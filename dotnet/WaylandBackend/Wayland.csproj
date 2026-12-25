@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <AssemblyName>Avalonia.Wayland</AssemblyName>
+  <TargetFramework>net10.0</TargetFramework>
+  <Nullable>enable</Nullable>
+  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  <Version>12.2.2</Version>
+  <SignAssembly>true</SignAssembly>
+  <AssemblyOriginatorKeyFile>$(Src)/../build/avalonia.snk</AssemblyOriginatorKeyFile>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+ </PropertyGroup>
+ <ItemGroup>
+  <ProjectReference Include="generator/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
+  <Compile Include="$(Src)/Avalonia.X11/Dispatching/GlibDispatcherImplBase.cs"/>
+  <PackageReference Include="Avalonia" Version="12.2.2" ExcludeAssets="compile" GeneratePathProperty="true"/>
+  <Reference Include="$(PkgAvalonia)/lib/net10.0/*.dll"/>
+  <PackageReference Include="Avalonia.FreeDesktop" Version="12.2.2"/>
+  <PackageReference Include="NWayland" Version="0.11.0"/>
+  <Compile Include="$(Src)/Avalonia.Wayland/**/*.cs"/>
+  <Compile Include="$(Src)/Shared/RawEventGrouping.cs;$(Src)/Avalonia.X11/X11IconLoader.cs;$(Src)/Avalonia.X11/Selections/UriListHelper.cs;$(Src)/Avalonia.X11/Interop/Glib.cs"/>
+ </ItemGroup>
+</Project>

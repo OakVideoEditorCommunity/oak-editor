@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}首次初始化 · Oak 远程项目库{% endblock %}
+{% block content %}
+<h1>首次初始化</h1>
+<p class="muted">请输入初始化向导在<b>服务器本机控制台</b>打印的一次性口令(24 小时内有效)。</p>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>初始化口令
+    <input name="setup_token" required autocomplete="off" value="{{ token }}">
+  </label>
+  <label>管理员密码(8-64 位)
+    <input type="password" name="password" required>
+  </label>
+  <label>再次输入密码
+    <input type="password" name="password2" required>
+  </label>
+  <button type="submit">完成初始化</button>
+</form>
+{% endblock %}

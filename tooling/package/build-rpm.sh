@@ -18,7 +18,7 @@
 # Build the .rpm: stage into a buildroot and let rpmbuild's automatic
 # dependency discovery (find-requires) compute the Requires from the
 # binaries' NEEDED entries. Run from the repo root after
-# `cargo build --release`. Usage: tooling/package/build-rpm.sh <version>
+# `Oak.Editor/publish.sh`. Usage: tooling/package/build-rpm.sh <version>
 set -euo pipefail
 
 VERSION="${1:?usage: build-rpm.sh <version>}"
@@ -38,9 +38,15 @@ STAGE="$TOP/stage"
 mkdir -p "$STAGE/usr/bin" "$STAGE/usr/share/applications" \
 	"$STAGE/usr/share/icons/hicolor/512x512/apps" "$STAGE/usr/share/oak/i18n" \
 	"$STAGE/usr/share/oak/icons" \
-	"$STAGE/usr/share/icons/hicolor/scalable/apps"
-install -m755 target/release/oak-editor target/release/oak-cli target/release/quercus-worker \
+	"$STAGE/usr/share/icons/hicolor/scalable/apps" \
+	"$STAGE/usr/lib/oak-editor" "$STAGE/usr/share/licenses/oak-editor"
+install -m755 target/release/oak-editor target/release/quercus-worker \
 	"$STAGE/usr/bin/"
+install -m755 target/release/libquercus_engine.so "$STAGE/usr/lib/oak-editor/"
+patchelf --set-rpath '$ORIGIN/../lib/oak-editor' \
+	"$STAGE/usr/bin/oak-editor" "$STAGE/usr/bin/quercus-worker"
+install -m644 LICENSE "$STAGE/usr/share/licenses/oak-editor/LICENSE"
+install -m644 quercus-engine/LICENSE "$STAGE/usr/share/licenses/oak-editor/LICENSE-Quercus"
 install -m644 packaging/oak.desktop "$STAGE/usr/share/applications/oak.desktop"
 install -m644 icons/icon.png "$STAGE/usr/share/icons/hicolor/512x512/apps/oak.png"
 install -m644 Oak_Icon.svg "$STAGE/usr/share/icons/hicolor/scalable/apps/oak.svg"

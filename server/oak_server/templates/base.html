@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Oak 远程项目库{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <span class="brand">Oak 远程项目库</span>
+    <nav>
+      {% if session.get('admin') %}
+        <a href="{{ url_for('admin.home') }}">用户管理</a>
+        <a href="{{ url_for('admin.change_password') }}">管理员密码</a>
+        <a href="{{ url_for('web.logout') }}">退出</a>
+      {% elif session.get('user') %}
+        <a href="{{ url_for('web.home') }}">我的账号</a>
+        <a href="{{ url_for('web.logout') }}">退出</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

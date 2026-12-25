@@ -1,0 +1,140 @@
+diff --git a/src/Avalonia.Wayland/WaylandPlatformOptions.cs b/src/Avalonia.Wayland/WaylandPlatformOptions.cs
+--- a/src/Avalonia.Wayland/WaylandPlatformOptions.cs
++++ b/src/Avalonia.Wayland/WaylandPlatformOptions.cs
+@@ -15,0 +16,15 @@
++    internal Action? StopWorker;
++
++    /// <summary>
++    /// Stop and join the owned Wayland thread after the desktop lifetime returns.
++    /// Call once on the UI thread before native graphics libraries start unloading.
++    /// </summary>
++    public bool ShutdownWorker()
++    {
++        var stop = System.Threading.Interlocked.Exchange(ref StopWorker, null);
++        if (stop == null)
++            return false;
++        stop();
++        return true;
++    }
++
+diff --git a/src/Avalonia.Wayland/WaylandPlatform.cs b/src/Avalonia.Wayland/WaylandPlatform.cs
+--- a/src/Avalonia.Wayland/WaylandPlatform.cs
++++ b/src/Avalonia.Wayland/WaylandPlatform.cs
+@@ -65,0 +66 @@
++        options.StopWorker = worker.Stop;
+diff --git a/src/Avalonia.Wayland/Server/WaylandWorker.cs b/src/Avalonia.Wayland/Server/WaylandWorker.cs
+--- a/src/Avalonia.Wayland/Server/WaylandWorker.cs
++++ b/src/Avalonia.Wayland/Server/WaylandWorker.cs
+@@ -32,0 +33,43 @@
++    private readonly ManualResetEventSlim _stopping = new();
++
++    private bool _reconnecting;
++
++    private sealed class SyncListener : WlCallback.Listener
++    {
++        public bool Received;
++        protected override void Done(WlCallback eventSender, uint callbackData) => Received = true;
++    }
++
++    internal void SyncGlobals(WaylandConnection connection)
++    {
++        if (!_reconnecting)
++        {
++            connection.Queue.Roundtrip();
++            return;
++        }
++        // A replacement compositor may accept the socket without servicing it.
++        // Poll the shutdown fd too. Do not run pending jobs against partial globals.
++        var listener = new SyncListener();
++        using var callback = connection.Display.Sync(listener, connection.Queue);
++        while (!listener.Received)
++        {
++            if (_stopping.IsSet)
++                throw new OperationCanceledException();
++            var result = connection.DispatchQueueOrWakeup(connection.Queue, _wakeupFd.PollFd);
++            if (result == WaylandConnection.DispatchResult.Wakeup)
++                _wakeupFd.Clear();
++            if (result == WaylandConnection.DispatchResult.ConnectionReset)
++                throw new AvaloniaWaylandNetworkException("Connection lost during reconnect");
++        }
++    }
++
++    internal void Stop()
++    {
++        if (_thread == Thread.CurrentThread)
++            throw new InvalidOperationException("Cannot join Wayland from its worker");
++        _stopping.Set();
++        _wakeupFd.Set();
++        _thread?.Join();
++        _wakeupFd.Dispose();
++        _stopping.Dispose();
++    }
+@@ -125,0 +169,12 @@
++            catch (AvaloniaWaylandNetworkException) when (_reconnecting)
++            {
++                // The replacement server went away before publishing globals.
++                // Do not disconnect the same persistent objects a second time.
++                if (!_stopping.IsSet)
++                    _stopping.Wait(100);
++            }
++            catch (OperationCanceledException) when (_reconnecting && _stopping.IsSet)
++            {
++                connection.Dispose();
++                return;
++            }
+@@ -136,5 +191,8 @@
+-            foreach (var obj in _persistentObjects.ToList())
+-                obj.OnDisconnected();
+-            Compositor.Server.ResetAllGpuResources();
+-            _globals?.Dispose();
+-            _globals = null;
++            if (!_reconnecting)
++            {
++                foreach (var obj in _persistentObjects.ToList())
++                    obj.OnDisconnected();
++                Compositor.Server.ResetAllGpuResources();
++                _globals?.Dispose();
++                _globals = null;
++            }
+@@ -141,0 +200,5 @@
++            if (_stopping.IsSet)
++            {
++                connection.Dispose();
++                return;
++            }
+@@ -148,0 +212,2 @@
++                if (_stopping.IsSet)
++                    return;
+@@ -149,0 +215,5 @@
++                if (_stopping.IsSet)
++                {
++                    probe?.Dispose();
++                    return;
++                }
+@@ -151 +221,4 @@
+-                    Thread.Sleep(1000);
++                {
++                    if (_stopping.Wait(1000))
++                        return;
++                }
+@@ -153,0 +227 @@
++                    _reconnecting = true;
+@@ -182,0 +257,3 @@
++        if (_reconnecting)
++            _wakeupFd.Set();
++        _reconnecting = false;
+@@ -193 +270 @@
+-        while (true)
++        while (!_stopping.IsSet)
+@@ -199,0 +277,2 @@
++            if (_stopping.IsSet)
++                return;
+diff --git a/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs b/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
+--- a/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
++++ b/src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs
+@@ -142 +142 @@
+-        connection.Queue.Roundtrip();
++        worker.SyncGlobals(connection);
+@@ -175 +175 @@
+-        connection.Queue.Roundtrip();
++        worker.SyncGlobals(connection);
