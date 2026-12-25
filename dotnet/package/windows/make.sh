@@ -20,6 +20,9 @@ cd "$work"
 export TMPDIR="$work"
 export NSISDIR="${NSISDIR:-$work/nsis/usr/share/nsis}"
 makensis=${MAKENSIS:-$work/nsis/usr/bin/makensis}
+nsis_path() {
+    if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
+}
 mkdir -p stage
 test -f "$src/dotnet/artifacts/desktop/oak-editor.exe"
 rm -f stage/Oak.Desktop.exe
@@ -41,7 +44,8 @@ printf 'Oak %s\r\nhttps://github.com/OakVideoEditorCommunity/oak-editor\r\nhttps
 (for f in stage/*; do printf 'Delete "$INSTDIR\\%s"\n' "${f##*/}"; done) >delete.nsh
 name="oak-editor-$version-$rev-win-x64-Setup.exe"
 out="$work/$name"
-"$makensis" -V2 "-DREV=$rev" "-DVERSION=$pe_version" "-DDISPLAY_VERSION=$version" "-DOUTPUT=$out" \
-    "-DSTAGE=$work/stage" "-DICON=$work/oak.ico" "-DDELETE_LIST=$work/delete.nsh" "$base/oak.nsi"
+"$makensis" -V2 "-DREV=$rev" "-DVERSION=$pe_version" "-DDISPLAY_VERSION=$version" "-DOUTPUT=$(nsis_path "$out")" \
+    "-DSTAGE=$(nsis_path "$work/stage")" "-DICON=$(nsis_path "$work/oak.ico")" \
+    "-DDELETE_LIST=$(nsis_path "$work/delete.nsh")" "$base/oak.nsi"
 (cd "$work" && sha256sum "$name" >"$name.sha256")
 ls -lh "$out"

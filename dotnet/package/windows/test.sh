@@ -23,6 +23,10 @@ done
 [[ $make == *'OAK_OPP_READER does not exist'* ]]
 [[ $make == *'oak-opp-reader.exe was not provided'* ]]
 [[ $make == *'"-DVERSION=$pe_version"'* ]]
+[[ $make == *'cygpath -w "$1"'* ]]
+for path in '$out' '$work/stage' '$work/oak.ico' '$work/delete.nsh'; do
+    [[ $make == *"$(printf 'nsis_path "%s"' "$path")"* ]]
+done
 python3 - "$base/../../Oak.Desktop/Oak.Desktop.csproj" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
