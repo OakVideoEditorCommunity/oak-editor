@@ -1,7 +1,7 @@
 # Oak 视频编辑器
 
-[![CI](https://github.com/OakVideoEditorCommunity/oak/actions/workflows/ci.yml/badge.svg)](https://github.com/OakVideoEditorCommunity/oak/actions/workflows/ci.yml)
-[English](../README.new.md)
+[![CI](https://github.com/OakVideoEditorCommunity/oak-editor/actions/workflows/managed.yml/badge.svg)](https://github.com/OakVideoEditorCommunity/oak-editor/actions/workflows/managed.yml)
+[English](../../README.md)
 
 Oak 视频编辑器是面向 Windows、macOS 和 Linux 的**自由开源非线性视频编辑器**。
 
@@ -10,7 +10,7 @@ Oak 视频编辑器是面向 Windows、macOS 和 Linux 的**自由开源非线�
 > **注意：Oak 目前处于 alpha 阶段，稳定性有限。欢迎试用并反馈，但请自行承担使用风险。**
 
 <!-- 截图：主编辑界面（时间线 + 监视器） -->
-![主界面截图](../images/screenshot-main.png)
+![主界面截图](../imgs/screenshot.png)
 
 ## 功能特性
 
@@ -24,14 +24,10 @@ Oak 视频编辑器是面向 Windows、macOS 和 Linux 的**自由开源非线�
 - 硬件加速与批量导出（H.264/H.265、图像序列、音频）
 - 工程崩溃恢复与自动保存
 
-<!-- 截图：节点编辑器 -->
-![节点编辑器截图](../images/screenshot-node.png)
-
 ## 下载
 
-Windows、macOS、Linux 预编译包见 [Releases](https://github.com/OakVideoEditorCommunity/oak/releases) 页面。
-
-最新版本：[v0.4.2-alpha](https://github.com/OakVideoEditorCommunity/oak/releases/tag/v0.4.2-alpha)
+- [Oak 视频编辑器 v0.6.0](https://github.com/OakVideoEditorCommunity/oak-editor/releases/tag/v0.6.0)（Windows、macOS 和 Linux）
+- [Oak WebAdmin v0.1.1](https://github.com/OakVideoEditorCommunity/oak-webadmin/releases/tag/v0.1.1)（共享项目库管理） · [部署指南](https://github.com/OakVideoEditorCommunity/oak-webadmin/blob/v0.1.1/docs/DEPLOYMENT.md)
 
 ## 架构
 
@@ -47,9 +43,6 @@ Oak 拆分为若干可独立测试的组件，组件之间以**纯 C ABI** 为�
 
 这条 C ABI 边界让引擎可以被嵌入，也是后续将引擎按模块逐步用 Rust 重写的基础（见 [`riir.md`](plans/completed/riir.md)）。
 
-<!-- 架构图：组件与 ABI 布局 -->
-![架构图](../images/architecture.png)
-
 ## 命令行工具
 
 `oak-cli` 是一个独立的、纯 C ABI 的引擎消费者：
@@ -63,7 +56,7 @@ oak-cli transcode <输入> <输出>        # 媒体转码
 
 ## 从源码构建
 
-完整说明见 [`build.md`](build.md)（Windows/MSYS2、Linux Debian/Ubuntu/Fedora/Arch）和 [`build_macos.md`](build_macos.md)（macOS）。简要步骤：
+完整说明见 [`build.md`](build.md)（Windows/MSYS2、Linux Debian/Ubuntu/Fedora/Arch）和 [macOS 构建指南](build-csharp.md#windows-和-macos)。简要步骤：
 
 ```bash
 cmake -B build -G Ninja
@@ -83,7 +76,7 @@ ctest --test-dir build --output-on-failure
 
 ## 参与贡献
 
-欢迎贡献。请先阅读 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)，其中约定：
+欢迎贡献。请先阅读 [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)，其中约定：
 
 - 代码风格（命名规则，含**结构体 typedef 使用帕斯卡命名法**），
 - 所有测试必须使用 **Google Test** 编写，
@@ -93,4 +86,4 @@ ctest --test-dir build --output-on-failure
 
 ## 许可证
 
-Oak 视频编辑器是采用 [GNU 通用公共许可证第 3 版](../LICENSE) 授权的自由软件。
+Oak 视频编辑器是采用 [GNU 通用公共许可证第 3 版](../../LICENSE) 授权的自由软件。

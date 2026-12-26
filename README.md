@@ -76,7 +76,8 @@ Personal packs override system and bundled packs. On Linux the default personal 
 
 ## Download
 
-[v0.5.2](https://github.com/OakVideoEditorCommunity/oak/releases/tag/v0.5.2-alpha)
+- [Oak Video Editor v0.6.0](https://github.com/OakVideoEditorCommunity/oak-editor/releases/tag/v0.6.0) for Windows, macOS and Linux
+- [Oak WebAdmin v0.1.1](https://github.com/OakVideoEditorCommunity/oak-webadmin/releases/tag/v0.1.1) for shared project libraries · [Deployment guide](https://github.com/OakVideoEditorCommunity/oak-webadmin/blob/v0.1.1/docs/DEPLOYMENT.md#deployment-guide-english)
 
 ## Build Instructions
 
@@ -90,8 +91,8 @@ See the [Quercus engine repository](https://github.com/OakVideoEditorCommunity/q
 
 | Version | Theme | Core Deliverables |
 | :-- | :-- | :-- |
-| **0.5 (current)** | **Rust Rewrite** | Oak rewritten in Rust |
-| **0.6** | **Color, Audio & Performance** | AI video editing, scopes (waveform/vectorscope/histogram), three-way color wheel panel, multicam editing support, BWF timecode sync, audio meters (LUFS/VU), batch render queue |
+| **0.5** | **Rust Rewrite** | Oak rewritten in Rust |
+| **0.6 (current)** | **Color, Audio & Performance** | AI video editing, scopes (waveform/vectorscope/histogram), three-way color wheel panel, multicam editing support, BWF timecode sync, audio meters (LUFS/VU), batch render queue |
 | **0.7** | **Animation, Tracking & Collaboration** | Bézier keyframe curve editor, basic point tracking, image stabilizer |
 | **0.8** | **Stability Milestone** | Project file format freeze (backward compatibility promise) — the "feature freeze" testing period before 1.0 |
 | **1.0** | **Production Ready** | Complete documentation, installers, known issues list, community support channels — declared "ready for serious projects" |
