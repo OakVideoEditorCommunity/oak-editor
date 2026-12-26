@@ -5,10 +5,10 @@ RequestExecutionLevel user
 !include "x64.nsh"
 SetCompressor /SOLID zlib
 !ifndef VERSION
- !define VERSION "0.6.0.0"
+ !define VERSION "0.6.1.0"
 !endif
 !ifndef DISPLAY_VERSION
- !define DISPLAY_VERSION "0.6.0"
+ !define DISPLAY_VERSION "0.6.1"
 !endif
 !ifndef STAGE
  !define STAGE "stage"

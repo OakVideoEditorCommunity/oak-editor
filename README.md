@@ -76,7 +76,7 @@ Personal packs override system and bundled packs. On Linux the default personal 
 
 ## Download
 
-- [Oak Video Editor v0.6.0](https://github.com/OakVideoEditorCommunity/oak-editor/releases/tag/v0.6.0) for Windows, macOS and Linux
+- [Oak Video Editor v0.6.1](https://github.com/OakVideoEditorCommunity/oak-editor/releases/tag/v0.6.1) for Windows, macOS and Linux
 - [Oak WebAdmin v0.1.1](https://github.com/OakVideoEditorCommunity/oak-webadmin/releases/tag/v0.1.1) for shared project libraries · [Deployment guide](https://github.com/OakVideoEditorCommunity/oak-webadmin/blob/v0.1.1/docs/DEPLOYMENT.md#deployment-guide-english)
 
 ## Build Instructions
