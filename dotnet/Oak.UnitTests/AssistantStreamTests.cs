@@ -503,4 +503,59 @@ public sealed class AssistantStreamTests
         Assert.True(error is JsonException or InvalidDataException,
             $"Expected a malformed-stream failure, got {error.GetType().Name}");
     }
+
+    /// <summary>Exercise both protocols with a short deadline and a longer active stream.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReasoningKeepsTheRoundAlive(bool responses)
+    {
+        var stream = new ChunkedStream();
+        using var client = new Assistant(key => key switch
+        {
+            "OAK_AI_API_KEY" => "fixture",
+            "OAK_AI_BASE_URL" => "https://example.invalid/v1" + (responses ? "/responses" : ""),
+            _ => "fixture"
+        }, new IdleHandler(stream)) { IdleTimeout = TimeSpan.FromSeconds(1) };
+        int parts = 0;
+        client.ReasoningReceived += _ => parts++;
+        var result = client.AskAsync("test", false, false, _ => "", default);
+        for (int i = 0; i < 5; i++)
+        {
+            await Task.Delay(300);
+            stream.Push(responses
+                ? "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"step\"}\n\n"
+                : DeltaEvent(new JsonObject { ["reasoning_content"] = "step" }));
+        }
+        stream.Push(responses
+            ? "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"message\",\"content\":[{\"text\":\"ok\"}]}]}}\n\n"
+            : DeltaContent("ok") + Done);
+        Assert.Equal("ok", await result.WaitAsync(TimeSpan.FromSeconds(4)));
+        Assert.Equal(5, parts);
+    }
+
+    /// <summary>Keepalive comments cannot hide a stalled generation.</summary>
+    [Fact]
+    public async Task SilentStreamTimesOutDespiteHeartbeats()
+    {
+        var stream = new ChunkedStream();
+        using var client = new Assistant(_ => "https://example.invalid", new IdleHandler(stream))
+            { IdleTimeout = TimeSpan.FromMilliseconds(400) };
+        var result = client.AskAsync("test", false, false, _ => "", default);
+        for (int i = 0; i < 12 && !result.IsCompleted; i++)
+        {
+            stream.Push(": keepalive\n\n");
+            await Task.Delay(80);
+        }
+        Assert.True(result.IsCompleted);
+        var error = await Assert.ThrowsAsync<TimeoutException>(() => result);
+        Assert.Equal("AI request timed out", error.Message);
+    }
+
+    private sealed class IdleHandler(ChunkedStream stream) : HttpMessageHandler
+    {
+        /// <summary>Return a controllable SSE stream for either API route.</summary>
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(SseResponse(stream));
+    }
 }
