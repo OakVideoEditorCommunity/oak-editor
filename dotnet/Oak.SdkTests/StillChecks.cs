@@ -5,6 +5,11 @@ internal static class StillChecks
 {
     internal static void Run(string file)
     {
+        if (Path.GetFileName(file) == "transform.mov")
+        {
+            CheckManagedTransform(file);
+            return;
+        }
         if (Path.GetFileName(file) == "size.png")
         {
             CheckPlacement(file, 256, 192);
@@ -44,6 +49,37 @@ internal static class StillChecks
         if (File.Exists(output)) throw new IOException("Output already exists");
         session.ExportAsync(seq, output, ExportPreset.H264, false).GetAwaiter().GetResult();
         Console.WriteLine("STILL_OK " + Path.GetExtension(file));
+    }
+
+    // A flattened montage would dispatch the built-in transform to OpenFX.
+    // Check the actual pixels on both RenderManager paths, including playback.
+    private static void CheckManagedTransform(string path)
+    {
+        EngineLifetime.BindPreviewEngine();
+        const int pipeline = 2;
+        if (Native.render_manager_init(pipeline) == 0) throw new Exception("Cannot start render pipeline");
+        try
+        {
+            using var session = EditorSession.Create();
+            var media = session.Import(path);
+            session.CreateSequence("Transform", 256, 144, new(25, 1));
+            session.PlaceVideo(media, 0, 0, 45);
+            var seq = session.VideoSequences().Single().Id;
+            var clip = session.Tracks(seq).SelectMany(t => t.Blocks).Single(b => b.IsClip).Id;
+            var node = session.InsertEffect(session.Graph(seq, clip), "org.olivevideoeditor.Olive.transform");
+            session.SetParameter(session.Graph(seq, clip), node, "scale_in", -1, "0.5 0.5");
+            Check(session.RenderAsync(seq, new(1, 25), 256, 144));
+            Check(session.RenderPlaybackAsync(seq, new(2, 25), 256, 144, 2, 1, 1, false));
+            Console.WriteLine("MANAGED_TRANSFORM_OK");
+        }
+        finally { EngineLifetime.Shutdown(); }
+
+        static void Check(Task<DisplayFrame> render)
+        {
+            var pixels = render.GetAwaiter().GetResult().Pixels.Span;
+            if (!(pixels[0] < .05 && pixels[(72 * 256 + 128) * 4] > .8))
+                throw new Exception("Expected a centered, half-size red frame");
+        }
     }
 
     private static void CheckPlacement(string path, int width, int height)

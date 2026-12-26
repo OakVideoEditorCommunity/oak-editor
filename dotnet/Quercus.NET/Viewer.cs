@@ -7,6 +7,8 @@ public readonly record struct Footage(ulong Id, string Path, int Width, int Heig
 }
 public sealed record DisplayFrame(int Width, int Height, bool IsPq, ReadOnlyMemory<float> Pixels)
 {
+    /// <summary>Opaque, display-encoded SDR playback. Pixels is empty for this layout.</summary>
+    public ReadOnlyMemory<int> Bgra { get; init; }
     /// <summary>Only RenderSharedAsync can produce an external image. When
     /// present, Pixels is empty and the caller owns this single-use handle.</summary>
     public VulkanImage? External { get; init; }
@@ -116,10 +118,6 @@ public sealed unsafe partial class EditorSession
         CancellationToken cancel = default) =>
         RenderAsync(viewer, null, time, width, height, cancel, share: OperatingSystem.IsLinux());
 
-    // Only touched while holding renderLock. It never escapes when the
-    // native call hands off a texture instead of filling the fallback buffer.
-    private static float[]? spare;
-
     public Task<DisplayFrame> RenderAngleAsync(Multicam camera, Angle angle, Rational time,
         int width, int height, CancellationToken cancel = default, bool forcePq = false)
     {
@@ -140,13 +138,13 @@ public sealed unsafe partial class EditorSession
     }
 
     public Task<DisplayFrame> RenderPlaybackAsync(ulong viewer, Rational time, int width, int height,
-        long frame, long distance, ulong generation, bool share, CancellationToken cancel = default) =>
+        long frame, long distance, ulong generation, bool share, CancellationToken cancel = default, float[]? destination = null, int[]? bgra = null) =>
         RenderAsync(viewer, null, time, width, height, cancel, share: share,
-            playback: (frame, distance, generation));
+            destination: destination, bgra: bgra, playback: (frame, distance, generation));
 
     private Task<DisplayFrame> RenderAsync(ulong viewer, ulong? track, Rational time, int width, int height,
         CancellationToken cancel, bool thumbnail = false, bool forcePq = false, float[]? destination = null,
-        bool share = false, (long Frame, long Distance, ulong Generation)? playback = null)
+        bool share = false, int[]? bgra = null, (long Frame, long Distance, ulong Generation)? playback = null)
     {
         CheckAccess();
         if (Native.node_id_is_valid(viewer) == 0 || time.Denominator <= 0 || time.Numerator < 0)
@@ -154,6 +152,8 @@ public sealed unsafe partial class EditorSession
         if (width <= 0 || height <= 0 || (long)width * height > Array.MaxLength / 16)
             throw new ArgumentOutOfRangeException(nameof(width));
         cancel.ThrowIfCancellationRequested();
+        if (destination != null && destination.LongLength != (long)width * height * 4)
+            throw new ArgumentException("Invalid playback buffer");
         share &= OperatingSystem.IsLinux();
         var working = "acescg"u8.ToArray();
         var gamut = ColorSetting("outputgamut"u8, "srgb"u8);
@@ -179,9 +179,6 @@ public sealed unsafe partial class EditorSession
                             throw new InvalidDataException("Unsupported working space");
                     }
                     int count = checked(width * height * 4);
-                    var pixels = destination ?? (share && spare?.Length == count ? spare :
-                        GC.AllocateUninitializedArray<float>(count));
-                    if (share) spare = null;
                     ulong task = playback is { } next
                         ? Native.task_video_render_playback(reference, viewer, time, width, height, 0,
                             next.Frame, next.Distance, next.Generation, forcePq ? (byte)1 : (byte)0, share ? (byte)1 : (byte)0)
@@ -224,13 +221,23 @@ public sealed unsafe partial class EditorSession
                                 if (metadata[6] != 0)
                                 {
                                     external = new VulkanImage(metadata);
-                                    spare = pixels;
                                 }
                             }
                             bool pq = Native.video_buffer_is_pq(frame) != 0;
+                            float[]? pixels = null;
                             if (external == null)
                             {
                                 nuint bytes = BufferShape.Camera(shape, width, height);
+                                if (!pq && bgra?.Length == count / 4 && EngineLifetime.SupportsPackedPreview)
+                                {
+                                    fixed (int* data = bgra)
+                                        if (Native.video_buffer_copy_sdr_bgra(frame, (byte*)data, (nuint)count) == (nuint)count)
+                                        {
+                                            cancel.ThrowIfCancellationRequested();
+                                            return new DisplayFrame(width, height, false, default) { Bgra = bgra };
+                                        }
+                                }
+                                pixels = destination ?? GC.AllocateUninitializedArray<float>(count);
                                 fixed (float* data = pixels)
                                     if (Native.video_buffer_copy_bytes(frame, (byte*)data, bytes) != bytes)
                                         throw new InvalidDataException("Cannot copy video frame");
@@ -238,7 +245,7 @@ public sealed unsafe partial class EditorSession
                             cancel.ThrowIfCancellationRequested();
                             if (thumbnail && pq)
                             {
-                                MapThumbnail(pixels);
+                                MapThumbnail(pixels!);
                                 pq = false;
                             }
                             return new DisplayFrame(width, height, pq,

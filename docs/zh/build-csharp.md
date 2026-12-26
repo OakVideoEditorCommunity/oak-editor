@@ -62,12 +62,11 @@ dotnet test Oak.UnitTests -c Release --no-restore
 
 已有匹配当前 Oak 提交的 Quercus SDK 时，将 `QUERCUS_LIB` 设为包含 `libquercus_engine.so` 和 `quercus-worker` 的目录的绝对路径，跳到第 4 节。
 
-从源码构建时，先安装 Rust stable、Cargo 和 Python 3。下面从 Oak 的 CI 文件读取配套的引擎提交，单独检出到 Oak 旁边的 `oak-quercus`。已有同名目录时请另选空目录。请先查阅引擎的 `tooling/install-deps.sh`，它会调用系统包管理器安装依赖，可能需要管理员权限。
+从源码构建时，先安装 Rust stable、Cargo 和 Python 3。下面读取当前 Oak 提交锁定的引擎子模块版本，单独检出到 Oak 旁边的 `oak-quercus`。已有同名目录时请另选空目录。请先查阅引擎的 `tooling/install-deps.sh`，它会调用系统包管理器安装依赖，可能需要管理员权限。
 
 ```bash
 export QUERCUS="$OAK_ROOT/../oak-quercus"
-engine_ref=$(awk '/repository: OakVideoEditorCommunity\/quercus-engine/ {getline; print $2; exit}' \
-  "$OAK_ROOT/.github/workflows/managed.yml")
+engine_ref=$(git -C "$OAK_ROOT" rev-parse --verify HEAD:quercus-engine)
 test -n "$engine_ref"
 git clone --no-checkout https://github.com/OakVideoEditorCommunity/quercus-engine.git "$QUERCUS"
 git -C "$QUERCUS" checkout --detach "$engine_ref"
@@ -84,6 +83,10 @@ cd "$OAK_ROOT/dotnet"
 ```
 
 这里使用共享 FFmpeg 方便本机开发。换终端启动时也要让加载器能找到该版本的共享库。制作 Arch 安装包需要静态 FFmpeg，见[打包说明](../../dotnet/package/README.md)。
+
+开发构建（包括 Rider 中的 `Oak.Desktop` Debug 和 `Oak.Editor`）会从 `QUERCUS_LIB` 复制引擎和 worker 到程序目录，未设置时查找 `quercus-engine/target/release`。如果第 2 节之后才构建引擎，请在同一终端重新运行第 2 节的 `dotnet build` 命令。已发布的版本请重新运行下面的发布脚本。Oak 优先加载程序同目录的引擎，启动日志会记录加载路径。
+
+在 IDE 中运行 Wayland 版 `Oak.Editor` 前，请在 `dotnet` 目录执行 `sh Oak.WaylandProbe/build-gpu.sh`，然后重新构建 `Oak.Editor`。构建会将匹配的 `liboakgpu.so` 复制到输出目录。每次更新显示后端后重复此步骤。
 
 ## 4. 发布并运行 Linux NativeAOT 编辑器
 
@@ -129,4 +132,5 @@ dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifact
 | `CS2001: /Shared/SourceGeneratorAttributes.cs` | [Gen.csproj](../../dotnet/WaylandBackend/generator/Gen.csproj) 拼接了空的 `$(Src)`。回到第 2 节，检查 `printf '%s\n' "$Src"` 的输出和两个文件检查。无需在系统根目录创建 `/Shared`。 |
 | `NU1004` 提到 runtime identifiers | 在还原和编译时都传入 `-r linux-x64`。 |
 | `NU1004` 提到 ILCompiler 从 10.0.14 变成其他版本 | 在执行命令的目录检查 `dotnet --version`。按第 1 节选定 SDK，保留仓库的锁文件。 |
+| 提示 `Incompatible Quercus engine` 或找不到 `quercus_video_buffer_is_pq` | 旧引擎的异步预览接口与当前客户端不兼容。检查启动日志中的 `Quercus engine` 路径，按第 3 节准备配套版本并重新构建客户端。 |
 | 找不到 `libquercus_engine.so` 或存在未解析的符号 | 确认引擎提交与 CI 一致，执行 `ldd "$QUERCUS_LIB/libquercus_engine.so"` 检查缺失依赖，再重新发布。 |

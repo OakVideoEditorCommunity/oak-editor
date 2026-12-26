@@ -14,6 +14,9 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../Oak.WaylandProbe/artifacts/aot/liboakgpu.so" Link="liboakgpu.so"
+          Condition="Exists('../Oak.WaylandProbe/artifacts/aot/liboakgpu.so')"
+          CopyToOutputDirectory="IfDifferent" CopyToPublishDirectory="Never" />
     <EmbeddedResource Include="../../assets/app-icon.png" LogicalName="Oak.Manager.Icon" />
     <ProjectReference Include="../Oak.Application/Oak.Application.csproj" />
     <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
@@ -21,4 +24,5 @@
     <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
     <ProjectReference Include="../WaylandBackend/Wayland.csproj" />
   </ItemGroup>
+  <Import Project="../Quercus.NET/EditorRuntime.targets" />
 </Project>

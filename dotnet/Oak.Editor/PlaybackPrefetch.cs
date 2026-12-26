@@ -9,14 +9,60 @@ internal sealed partial class Viewer
     private sealed record Upcoming(long Position, long Revision, CancellationTokenSource Cancel, Task<DisplayFrame> Work);
     private readonly Queue<Upcoming> upcoming = new();
     private Upcoming? tail;
+    private readonly List<int[]> packedCandidates = new(2);
+    private int[]? RentPacked(bool share)
+    {
+        if (share || !WindowBackend.SdrOnly || !EngineLifetime.SupportsPackedPreview) return null;
+        int count = checked(width * height);
+        packedCandidates.RemoveAll(a => a.Length != count);
+        for (int i = 0; i < packedCandidates.Count; i++)
+        {
+            var array = packedCandidates[i];
+            bool Uses(Picture? p) => p != null && p.Frame.Bgra.Equals(new ReadOnlyMemory<int>(array));
+            if (Uses(image) || Uses(Volatile.Read(ref shown))) continue;
+            packedCandidates.RemoveAt(i);
+            return array;
+        }
+        return GC.AllocateUninitializedArray<int>(count);
+    }
+
+    private async Task<DisplayFrame> RenderUpcoming(ProjectDocument project, ulong id, Rational time,
+        long frame, long distance, bool share, CancellationToken token)
+    {
+        float[]? buffer = null;
+        if (!share) RentPlaybackBuffer(ref buffer);
+        var packed = RentPacked(share);
+        var result = await project.RenderPlaybackAsync(id, time, width, height, frame, distance,
+            (ulong)project.Revision, share, token, buffer, packed);
+        // A display transform can fall back to float on any frame (e.g. HDR).
+        if (document == project)
+        {
+            if (packed != null && result.Bgra.IsEmpty && packedCandidates.Count < 2) packedCandidates.Add(packed);
+            if (buffer != null && result.Pixels.IsEmpty) ReturnPlaybackBuffer(buffer);
+        }
+        return result;
+    }
+
     internal int PeakLookahead { get; private set; }
 
-    internal void PrimePlayback(ProjectDocument project, ulong id)
+    internal async Task PrimePlayback(ProjectDocument project, ulong id, CancellationToken token)
     {
         PeakLookahead = 0;
-        if (hasVideo && sharedPreview && views.SelectedIndex == 0 &&
-            Environment.TickCount64 >= retrySharedAt && upcoming.Count == 0)
-            QueueUpcoming(project, id);
+        bool share = sharedPreview && Environment.TickCount64 >= retrySharedAt;
+        if (hasVideo && (share || WindowBackend.SdrOnly) && views.SelectedIndex == 0 && upcoming.Count == 0)
+            QueueUpcoming(project, id, share);
+
+        // Start audio and the clock together after a bounded warm-up. A cold
+        // 4K decoder can otherwise miss the first deadline and seek repeatedly.
+        if (!WindowBackend.SdrOnly || tail == null) return;
+        var deadline = Task.Delay(120, token);
+        for (int i = 0; i < 3 && tail is { } queued; i++)
+        {
+            if (await Task.WhenAny(queued.Work, deadline) == deadline || !queued.Work.IsCompletedSuccessfully)
+                break;
+            if (ReferenceEquals(tail, queued)) QueueUpcoming(project, id, share);
+        }
+        token.ThrowIfCancellationRequested();
     }
 
     private void DiscardUpcoming()
@@ -38,7 +84,7 @@ internal sealed partial class Viewer
         }
     }
 
-    private async Task<DisplayFrame> PlaybackFrame(ProjectDocument project, ulong id, Rational time, CancellationToken token)
+    private async Task<DisplayFrame> PlaybackFrame(ProjectDocument project, ulong id, Rational time, bool share, CancellationToken token)
     {
         // A late tick may skip one frame but still hit the next queued frame.
         while (upcoming.TryPeek(out var skipped) && skipped.Position < position)
@@ -46,8 +92,7 @@ internal sealed partial class Viewer
         if (!upcoming.TryPeek(out var next) || next.Position != position || next.Revision != project.Revision)
         {
             DiscardUpcoming();
-            return await project.RenderPlaybackAsync(id, time, width, height,
-                position, 0, (ulong)project.Revision, true, token);
+            return await RenderUpcoming(project, id, time, position, 0, share, token);
         }
         upcoming.Dequeue();
         if (upcoming.Count == 0) tail = null;
@@ -56,15 +101,20 @@ internal sealed partial class Viewer
             return await next.Work;
     }
 
-    private void QueueUpcoming(ProjectDocument project, ulong id)
+    private void QueueUpcoming(ProjectDocument project, ulong id, bool share)
     {
         // Serial decode preserves codec order. Never enqueue a second worker
         // behind a slow frame or a CPU fallback, which could starve audio.
         int capacity = PreviewSurface.PrefetchDepth(width, height);
+        // Full float CPU fallback frames cost four times as much as packed SDR.
+        if (!share && (tail == null || !tail.Work.IsCompletedSuccessfully || tail.Work.Result.Bgra.IsEmpty))
+            capacity = Math.Min(capacity, 3);
         if (upcoming.Count >= capacity || (tail != null && tail.Revision != project.Revision)) return;
-        if (tail != null && (!tail.Work.IsCompletedSuccessfully || tail.Work.Result.External == null)) return;
-        long current = tail?.Position ?? position;
-        if (!PreviewSurface.CanPrefetchAfter(current, transport.ClockFrame, last) ||
+        if (tail != null && (!tail.Work.IsCompletedSuccessfully || share && tail.Work.Result.External == null)) return;
+        // If the just-finished frame overran its deadline, start the next
+        // useful frame now, before the dispatcher uploads the current one.
+        long current = tail?.Position ?? Math.Max(position, transport.ClockFrame - 1);
+        if (!PreviewSurface.CanPrefetchAfter(current, transport.ClockFrame - 1, last) ||
             FrameTime.FirstSample(current + 1, rate) >= transport.PlaybackRange.EndSample ||
             HasCachedFrame(project, id, current + 1)) return;
         var cancel = new CancellationTokenSource();
@@ -72,8 +122,8 @@ internal sealed partial class Viewer
         {
             var time = new Rational(checked((current + 1) * rate.Denominator), rate.Numerator);
             var item = new Upcoming(current + 1, project.Revision, cancel,
-                project.RenderPlaybackAsync(id, time, width, height, current + 1,
-                    Math.Abs(current + 1 - transport.ClockFrame), (ulong)project.Revision, true, cancel.Token));
+                RenderUpcoming(project, id, time, current + 1,
+                    Math.Abs(current + 1 - transport.ClockFrame), share, cancel.Token));
             upcoming.Enqueue(item);
             PeakLookahead = Math.Max(PeakLookahead, upcoming.Count);
             tail = item;
@@ -88,7 +138,7 @@ internal sealed partial class Viewer
             // Stop, seek, raster changes and document replacement invalidate
             // this continuation even if the new queue starts at the same time.
             if (ReferenceEquals(item, tail) && project.Revision == item.Revision)
-                QueueUpcoming(project, id);
+                QueueUpcoming(project, id, share);
         }
     }
 }

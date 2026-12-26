@@ -831,6 +831,8 @@ internal static unsafe partial class Native
     internal static partial byte video_buffer_take_fd(nint frame, ulong* info);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_copy_bytes")]
     internal static partial nuint video_buffer_copy_bytes(nint frame, byte* dst, nuint capacity);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_copy_sdr_bgra")]
+    internal static partial nuint video_buffer_copy_sdr_bgra(nint frame, byte* dst, nuint capacity);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_video_buffer_release")]
     internal static partial void video_buffer_release(nint frame);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_storage_is_sqlite_library")]

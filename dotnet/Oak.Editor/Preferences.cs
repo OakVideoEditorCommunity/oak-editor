@@ -168,9 +168,11 @@ internal sealed partial class Workspace
                 keyboard.Apply();
                 if (next.OutputDevice != preferences.OutputDevice || next.InputDevice != preferences.InputDevice)
                     transport.ResetDevices();
+                bool languageChanged = !string.Equals(next.Language, preferences.Language, StringComparison.OrdinalIgnoreCase);
                 ApplyPreviewDefaults(next);
                 if (document != null) SetBrowser(next.Grid);
                 dialog.Close();
+                if (languageChanged) ShowLanguageRestart(next.Language);
             }
             catch (Exception ex) { error.Text = ex.Message; }
         };

@@ -23,41 +23,11 @@ internal sealed partial class Viewer
     // GetBufferSize and Draw (even when the window is being reparented).
     // Never recycle such a frame, the UI image, or the last successful upload.
     private readonly HashSet<Presenter> presenters = new();
-    private readonly List<float[]> candidates = new(2);
-
-    partial void ClearPlaybackBuffers() => candidates.Clear();
-    partial void ReturnPlaybackBuffer(float[] buffer)
+    private partial bool PresenterUses(float[] array)
     {
-        if (candidates.Count < 2 && buffer.Length == (long)width * height * 4)
-            candidates.Add(buffer);
-    }
-
-    partial void RentPlaybackBuffer(ref float[]? buffer)
-    {
-        int count = checked(width * height * 4);
-        candidates.RemoveAll(array => array.Length != count);
         lock (presenters)
-        {
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                var array = candidates[i];
-                bool Uses(Picture? p) => p != null && p.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array));
-                if (Uses(image) || Uses(eyedropperActive?.Cpu) || Uses(eyedropperPrepared?.Cpu) || presenters.Any(p => Uses(p.Drawing)) ||
-                    Uses(Volatile.Read(ref shown))) continue;
-                candidates.RemoveAt(i);
-                buffer = array;
-                return;
-            }
-        }
-        // A miss uses RenderAsync. It allocates on the worker after acquiring
-        // the render lock, so cancelled requests never queue large arrays.
-    }
-
-    partial void RememberPlaybackBuffer(DisplayFrame frame)
-    {
-        if (MemoryMarshal.TryGetArray(frame.Pixels, out var segment) &&
-            segment.Array is { } array && array.Length == segment.Count)
-            ReturnPlaybackBuffer(array);
+            return presenters.Any(p => p.Drawing is { } picture &&
+                picture.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array)));
     }
 
     private sealed partial class Presenter : IWaylandSubsurfaceRenderer

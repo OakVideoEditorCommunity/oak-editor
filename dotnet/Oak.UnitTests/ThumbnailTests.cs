@@ -16,6 +16,20 @@ public class ThumbnailTests
     }
 
     [Fact]
+    public void PackedRowsMatchScalarIncludingTailAndInvalidChannels()
+    {
+        float[] values = [float.NaN, float.NegativeInfinity, float.PositiveInfinity, -1f,
+            0f, .5f, 1f, 2f, .125f, .75f, .376f];
+        var pixels = Enumerable.Range(0, 4 * 37).Select(i => values[i % values.Length]).ToArray();
+        var result = ThumbnailPixels.Pack(new DisplayFrame(37, 1, false, pixels));
+        for (int i = 0; i < result.Length; i++)
+        {
+            var one = new DisplayFrame(1, 1, false, pixels.AsMemory(i * 4, 4));
+            Assert.Equal(ThumbnailPixels.Pack(one)[0], result[i]);
+        }
+    }
+
+    [Fact]
     public void BgraClampAndShape()
     {
         var frame = new DisplayFrame(2, 1, false, new float[] { 1.1f, .5f, -.1f, 1, float.NaN, 0, 1, 1 });

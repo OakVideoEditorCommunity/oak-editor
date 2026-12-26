@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls;
@@ -52,7 +53,7 @@ internal sealed partial class Viewer : DockPanel
         internal object? Consumer;
     }
     private Picture? image;
-    internal bool NeedsCpuPreview => image?.Frame.External != null || (sharedPreview && !Pending.IsCompleted);
+    internal bool NeedsCpuPreview => image?.Frame.External != null || image?.Frame.Bgra.IsEmpty == false || (sharedPreview && !Pending.IsCompleted);
     private bool sharedPreview = OperatingSystem.IsLinux() && !WindowBackend.SdrOnly && Environment.GetEnvironmentVariable("OAK_VK_PREVIEW") != "0";
     private long retrySharedAt;
     private readonly object imageLock = new();
@@ -359,7 +360,7 @@ internal sealed partial class Viewer : DockPanel
         ResetPresentationFps();
         DiscardUpcoming();
         if (active) EndOverlay();
-        else if (document != null && (image?.Frame.External != null || sharedPreview && request != null))
+        else if (document != null && (image?.Frame.External != null || image?.Frame.Bgra.IsEmpty == false || (sharedPreview || WindowBackend.SdrOnly) && request != null))
         {
             // Active is already clear. Restart even a first in-flight request:
             // the position may be ahead of both the published and shown frame.
@@ -458,7 +459,13 @@ internal sealed partial class Viewer : DockPanel
     internal void Tick(long frame)
     {
         SamplePresentationFps();
-        if (Math.Clamp(frame, 0, last) != position && Pending.IsCompleted) Request(frame);
+        if (Math.Clamp(frame, 0, last) == position || !Pending.IsCompleted) return;
+        // A tick may arrive during a bitmap upload. Give a queued frame one
+        // tick of slack instead of cancelling a decode just before it finishes.
+        if (upcoming.TryPeek(out var next) && next.Position > position &&
+            next.Position == frame - 1 && upcoming.Count == 1)
+            frame = next.Position;
+        Request(frame);
     }
 
     // Replacing the image at the current time must not seek, reset the
@@ -492,11 +499,47 @@ internal sealed partial class Viewer : DockPanel
         Pending = DrawAsync(document, id, request);
     }
 
-    // Only presenters that can track all readers opt into buffer reuse.
-    partial void RentPlaybackBuffer(ref float[]? buffer);
-    partial void ReturnPlaybackBuffer(float[] buffer);
-    partial void ClearPlaybackBuffers();
-    partial void RememberPlaybackBuffer(DisplayFrame frame);
+    private partial bool PresenterUses(float[] array);
+
+    private readonly List<float[]> candidates = new(2);
+
+    private void ClearPlaybackBuffers()
+    {
+        candidates.Clear();
+        packedCandidates.Clear();
+    }
+    private void ReturnPlaybackBuffer(float[] buffer)
+    {
+        if (candidates.Count < 2 && buffer.Length == (long)width * height * 4)
+            candidates.Add(buffer);
+    }
+
+    private void RentPlaybackBuffer(ref float[]? buffer)
+    {
+        int count = checked(width * height * 4);
+        candidates.RemoveAll(array => array.Length != count);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var array = candidates[i];
+            bool Uses(Picture? p) => p != null && p.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array));
+            if (Uses(image) || Uses(eyedropperActive?.Cpu) || Uses(eyedropperPrepared?.Cpu) || PresenterUses(array) ||
+                Uses(Volatile.Read(ref shown))) continue;
+            candidates.RemoveAt(i);
+            buffer = array;
+            return;
+        }
+        // On a miss the worker allocates float storage only for a CPU fallback.
+    }
+
+    private void RememberPlaybackBuffer(DisplayFrame frame)
+    {
+        if (!frame.Bgra.IsEmpty && packedCandidates.Count < 2 && MemoryMarshal.TryGetArray(frame.Bgra, out var packed) &&
+            packed.Array is { } data && packed.Count == data.Length)
+            packedCandidates.Add(data);
+        if (MemoryMarshal.TryGetArray(frame.Pixels, out var segment) &&
+            segment.Array is { } array && array.Length == segment.Count)
+            ReturnPlaybackBuffer(array);
+    }
 
     private async Task DrawAsync(ProjectDocument project, ulong id, CancellationTokenSource cancel)
     {
@@ -510,10 +553,13 @@ internal sealed partial class Viewer : DockPanel
             var time = new Rational(checked(position * rate.Denominator), rate.Numerator);
             bool reuse = transport.Active == this && !HasCachedFrame(project, id, position);
             bool share = reuse && sharedPreview && Environment.TickCount64 >= retrySharedAt && views.SelectedIndex == 0;
-            if (!share) DiscardUpcoming();
-            if (reuse && !share) RentPlaybackBuffer(ref buffer);
-            var frame = share ? await PlaybackFrame(project, id, time, cancel.Token)
-                              : await Preview(project, id, time, cancel.Token, buffer);
+            bool prefetch = share || (reuse && WindowBackend.SdrOnly && views.SelectedIndex == 0);
+            if (!prefetch) DiscardUpcoming();
+            if (reuse && !prefetch) RentPlaybackBuffer(ref buffer);
+            var frame = prefetch ? await PlaybackFrame(project, id, time, share, cancel.Token)
+                : reuse ? await project.RenderPlaybackAsync(id, time, width, height, position, 0,
+                    (ulong)project.Revision, false, cancel.Token, buffer)
+                : await Preview(project, id, time, cancel.Token, buffer);
             pendingImage = frame.External;
             if (share && pendingImage == null)
             {
@@ -530,12 +576,12 @@ internal sealed partial class Viewer : DockPanel
                 scope.Show(data, views.SelectedIndex);
                 return;
             }
-            Publish(new Picture(tag, pendingImage != null ? frame : PreviewSurface.Exact(frame, width, height)));
+            Publish(new Picture(tag, pendingImage != null || !frame.Bgra.IsEmpty ? frame : PreviewSurface.Exact(frame, width, height)));
             pendingImage = null;
             if (reuse && buffer == null) RememberPlaybackBuffer(frame);
             plane.IsVisible = true;
             plane.RequestFrame();
-            if (share && frame.External != null) QueueUpcoming(project, id);
+            if (prefetch && (!share || frame.External != null)) QueueUpcoming(project, id, share);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         catch (Exception error)

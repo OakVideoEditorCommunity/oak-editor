@@ -31,4 +31,5 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64'">
     <LinkerArg Include="-Wl,-sectcreate,__TEXT,__info_plist,$(MSBuildProjectDirectory)/Info.plist" />
   </ItemGroup>
+  <Import Project="../Quercus.NET/EditorRuntime.targets" />
 </Project>

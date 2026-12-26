@@ -33,7 +33,7 @@ internal sealed partial class Viewer
         int w = width, h = height;
         var time = new Rational(checked(frame * fps.Denominator), fps.Numerator);
         var cpu = displayed;
-        if (displayed.Frame.External != null)
+        if (displayed.Frame.External != null || !displayed.Frame.Bgra.IsEmpty)
         {
             var preview = await Preview(project, id, time, cancel, null);
             cpu = new Picture(targetTag, PreviewSurface.Exact(preview, w, h));

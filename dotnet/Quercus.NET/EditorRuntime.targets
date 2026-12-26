@@ -1,0 +1,19 @@
+<Project>
+  <!-- Managed runs from Rider and dotnet build need the matching engine beside
+       either editor. Publishing stages native binaries separately. -->
+  <PropertyGroup>
+    <PreviewSdk Condition="'$(QUERCUS_LIB)' != ''">$(QUERCUS_LIB)</PreviewSdk>
+    <PreviewSdk Condition="'$(PreviewSdk)' == ''">$(MSBuildThisFileDirectory)../../quercus-engine/target/release</PreviewSdk>
+    <PreviewEngine Condition="$([MSBuild]::IsOSPlatform('Linux'))">libquercus_engine.so</PreviewEngine>
+    <PreviewEngine Condition="$([MSBuild]::IsOSPlatform('OSX'))">libquercus_engine.dylib</PreviewEngine>
+    <PreviewEngine Condition="$([MSBuild]::IsOSPlatform('Windows'))">quercus_engine.dll</PreviewEngine>
+    <PreviewWorker>quercus-worker</PreviewWorker>
+    <PreviewWorker Condition="$([MSBuild]::IsOSPlatform('Windows'))">quercus-worker.exe</PreviewWorker>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PreviewEngine)' != '' and Exists('$(PreviewSdk)/$(PreviewEngine)')">
+    <None Include="$(PreviewSdk)/$(PreviewEngine)" Link="$(PreviewEngine)"
+          CopyToOutputDirectory="IfDifferent" CopyToPublishDirectory="Never" />
+    <None Include="$(PreviewSdk)/$(PreviewWorker)" Link="$(PreviewWorker)" Condition="Exists('$(PreviewSdk)/$(PreviewWorker)')"
+          CopyToOutputDirectory="IfDifferent" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+</Project>

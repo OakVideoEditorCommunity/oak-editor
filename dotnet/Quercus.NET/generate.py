@@ -43,7 +43,7 @@ editor_captions_v1 editor_replace_captions_v1 editor_legacy_text_v1 editor_conve
 editor_preview_subtitles_v2 editor_serialize_subtitles_v1 editor_text_has_caption_design editor_text_extent
 editor_multicam_clip_at editor_multicam_state editor_multicam_grid editor_multicam_source_track editor_multicam_source_name
 task_thumbnail_render task_take_thumbnail thumbnail_info thumbnail_copy_pixels thumbnail_release
-task_video_render task_video_render_playback task_video_render_track task_take_video video_buffer_info video_buffer_is_pq video_buffer_take_fd video_buffer_copy_bytes video_buffer_release
+task_video_render task_video_render_playback task_video_render_track task_take_video video_buffer_info video_buffer_is_pq video_buffer_take_fd video_buffer_copy_bytes video_buffer_copy_sdr_bgra video_buffer_release
 storage_is_sqlite_library editor_open_project_from_library_uri storage_library_create storage_library_count
 storage_library_open_at storage_library_revision storage_library_lease storage_library_save_leased storage_library_save_at storage_library_list_json storage_library_details_json storage_close_sqlite_copy storage_library_import storage_library_duplicate storage_library_rename_if_named storage_library_rename_leased storage_library_delete_if_named storage_library_delete_at storage_library_export
 project_release project_node_count project_node_at project_root folder_child_count folder_child_at node_label node_id_is_valid
@@ -153,7 +153,7 @@ for name in functions:
         kind, arg = param.removeprefix("const ").rsplit(" ", 1)
         cs = types[kind]
         # editor_from_project_handle consumes its argument, not a borrowed SafeHandle.
-        if cs == "nint" and not name.endswith("_release") and name not in ("capture_read", "capture_stop", "thumbnail_info", "thumbnail_copy_pixels", "waveform_info", "waveform_point_at", "editor_from_project_handle", "audio_buffer_info", "audio_buffer_copy_samples", "video_buffer_info", "video_buffer_is_pq", "video_buffer_take_fd", "video_buffer_copy_bytes"):
+        if cs == "nint" and not name.endswith("_release") and name not in ("capture_read", "capture_stop", "thumbnail_info", "thumbnail_copy_pixels", "waveform_info", "waveform_point_at", "editor_from_project_handle", "audio_buffer_info", "audio_buffer_copy_samples", "video_buffer_info", "video_buffer_is_pq", "video_buffer_take_fd", "video_buffer_copy_bytes", "video_buffer_copy_sdr_bgra"):
             cs = {"params": "ParamHandle" if name.startswith("editor_params_") else "OptionsHandle", "graph": "GraphHandle", "session": "DecoderHandle" if name.startswith("codec_") else "SessionHandle",
                   "project": "ProjectHandle", "this_": "DisplayHandle" if name.startswith("core_colorproc_") else "FrameHandle",
                   "p": "OptionsHandle"}[arg]

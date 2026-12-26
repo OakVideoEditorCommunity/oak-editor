@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - 'dotnet/**'
+      - 'quercus-engine'
       - 'assets/i18n/**'
       - 'ai/schema/tools/**'
       - '.github/workflows/managed.yml'
   pull_request:
     paths:
       - 'dotnet/**'
+      - 'quercus-engine'
       - 'assets/i18n/**'
       - 'ai/schema/tools/**'
       - '.github/workflows/managed.yml'
@@ -73,10 +75,17 @@ jobs:
           echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
           dotnet --version
           dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=${{ matrix.rid }} -o artifacts/desktop -p:RestoreLockedMode=true -p:PublishAotUsingRuntimePack=true
+      - name: Read the engine revision pinned by this editor
+        id: engine
+        working-directory: .
+        shell: bash
+        run: |
+          revision=$(git rev-parse --verify HEAD:quercus-engine)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: OakVideoEditorCommunity/quercus-engine
-          ref: 909d6f72f12634bcb39b480641a2a093f56a910b
+          ref: ${{ steps.engine.outputs.revision }}
           path: engine
           persist-credentials: false
 
