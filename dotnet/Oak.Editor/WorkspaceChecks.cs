@@ -5468,6 +5468,13 @@ internal sealed partial class Workspace
         await InvokeRow(5);
         if (projectRows.Single(r => r.Button == button).Summary is not string details || !details.Contains('\n')) throw new Exception("Remote details missing");
         string uuid = (string)button.Tag!;
+        await InvokeRow(DuplicateProjectAction);
+        var copy = projects.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == title + " (copy)");
+        string copyId = (string)copy.Tag!;
+        if (copyId == uuid) throw new Exception("Copy reused the original project identity");
+        var copyHead = await RemoteRead(target, "head", copyId, r => new LibraryRevision(copyId, r.ReadInt64(), r.ReadInt64()));
+        await WriteLibrary(target.Path, "delete", copyId, expected: title + " (copy)", confirmed: copyHead);
+        button = projects.Children.OfType<Button>().Single(b => Equals(b.Tag, uuid));
         var token = await RemoteRead(target, "head", uuid, r => new LibraryRevision(uuid, r.ReadInt64(), r.ReadInt64()));
         var competitor = Guid.NewGuid();
         await LeaseRequest(target, token, competitor, "acquire");

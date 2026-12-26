@@ -4,6 +4,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    private const int CopyReadFailed = 5, CopyWriteFailed = 6;
     private LibraryTarget? targetLibrary;
     private sealed class LibraryBusy(string message) : IOException(message);
     private sealed class LibraryExitException(int exitCode) : Exception
@@ -75,6 +76,7 @@ internal sealed partial class Workspace
                 "rename" => EditorSession.RenameLibraryEntry(path, new(value, input.ReadString()), input.ReadString(), Verify),
                 "delete" => DeleteVersion(path, value, input, remote, Verify),
                 "new" => EditorSession.CreateLibraryEntry(path, value, Verify),
+                "duplicate" when remote => DuplicateRemote(path, value),
                 "duplicate" => EditorSession.DuplicateLibraryEntry(path, value, Verify),
                 "import" => EditorSession.ImportLibraryEntry(path, value, Verify),
                 "copy" => EditorSession.CopyToLibrary(path, input.ReadBytes(input.ReadInt32()), value, Verify),
@@ -91,6 +93,33 @@ internal sealed partial class Workspace
         catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
     }
 
+    /// <summary>Copy the committed remote snapshot through the same OVE path as Save a Copy.</summary>
+    private static string DuplicateRemote(string path, string uuid)
+    {
+        // A library rename can leave the embedded title behind. Resolve the row
+        // name separately and never rename or acquire a writer on the original.
+        string name;
+        byte[] snapshot;
+        try
+        {
+            var revision = EditorSession.ReadLibraryRevision(path, uuid);
+            name = EditorSession.ListLibraryRows(path).Single(row => row.Entry.Uuid == uuid).Entry.Name;
+            using var project = EditorSession.OpenLibraryProject(path, uuid);
+            snapshot = project.CaptureOve();
+            if (EditorSession.ReadLibraryRevision(path, uuid) != revision)
+                throw new LibraryExitException(CopyReadFailed);
+        }
+        catch (LibraryOperationException e) when (LibrarySchemaFeedback.IsSchemaFailure(e)) { throw; }
+        catch (Exception) { throw new LibraryExitException(CopyReadFailed); }
+
+        // Import assigns a fresh UUID. Do not retry if the worker loses contact
+        // after submission, since the server may already have committed the row.
+        try { return EditorSession.CopyToLibrary(path, snapshot, name + " (copy)"); }
+        catch (LibraryOperationException e) when (LibrarySchemaFeedback.IsSchemaFailure(e)) { throw; }
+        catch (Exception) { throw new LibraryExitException(CopyWriteFailed); }
+    }
+
+    /// <summary>Delete a specific version subject to the expected library state.</summary>
     private static string DeleteVersion(string path, string uuid, BinaryReader input, bool remote, Action verify)
     {
         string expected = input.ReadString();
@@ -116,7 +145,7 @@ internal sealed partial class Workspace
         target.Verify();
         var start = EditorProcess();
         start.ArgumentList.Add("--library-add");
-        if (EditorSession.OpenFxEnabled && action is "commit" or "copy" or "import" or "read" or "details" or "export")
+        if (EditorSession.OpenFxEnabled && action is "commit" or "copy" or "duplicate" or "import" or "read" or "details" or "export")
             start.ArgumentList.Add("--ofx");
         start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
         using var process = System.Diagnostics.Process.Start(start) ?? throw new IOException(Labels.NoData);
@@ -194,6 +223,12 @@ internal sealed partial class Workspace
             throw new IOException(Labels.Translate("ui.LibraryCommands.remote_library_schema_incompatible",
                 Local("远程项目库尚未初始化或表结构不兼容，请联系管理员初始化或升级。",
                     "The remote project library is not initialized or its schema is incompatible. Contact your administrator to initialize or upgrade it.")));
+        if (target.Remote && action == "duplicate" && process.ExitCode == CopyReadFailed)
+            throw new IOException(Labels.Translate("manager.copy.read_failed",
+                "Could not read a stable project snapshot. Refresh the library and check that the project opens."));
+        if (target.Remote && action == "duplicate" && process.ExitCode == CopyWriteFailed)
+            throw new IOException(Labels.Translate("manager.copy.write_failed",
+                "Could not confirm the copy was saved. Refresh the library before retrying."));
         if (target.Remote && process.ExitCode != 0)
             throw new IOException(Labels.Translate("ui.LibraryCommands.postgresql_operation_failed_check_the_connection", "PostgreSQL operation failed. Check the connection, permissions and project version."));
         if (reading && process.ExitCode == 0 && id == "0") return id;

@@ -166,14 +166,11 @@ internal sealed partial class Workspace
         string query = mediaSearch.Text?.Trim() ?? "";
         var folder = (bins.SelectedItem as Folder)?.Id;
         DrawBinNavigation(folder);
-        var visible = new HashSet<ulong>();
-        if (folder is ulong root)
-        {
-            visible.Add(root);
-            foreach (var entry in entries)
-                if (entry.Parent is ulong parent && visible.Contains(parent)) visible.Add(entry.Id);
-        }
-        bool Match(ulong id, string name) => (folder == null || visible.Contains(id)) &&
+        // Root is a real location (null parent). Search and selection must see the
+        // same direct children as the breadcrumb, even in deeply nested bins.
+        var visible = entries.Where(entry => entry.Parent == folder).Select(entry => entry.Id).ToHashSet();
+        // Apply the name filter only within this folder.
+        bool Match(ulong id, string name) => visible.Contains(id) &&
             name.Contains(query, StringComparison.OrdinalIgnoreCase);
         DrawFolders(folder, query);
         if (chosenFolder is ulong selectedFolder && !folderButtons.ContainsKey(selectedFolder)) chosenFolder = null;
@@ -556,11 +553,22 @@ internal sealed partial class Workspace
             (!onTimeline || selected == null || track is { Locked: false, Media: not TrackMedia.Subtitle });
         e.Handled = true;
         e.DragEffects = valid ? DragDropEffects.Copy : DragDropEffects.None;
-        if (drop && valid) Try(() =>
+        if (drop && valid && document is { } project) Try(() =>
         {
             var files = e.DataTransfer.TryGetFiles() ?? throw new IOException(Labels.LocalOnly);
-            var paths = files.Select(file => file is IStorageFile ? file.TryGetLocalPath() ??
-                throw new IOException(Labels.LocalOnly) : throw new IOException(Labels.LocalOnly)).ToArray();
+            var paths = files.Select(file => (file is IStorageFile || (!onTimeline && file is IStorageFolder))
+                ? file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly)
+                : throw new IOException(Labels.LocalOnly)).ToArray();
+            if (!onTimeline && paths.Any(Directory.Exists))
+            {
+                var parent = (bins.SelectedItem as Folder)?.Id;
+                (int Imported, int Skipped) result = default;
+                Change(() => result = project.ImportTree(paths, parent));
+                status.Text = $"{Labels.Imported}   {result.Imported}";
+                if (result.Skipped > 0)
+                    status.Text += Labels.Format("avalonia.ImportSkipped", " · Skipped {0}", result.Skipped);
+                return;
+            }
             if (onTimeline && selected == null) CreateOnDrop([], paths);
             else ImportFiles(paths, track, frame);
         });

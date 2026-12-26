@@ -56,6 +56,22 @@ internal sealed partial class Workspace
             parentId = document.BinEntries.Single(entry => entry.Folder == parentName && entry.Parent == null).Id;
             Change(() => document.NewFolder(childName, parentId));
             childId = document.BinEntries.Single(entry => entry.Folder == childName && entry.Parent == parentId).Id;
+            // A moved clip belongs only to its immediate folder in both layouts.
+            ulong source = binSources.Single().Id;
+            Change(() => document.EditBin([source], childId));
+            foreach (bool grid in new[] { false, true })
+            {
+                SetBrowser(grid);
+                foreach (ulong? location in new ulong?[] { null, parentId, childId })
+                {
+                    SelectBinFolder(location);
+                    if (mediaButtons.ContainsKey(source) != (location == childId))
+                        throw new Exception("Media escaped its immediate bin");
+                }
+            }
+            Change(document.Undo);
+            SetBrowser(originalGrid);
+            SelectBinFolder(null);
             long revision = document.Revision;
             long position = EditHistory.Position;
 
