@@ -346,12 +346,18 @@ jobs:
         run: |
           app="target/release/Oak Video Editor.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp dotnet/artifacts/desktop/oak-editor "$app/Contents/MacOS/"
+          # NativeAOT loads these UI libraries at runtime, so otool cannot discover them.
+          cp dotnet/artifacts/desktop/{oak-editor,libAvaloniaNative.dylib,libSkiaSharp.dylib,libHarfBuzzSharp.dylib} "$app/Contents/MacOS/"
           cp quercus-engine/target/release/libquercus_engine.dylib quercus-engine/target/release/quercus-worker "$app/Contents/MacOS/"
           cp dotnet/Oak.Desktop/Info.plist "$app/Contents/Info.plist"
           cp assets/app-icon.png "$app/Contents/Resources/app-icon.png"
           cp LICENSE quercus-engine/LICENSE "$app/Contents/Resources/"
           tooling/package/bundle-dylibs-macos.sh "$app"
+          # Test the signed bundle without the build machine's library search path.
+          unset DYLD_LIBRARY_PATH
+          export OAK_SMOKE_STATE="$(mktemp -d)/state"
+          "$app/Contents/MacOS/oak-editor" --smoke welcome | tee target/release/macos-smoke.log
+          grep -qx 'OAK_EDITOR_OK' target/release/macos-smoke.log
           rm -rf dmg-staging
           mkdir -p dmg-staging
           cp -R "$app" dmg-staging/
