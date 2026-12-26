@@ -33,49 +33,49 @@ jobs:
           - name: Debian
             platform: linux
             distro: debian
-            runner: warp-ubuntu-latest-x64-8x
+            runner: ubuntu-24.04
             rid: linux-x64
             artifact: linux-debian
             container: '{"image":"debian:13","options":"--shm-size=8g"}'
           - name: Fedora
             platform: linux
             distro: fedora
-            runner: warp-ubuntu-latest-x64-8x
+            runner: ubuntu-24.04
             rid: linux-x64
             artifact: linux-fedora
             container: '{"image":"fedora:43","options":"--shm-size=8g"}'
           - name: Arch
             platform: linux
             distro: arch
-            runner: warp-ubuntu-latest-x64-8x
+            runner: ubuntu-24.04
             rid: linux-x64
             artifact: linux-arch
             container: '{"image":"archlinux:latest","options":"--shm-size=8g"}'
           - name: openKylin x64
             platform: linux
             distro: openkylin
-            runner: warp-ubuntu-latest-x64-8x
+            runner: ubuntu-24.04
             rid: linux-x64
             artifact: linux-openkylin-x64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
           - name: openKylin arm64
             platform: linux
             distro: openkylin
-            runner: warp-ubuntu-latest-arm64-8x
+            runner: ubuntu-24.04-arm
             rid: linux-arm64
             artifact: linux-openkylin-arm64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
           - name: macOS
             platform: macos
             distro: macos
-            runner: warp-macos-26-arm64-12x
+            runner: macos-26
             rid: osx-arm64
             artifact: macos
             container: ''
           - name: Windows
             platform: windows
             distro: windows
-            runner: warp-windows-2025-vs2026-x64-8x
+            runner: windows-2025-vs2026
             rid: win-x64
             artifact: windows
             container: ''
@@ -406,7 +406,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v')
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-    runs-on: warp-ubuntu-latest-x64-8x
+    runs-on: ubuntu-24.04
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
