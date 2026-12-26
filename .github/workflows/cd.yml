@@ -286,7 +286,7 @@ jobs:
           ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/oak-editor
           ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
           ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
-          tooling/package/build-deb.sh 0.6.0-beta-rc1 "${{ matrix.distro }}"
+          tooling/package/build-deb.sh 0.6.0 "${{ matrix.distro }}"
           package=$(ls target/release/*.deb | head -1)
           dpkg-deb --fsys-tarfile "$package" | tar -tf - > target/pkg/deb-contents
           for library in liboakgpu.so libSkiaSharp.so libHarfBuzzSharp.so; do
@@ -302,7 +302,7 @@ jobs:
           ln -sf ../../quercus-engine/target/release/quercus-worker target/release/quercus-worker
           ln -sf ../../quercus-engine/target/release/libquercus_engine.so target/release/libquercus_engine.so
           cp assets/app-icon.png icons/icon.png
-          tooling/package/build-rpm.sh 0.6.0-beta-rc1
+          tooling/package/build-rpm.sh 0.6.0
           package=$(ls target/release/*.rpm | head -1)
           for library in liboakgpu.so libSkiaSharp.so libHarfBuzzSharp.so; do
             rpm -qpl "$package" | grep -qx "/usr/lib/oak-editor/$library"
@@ -395,10 +395,19 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Preserve an already published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .draft')
+          echo "draft=${draft:-true}" >> "$GITHUB_OUTPUT"
+
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
-          draft: true
+          draft: ${{ steps.release.outputs.draft }}
           files: artifacts/*

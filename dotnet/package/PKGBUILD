@@ -3,6 +3,8 @@ pkgname=oak-editor
 conflicts=('oak-editor-nativeaot')
 replaces=('oak-editor-nativeaot')
 pkgver=@VERSION@
+# Previous dotted beta builds sort above 0.6.0 in libalpm.
+epoch=1
 pkgrel=1
 pkgdesc='Oak Video Editor'
 arch=('x86_64')

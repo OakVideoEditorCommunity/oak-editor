@@ -6,7 +6,7 @@ archive=$(realpath "${1:?tested oak-editor Arch package}")
 runtime=$(realpath "${2:?directory containing openKylin engine, worker, GPU and speech bridge}")
 out=${3:-$PWD}
 mkdir -p "$out"
-version=${4:-0.6.0~beta.rc1.r$(date -u +%Y%m%d%H%M%S)+openkylin3}
+version=${4:-0.6.0+openkylin3}
 dpkg --validate-version "$version"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

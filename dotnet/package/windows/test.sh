@@ -33,7 +33,7 @@ import xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 properties = {child.tag: child.text for group in root.findall("PropertyGroup") for child in group}
 assert properties["VersionPrefix"] == "0.6.0"
-assert properties["VersionSuffix"] == "beta-rc1"
+assert not properties.get("VersionSuffix")
 assert properties["Product"] == "Oak Editor"
 assert properties["AssemblyName"] == "oak-editor"
 PY

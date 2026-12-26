@@ -4,7 +4,6 @@
     <AssemblyName>oak-editor</AssemblyName>
     <RootNamespace>Oak.Desktop</RootNamespace>
     <VersionPrefix>0.6.0</VersionPrefix>
-    <VersionSuffix>beta-rc1</VersionSuffix>
     <Product>Oak Editor</Product>
     <OutputType>Exe</OutputType>
     <DefineConstants>$(DefineConstants);OAK_DESKTOP</DefineConstants>
