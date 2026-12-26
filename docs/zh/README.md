@@ -45,7 +45,8 @@ Linux 个人目录默认为 `~/.local/share/oak/i18n`。系统目录默认按以
 
 ## 下载
 
-[v0.5.0](https://github.com/OakVideoEditorCommunity/oak/releases/tag/v0.5.0-alpha2)
+- [Oak 视频编辑器 v0.6.0](https://github.com/OakVideoEditorCommunity/oak-editor/releases/tag/v0.6.0)（Windows、macOS 和 Linux）
+- [Oak WebAdmin v0.1.1](https://github.com/OakVideoEditorCommunity/oak-webadmin/releases/tag/v0.1.1)（共享项目库管理） · [部署指南](https://github.com/OakVideoEditorCommunity/oak-webadmin/blob/v0.1.1/docs/DEPLOYMENT.md)
 
 ## 构建说明
 请查看[构建指南](build.md)
@@ -53,14 +54,14 @@ Linux 个人目录默认为 `~/.local/share/oak/i18n`。系统目录默认按以
 ## 二次开发
 
 - Rust SDK 与 C ABI：[SDK 使用指南](sdk-guide.md)
-- 独立消费者示例：[`examples/sdk_editor`](../examples/sdk_editor)
+- 独立消费者示例：[Quercus C API 示例](https://github.com/OakVideoEditorCommunity/quercus-engine/tree/main/examples/c-api)
 
 ## 路线图
 
 | 版本 | 主题 | 核心交付物 |
 |:--|:--|:--|
-| **0.5（当前）** | **Rust重写** | Rust重写后的Oak |
-| **0.6** | **调色、音频与性能** | AI视频剪辑、示波器（波形/矢量/直方图）、三向色轮面板、多机位剪辑支持、BWF 时间码同步、音频表（LUFS/VU）、批量渲染队列 |
+| **0.5** | **Rust重写** | Rust重写后的Oak |
+| **0.6（当前）** | **调色、音频与性能** | AI视频剪辑、示波器（波形/矢量/直方图）、三向色轮面板、多机位剪辑支持、BWF 时间码同步、音频表（LUFS/VU）、批量渲染队列 |
 | **0.7** | **动画、跟踪与协作** | 贝塞尔关键帧曲线编辑器、基础点跟踪、画面稳定器 |
 | **0.8** | **稳定性里程碑** | 项目文件格式冻结（向后兼容承诺） | 1.0 前的"封版"测试期 |
 | **1.0** | **生产就绪** | 文档完整、安装包、已知问题清单、社区支持渠道 | 宣告"可用于严肃项目" |
