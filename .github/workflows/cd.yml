@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to rebuild and attach packages to
+        type: string
+        required: false
   schedule:
     - cron: '0 0 * * *'
 
@@ -98,6 +103,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           submodules: recursive
 
       - name: Pin HOME for container toolchains
@@ -356,7 +362,7 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          rev="${GITHUB_SHA}"
+          rev=$(git rev-parse HEAD)
           dotnet/package/windows/make.sh "$rev" "$PWD" "$PWD/target/package"
 
       - name: Compute nightly artifact suffix
@@ -370,7 +376,12 @@ jobs:
           mkdir -p dist
           cp target/release/*.deb dist/ 2>/dev/null || true
           cp target/release/*.rpm dist/ 2>/dev/null || true
-          cp target/arch/*.pkg.tar.zst dist/ 2>/dev/null || true
+          # Keep the epoch in .PKGINFO, but colons are invalid in Actions artifacts.
+          for pkg in target/arch/*.pkg.tar.zst; do
+            [[ -f "$pkg" ]] || continue
+            file=${pkg##*/}
+            cp "$pkg" "dist/${file/:/_}"
+          done
           cp target/release/*.dmg dist/ 2>/dev/null || true
           cp target/package/*-Setup.exe dist/ 2>/dev/null || true
           ls -la dist
@@ -386,7 +397,9 @@ jobs:
   release:
     name: Publish GitHub release
     needs: [package]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v')
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     runs-on: warp-ubuntu-latest-x64-8x
     steps:
       - name: Download all artifacts
@@ -401,13 +414,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .draft')
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .draft')
           echo "draft=${draft:-true}" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
           draft: ${{ steps.release.outputs.draft }}
           files: artifacts/*
