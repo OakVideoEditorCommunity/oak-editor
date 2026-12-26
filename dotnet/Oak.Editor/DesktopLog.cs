@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using Oak.Application;
+using Quercus;
 
 /// <summary>Own the desktop process log for its full lifetime, including native teardown.</summary>
 internal static partial class DesktopLog
@@ -9,7 +10,8 @@ internal static partial class DesktopLog
     private static Timer? maintenance;
     private static readonly List<AnonymousPipeServerStream> pipes = [];
 
-    internal static EditorLog Start(bool diagnostics)
+    /// <summary>Route managed and native diagnostics to persistent editor logs.</summary>
+    internal static void Start(bool diagnostics, bool recovery)
     {
         var log = new EditorLog(OakPaths.Current.Logs, diagnostics ? "Debug" : Environment.GetEnvironmentVariable("OAK_LOG_LEVEL"));
         log.Maintain();
@@ -22,14 +24,13 @@ internal static partial class DesktopLog
         log.Write(1, "Oak starting");
         if (diagnostics)
             log.Write(0, $"Troubleshooting pid={Environment.ProcessId} os={RuntimeInformation.OSDescription} arch={RuntimeInformation.ProcessArchitecture} Oak={typeof(App).Assembly.GetName().Version}");
-
+        if (!recovery) EngineLog.Configure(log.Minimum, log.Write);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             maintenance.Dispose();
             log.Write(1, "Oak exiting");
             log.Dispose();
         };
-        return log;
     }
 
     private sealed class Destination(EditorLog log, int level) : TextWriter

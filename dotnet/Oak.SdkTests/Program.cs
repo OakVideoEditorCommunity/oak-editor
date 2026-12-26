@@ -28,6 +28,7 @@ if (args is ["--track-mixer", var trackFile]) { TrackAudioSessionTests.Run(); Tr
 if (args is ["--audio", var audioFile]) { AudioChecks.Run(Path.GetFullPath(audioFile)); return; }
 if (args is ["--afv", var leftAudio, var rightAudio]) { AutonomousChecks.RoughCut(leftAudio); GraphChecks.Run(leftAudio); TrackChecks.Run(leftAudio); ProxyChecks.Run(leftAudio, rightAudio); CameraChecks.AudioFollow(leftAudio, rightAudio); return; }
 if (args is ["--sdr", var sdr, var pq, var whitePq, var whiteHlg]) { TrackChecks.Color(sdr, pq, whitePq, whiteHlg); return; }
+if (args is ["--folder-import", var mediaFile]) { MediaPlacementChecks.CheckFolderImport(mediaFile); return; }
 if (args is ["--bin-routing", var monoFile, var stereoFile, var routedFile]) { BinRoutingChecks.Run(monoFile, stereoFile, routedFile); return; }
 if (args is ["--angles", var firstAngle, var secondAngle]) { CameraChecks.Run(firstAngle, secondAngle); return; }
 

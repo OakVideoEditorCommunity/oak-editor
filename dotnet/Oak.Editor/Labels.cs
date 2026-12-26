@@ -306,7 +306,7 @@ internal static class Labels
     public static string SearchMedia => Translate("avalonia.SearchMedia", Chinese ? "搜索素材和序列" : "Search media and sequences");
     public static string ListView => Translate("avalonia.ListView", Chinese ? "列表" : "List");
     public static string GridView => Translate("avalonia.GridView", Chinese ? "缩略图" : "Thumbnails");
-    public static string AllMedia => Translate("avalonia.AllMedia", Chinese ? "全部" : "All");
+    public static string AllMedia => Translate("avalonia.AllMedia", Chinese ? "项目根目录" : "Project root");
     public static string ParentFolder => Translate("avalonia.ParentFolder", Chinese ? "上级文件夹" : "Parent folder");
     public static string MediaBins => Translate("avalonia.MediaBins", Chinese ? "素材箱" : "Bins");
     public static string OpenMedia => Translate("avalonia.OpenMedia", Chinese ? "打开素材" : "Open source");

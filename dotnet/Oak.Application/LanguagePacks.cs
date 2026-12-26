@@ -17,13 +17,7 @@ public sealed class LanguagePacks
     public IEnumerable<string> Codes => packs.Keys.Order(StringComparer.OrdinalIgnoreCase);
     public string Name(string code) => packs[code].GetValueOrDefault("language.name", code);
     public string Get(string key, string fallback) =>
-        Lookup(Active, key, fallback);
-
-    public string GetFor(string requested, string key, string fallback) =>
-        Lookup(Resolve(requested), key, fallback);
-
-    private string Lookup(string code, string key, string fallback) =>
-        packs[code].GetValueOrDefault(key) ?? packs[English].GetValueOrDefault(key) ?? fallback;
+        packs[Active].GetValueOrDefault(key) ?? packs[English].GetValueOrDefault(key) ?? fallback;
 
     public static string PersonalDirectory => Path.Combine(OakPaths.Current.Data, "i18n");
 
@@ -90,13 +84,12 @@ public sealed class LanguagePacks
     public static bool ValidCode(string code) => code.Length is > 0 and <= 64 &&
         code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    public void Select(string requested) => Active = Resolve(requested);
-
-    private string Resolve(string requested)
+    /// <summary>Resolve an explicit locale or the UI culture against the available packs.</summary>
+    public void Select(string requested)
     {
         string code = requested.Length == 0 ? CultureInfo.CurrentUICulture.Name : requested;
         string language = code.Split('-', '_')[0];
-        return packs.ContainsKey(code) ? code : packs.ContainsKey(language) ? language :
+        Active = packs.ContainsKey(code) ? code : packs.ContainsKey(language) ? language :
             language.Equals("zh", StringComparison.OrdinalIgnoreCase) ? "zh-CN" : English;
     }
 

@@ -23,11 +23,46 @@ internal sealed partial class Viewer
     // GetBufferSize and Draw (even when the window is being reparented).
     // Never recycle such a frame, the UI image, or the last successful upload.
     private readonly HashSet<Presenter> presenters = new();
-    private partial bool PresenterUses(float[] array)
+    private readonly List<float[]> candidates = new(2);
+
+    /// <summary>Forget reusable playback storage.</summary>
+    partial void ClearPlaybackBuffers() => candidates.Clear();
+    /// <summary>Return storage only when no presentation still references it.</summary>
+    partial void ReturnPlaybackBuffer(float[] buffer)
     {
+        if (candidates.Count < 2 && buffer.Length == (long)width * height * 4)
+            candidates.Add(buffer);
+    }
+
+    /// <summary>Acquire reusable pixel storage for playback.</summary>
+    partial void RentPlaybackBuffer(ref float[]? buffer)
+    {
+        int count = checked(width * height * 4);
+        candidates.RemoveAll(array => array.Length != count);
         lock (presenters)
-            return presenters.Any(p => p.Drawing is { } picture &&
-                picture.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array)));
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var array = candidates[i];
+                // Check whether a picture holds the same pixel array.
+                bool Uses(Picture? p) => p != null && p.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array));
+                if (Uses(image) || Uses(eyedropperActive?.Cpu) || Uses(eyedropperPrepared?.Cpu) || presenters.Any(p => Uses(p.Drawing)) ||
+                    Uses(Volatile.Read(ref shown))) continue;
+                candidates.RemoveAt(i);
+                buffer = array;
+                return;
+            }
+        }
+        // A miss uses RenderAsync. It allocates on the worker after acquiring
+        // the render lock, so cancelled requests never queue large arrays.
+    }
+
+    /// <summary>Track the backing array for a presented frame.</summary>
+    partial void RememberPlaybackBuffer(DisplayFrame frame)
+    {
+        if (MemoryMarshal.TryGetArray(frame.Pixels, out var segment) &&
+            segment.Array is { } array && array.Length == segment.Count)
+            ReturnPlaybackBuffer(array);
     }
 
     private sealed partial class Presenter : IWaylandSubsurfaceRenderer

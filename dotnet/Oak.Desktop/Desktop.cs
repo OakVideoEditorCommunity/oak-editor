@@ -34,9 +34,6 @@ internal sealed class WindowBackend
 
 internal sealed partial class Viewer
 {
-    // Render copies the pixels synchronously on the dispatcher.
-    private partial bool PresenterUses(float[] array) => false;
-
     private readonly DesktopPlane plane;
     private DesktopPlane CreatePlane() => new(this);
 
@@ -153,7 +150,9 @@ internal sealed partial class Viewer
         internal void RequestFrame() => InvalidateVisual();
         internal void RequestVideoFrame() => InvalidateVisual();
 
-        public override unsafe void Render(DrawingContext context)
+        /// <summary>Map the current picture into the desktop bitmap and report submission to
+        /// Avalonia.</summary>
+        public override void Render(DrawingContext context)
         {
             var picture = owner.image;
             if (picture == null) return;
@@ -167,56 +166,27 @@ internal sealed partial class Viewer
                     {
                         bitmap?.Dispose();
                         bitmap = null;
-                        packed = [];
+                        packed = new int[w * h];
                         scratch = null;
                     }
                     if (frame.IsPq) frame = EditorSession.MapToSdr(frame, scratch ??= new float[w * h * 4]);
+                    ThumbnailPixels.Pack(frame, packed);
+                    if (transform != null)
+                    {
+                        try { transform.Apply(packed); }
+                        catch (InvalidOperationException error)
+                        {
+                            transform.Dispose();
+                            transform = null;
+                            ThumbnailPixels.Pack(frame, packed);
+                            Console.Error.WriteLine(error.Message);
+                        }
+                    }
                     bitmap ??= new WriteableBitmap(new(w, h), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
                     using var buffer = bitmap.Lock();
-                    int stride = buffer.RowBytes;
-                    nint address = buffer.Address;
-                    if (!frame.Bgra.IsEmpty && stride == w * 4 && transform == null)
-                    {
-                        frame.Bgra.Span.CopyTo(new Span<int>((void*)address, checked(w * h)));
-                    }
-                    else if (stride == w * 4 && transform == null && h >= 512 && !frame.IsPq &&
-                        frame.Pixels.Length == (long)w * h * 4)
-                    {
-                        // Disjoint row bands finish before unlocking the bitmap.
-                        int bands = Math.Min(Environment.ProcessorCount, 8);
-                        Parallel.For(0, bands, band =>
-                        {
-                            int first = h * band / bands, end = h * (band + 1) / bands;
-                            int count = (end - first) * w;
-                            ThumbnailPixels.PackPixels(frame.Pixels.Span.Slice(first * w * 4, count * 4),
-                                new Span<int>((void*)(address + first * stride), count));
-                        });
-                    }
-                    else
-                    {
-                        if (packed.Length != w * h) packed = new int[w * h];
-                        void Pack()
-                        {
-                            if (frame.Bgra.IsEmpty) ThumbnailPixels.Pack(frame, packed);
-                            else frame.Bgra.Span.CopyTo(packed);
-                        }
-                        Pack();
-                        if (transform != null)
-                        {
-                            try { transform.Apply(packed); }
-                            catch (InvalidOperationException error)
-                            {
-                                transform.Dispose();
-                                transform = null;
-                                Pack();
-                                Console.Error.WriteLine(error.Message);
-                            }
-                        }
-                        for (int y = 0; y < h; y++)
-                            Marshal.Copy(packed, y * w, address + y * stride, w);
-                    }
+                    for (int y = 0; y < h; y++)
+                        Marshal.Copy(packed, y * w, buffer.Address + y * buffer.RowBytes, w);
                     current = picture;
-
                 }
                 catch (Exception error)
                 {
@@ -229,10 +199,7 @@ internal sealed partial class Viewer
             }
             context.DrawImage(bitmap!, new Rect(Bounds.Size));
             Volatile.Write(ref owner.shown, picture);
-            // Desktop can count distinct deliveries, including when an ICC
-            // refresh repaints the same picture. It has no presentation callback.
-            if (Interlocked.Exchange(ref owner.presented, picture.Tag) != picture.Tag)
-                Interlocked.Increment(ref owner.presentationCount);
+            Volatile.Write(ref owner.presented, picture.Tag);
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

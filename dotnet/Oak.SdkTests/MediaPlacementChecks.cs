@@ -3,6 +3,42 @@ using Quercus;
 
 internal static class MediaPlacementChecks
 {
+    /// <summary>Mirror nested media and empty bins without turning sidecars into project items.</summary>
+    internal static void CheckFolderImport(string mediaFile)
+    {
+        var temp = Directory.CreateTempSubdirectory("oak-tree-");
+        try
+        {
+            using var doc = new ProjectDocument(EditorSession.Create(), temp.FullName);
+            doc.NewFolder("Destination");
+            ulong destination = doc.BinEntries.Single().Id;
+            string root = temp.CreateSubdirectory("素材").FullName;
+            var nested = Directory.CreateDirectory(Path.Combine(root, "Nested"));
+            nested.CreateSubdirectory("Empty");
+            string filename = Path.GetFileName(mediaFile);
+            File.Copy(mediaFile, Path.Combine(root, filename));
+            File.Copy(mediaFile, Path.Combine(nested.FullName, filename));
+            File.WriteAllText(Path.Combine(root, "notes.txt"), "not media");
+            if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(Path.Combine(root, "cycle"), root);
+            var result = doc.ImportTree([root, root], destination);
+            if (result != (2, OperatingSystem.IsWindows() ? 1 : 2)) throw new Exception("Unexpected import counts");
+            var entries = doc.BinEntries;
+            ulong top = entries.Single(e => e.Parent == destination && e.Folder == "素材").Id;
+            ulong child = entries.Single(e => e.Parent == top && e.Folder == "Nested").Id;
+            if (!entries.Any(e => e.Parent == child && e.Folder == "Empty") || doc.Sources.Count != 2)
+                throw new Exception("Missing imported folder or media");
+            foreach (var item in doc.Sources)
+                if (entries.Single(e => e.Id == item.Id).Parent != (Path.GetDirectoryName(item.Path) == root ? top : child))
+                    throw new Exception("Wrong media parent");
+            doc.Undo();
+            if (doc.BinEntries.Single().Id != destination) throw new Exception("Partial folder undo");
+            doc.Redo();
+            if (doc.BinEntries.Count != entries.Count || doc.Sources.Count != 2) throw new Exception("Partial folder redo");
+        }
+        finally { temp.Delete(true); }
+    }
+
+    /// <summary>Check placement across existing tracks and clip boundaries.</summary>
     internal static void Run(string audioPath, string videoPath)
     {
         var recovery = Directory.CreateTempSubdirectory("oak-media-placement-");

@@ -1,6 +1,3 @@
-using Avalonia;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -8,30 +5,9 @@ internal sealed partial class Workspace
 {
     private const string LanguageMenuHeader = "Language";
 
-    private void ShowLanguageRestart(string code)
-    {
-        string T(string key, string fallback) => Labels.Packs.GetFor(code, key, fallback);
-        var notice = T("preferences.language.restart", "Language changed. Restart Oak to apply the new language.");
-        status.Text = notice;
-        var ok = new Button
-        {
-            Content = T("dialog.ok", "OK"), IsDefault = true, IsCancel = true,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        var dialog = new Window
-        {
-            Title = T("preferences.language", "Language"),
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 400, SizeToContent = SizeToContent.Height, CanResize = false,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(20), Spacing = 18,
-                Children = { new TextBlock { Text = notice, TextWrapping = TextWrapping.Wrap }, ok }
-            }
-        };
-        ok.Click += (_, _) => dialog.Close();
-        _ = dialog.ShowDialog(this);
-    }
+    private static string LanguageRestartNotice => Labels.Translate(
+        "preferences.language.restart",
+        "Language changed. Restart Oak to apply the new language.");
 
     private MenuItem BuildLanguageMenu()
     {
@@ -67,11 +43,10 @@ internal sealed partial class Workspace
 
     private void SelectLanguage(string code)
     {
-        if (string.Equals(code, preferences.Language, StringComparison.OrdinalIgnoreCase)) return;
         var next = preferences with { Language = code };
         if (!App.Smoke) next.Save(SettingsFile);
         preferences = App.Defaults = next;
-        ShowLanguageRestart(code);
+        status.Text = LanguageRestartNotice;
     }
 
     internal void VerifyLanguageMenu()
@@ -118,7 +93,7 @@ internal sealed partial class Workspace
         {
             var entries = top[0].Items.OfType<MenuItem>().ToArray();
             int alternate = Array.FindIndex(entries, entry =>
-                entry.Tag as string == (packs.Active == "zh-CN" ? "en-US" : "zh-CN"));
+                !string.Equals(entry.Tag as string, original.Language, StringComparison.OrdinalIgnoreCase));
             if (alternate >= 0)
             {
                 string target = expected[alternate];
@@ -127,16 +102,8 @@ internal sealed partial class Workspace
                     throw new Exception("Language selection did not update preferences");
                 if (!ReferenceEquals(App.Defaults, preferences) || App.Defaults.Language != target)
                     throw new Exception("Language selection did not update defaults");
-                var dialog = OwnedWindows.Single();
-                var targetPack = new Oak.Application.LanguagePacks([], target);
-                if (dialog.Title != targetPack.Get("preferences.language", "Language") ||
-                    dialog.Content is not StackPanel body || body.Children[0] is not TextBlock text ||
-                    text.Text != targetPack.Get("preferences.language.restart", "") ||
-                    status.Text != text.Text || packs.Active == target)
-                    throw new Exception("Language restart dialog did not use the selected language");
-                dialog.Close();
-                entries[alternate].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                if (OwnedWindows.Count != 0) throw new Exception("Unchanged language prompted for restart");
+                if (status.Text != LanguageRestartNotice)
+                    throw new Exception("Language restart notice missing");
                 Check(top[0], "Project manager after selection");
                 if (entries.Count(entry => entry.IsChecked == true) != 1)
                     throw new Exception("Language selection did not keep one checked item");
