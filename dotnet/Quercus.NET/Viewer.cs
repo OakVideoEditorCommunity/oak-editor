@@ -7,6 +7,8 @@ public readonly record struct Footage(ulong Id, string Path, int Width, int Heig
 }
 public sealed record DisplayFrame(int Width, int Height, bool IsPq, ReadOnlyMemory<float> Pixels)
 {
+    /// <summary>Opaque, display-encoded SDR playback. Pixels is empty for this layout.</summary>
+    public ReadOnlyMemory<int> Bgra { get; init; }
     /// <summary>Only RenderSharedAsync can produce an external image. When
     /// present, Pixels is empty and the caller owns this single-use handle.</summary>
     public VulkanImage? External { get; init; }
@@ -116,12 +118,6 @@ public sealed unsafe partial class EditorSession
         CancellationToken cancel = default) =>
         RenderAsync(viewer, null, time, width, height, cancel, share: OperatingSystem.IsLinux());
 
-    // Only touched while holding renderLock. It never escapes when the
-    // native call hands off a texture instead of filling the fallback buffer.
-    private static float[]? spare;
-
-    /// <summary>Render one camera angle independently of the program output for the multicam
-    /// grid.</summary>
     public Task<DisplayFrame> RenderAngleAsync(Multicam camera, Angle angle, Rational time,
         int width, int height, CancellationToken cancel = default, bool forcePq = false)
     {
@@ -141,10 +137,14 @@ public sealed unsafe partial class EditorSession
         return RenderAsync(camera.SourceSequence, angle.Track, local, width, height, cancel, forcePq: forcePq);
     }
 
-    /// <summary>Pin the CPU fallback during native rendering and transfer any exported image to the
-    /// returned frame only on success.</summary>
+    public Task<DisplayFrame> RenderPlaybackAsync(ulong viewer, Rational time, int width, int height,
+        long frame, long distance, ulong generation, bool share, CancellationToken cancel = default, float[]? destination = null, int[]? bgra = null) =>
+        RenderAsync(viewer, null, time, width, height, cancel, share: share,
+            destination: destination, bgra: bgra, playback: (frame, distance, generation));
+
     private Task<DisplayFrame> RenderAsync(ulong viewer, ulong? track, Rational time, int width, int height,
-        CancellationToken cancel, bool thumbnail = false, bool forcePq = false, float[]? destination = null, bool share = false)
+        CancellationToken cancel, bool thumbnail = false, bool forcePq = false, float[]? destination = null,
+        bool share = false, int[]? bgra = null, (long Frame, long Distance, ulong Generation)? playback = null)
     {
         CheckAccess();
         if (Native.node_id_is_valid(viewer) == 0 || time.Denominator <= 0 || time.Numerator < 0)
@@ -152,6 +152,9 @@ public sealed unsafe partial class EditorSession
         if (width <= 0 || height <= 0 || (long)width * height > Array.MaxLength / 16)
             throw new ArgumentOutOfRangeException(nameof(width));
         cancel.ThrowIfCancellationRequested();
+        if (destination != null && destination.LongLength != (long)width * height * 4)
+            throw new ArgumentException("Invalid playback buffer");
+        share &= OperatingSystem.IsLinux();
         var working = "acescg"u8.ToArray();
         var gamut = ColorSetting("outputgamut"u8, "srgb"u8);
         var transfer = ColorSetting("outputtransfer"u8, "srgb"u8);
@@ -163,65 +166,99 @@ public sealed unsafe partial class EditorSession
             using (new OpenFxRender.Lease(cancel))
             lock (renderLock)
             {
-                cancel.ThrowIfCancellationRequested();
-                byte[] actual = new byte[32];
-                fixed (byte* w = working, g = gamut, t = transfer, a = actual)
-                {
-                    if (Native.core_color_set_pipeline_settings(w, (nuint)working.Length,
-                        g, (nuint)gamut.Length, t, (nuint)transfer.Length) == 0)
-                        throw new InvalidDataException("Cannot set color pipeline");
-                    int length = Native.core_color_get_working_space(a, (nuint)actual.Length);
-                    if (length <= 0 || length >= actual.Length) throw new InvalidDataException("Missing color space");
-                    if (!actual.AsSpan(0, length).SequenceEqual("acescg"u8))
-                        throw new InvalidDataException("Unsupported working space");
-                    bool pq = false;
-                    // The native success contract initializes all RGBA components. Failed or
-                    // cancelled frames never leave this method. Skip a full-frame zero fill.
+                    cancel.ThrowIfCancellationRequested();
+                    byte[] actual = new byte[32];
+                    fixed (byte* w = working, g = gamut, t = transfer, a = actual)
+                    {
+                        if (Native.core_color_set_pipeline_settings(w, (nuint)working.Length,
+                            g, (nuint)gamut.Length, t, (nuint)transfer.Length) == 0)
+                            throw new InvalidDataException("Cannot set color pipeline");
+                        int length = Native.core_color_get_working_space(a, (nuint)actual.Length);
+                        if (length <= 0 || length >= actual.Length) throw new InvalidDataException("Missing color space");
+                        if (!actual.AsSpan(0, length).SequenceEqual("acescg"u8))
+                            throw new InvalidDataException("Unsupported working space");
+                    }
                     int count = checked(width * height * 4);
-                    var pixels = destination ?? (share && spare?.Length == count ? spare :
-                        GC.AllocateUninitializedArray<float>(count));
-                    if (share) spare = null;
-                    var metadata = share ? new ulong[7] : null;
-                    VulkanImage? external = null;
+                    ulong task = playback is { } next
+                        ? Native.task_video_render_playback(reference, viewer, time, width, height, 0,
+                            next.Frame, next.Distance, next.Generation, forcePq ? (byte)1 : (byte)0, share ? (byte)1 : (byte)0)
+                        : track is ulong angle
+                            ? Native.task_video_render_track(reference, viewer, angle, time, width, height, 0,
+                                forcePq ? (byte)1 : (byte)0, share ? (byte)1 : (byte)0)
+                            : Native.task_video_render(reference, viewer, time, width, height, 0,
+                                forcePq ? (byte)1 : (byte)0, share ? (byte)1 : (byte)0);
+                    if (task == 0) throw new InvalidOperationException("Cannot start video render");
                     try
                     {
-                        fixed (ulong* info = metadata)
-                        fixed (float* data = pixels)
+                        using var registration = cancel.Register(() => Native.task_cancel(task));
+                        var render = new OpenFxRender.Scope(OpenFxEnabled);
+                        int success;
+                        try
                         {
-                            var render = new OpenFxRender.Scope(OpenFxEnabled);
-                            try
+                            success = Native.task_wait(task);
+                            render.Finish();
+                        }
+                        catch
+                        {
+                            try { render.Finish(); } catch (OperationCanceledException) { }
+                            throw;
+                        }
+                        cancel.ThrowIfCancellationRequested();
+                        if (success == 0) throw new IOException(GraphText((p, n) => Native.task_error(task, p, n)));
+                        nint frame = Native.task_take_video(task);
+                        if (frame == 0) throw new InvalidDataException("Missing video frame");
+                        VulkanImage? external = null;
+                        try
+                        {
+                            VideoFrameInfo shape;
+                            if (Native.video_buffer_info(frame, &shape) == 0)
+                                throw new InvalidDataException("Invalid video frame");
+                            if (share)
                             {
-                                int signal = info == null
-                                    ? Native.render_preview_f32(reference, viewer, track ?? Native.node_id_invalid(),
-                                        time, width, height, forcePq ? (byte)1 : (byte)0, data, (nuint)pixels.Length)
-                                    : Native.render_preview_f32_or_fd(reference, viewer, track ?? Native.node_id_invalid(),
-                                    time, width, height, forcePq ? (byte)1 : (byte)0, data, (nuint)pixels.Length, info);
-                                if (metadata != null && metadata[6] != 0)
+                                var metadata = new ulong[7];
+                                fixed (ulong* info = metadata)
+                                    Native.video_buffer_take_fd(frame, info);
+                                if (metadata[6] != 0)
                                 {
                                     external = new VulkanImage(metadata);
-                                    spare = pixels;
                                 }
-                                if (signal is not (0 or 1)) throw new InvalidDataException("Render failed");
-                                pq = signal == 1;
                             }
-                            finally { render.Finish(); }
+                            bool pq = Native.video_buffer_is_pq(frame) != 0;
+                            float[]? pixels = null;
+                            if (external == null)
+                            {
+                                nuint bytes = BufferShape.Camera(shape, width, height);
+                                if (!pq && bgra?.Length == count / 4 && EngineLifetime.SupportsPackedPreview)
+                                {
+                                    fixed (int* data = bgra)
+                                        if (Native.video_buffer_copy_sdr_bgra(frame, (byte*)data, (nuint)count) == (nuint)count)
+                                        {
+                                            cancel.ThrowIfCancellationRequested();
+                                            return new DisplayFrame(width, height, false, default) { Bgra = bgra };
+                                        }
+                                }
+                                pixels = destination ?? GC.AllocateUninitializedArray<float>(count);
+                                fixed (float* data = pixels)
+                                    if (Native.video_buffer_copy_bytes(frame, (byte*)data, bytes) != bytes)
+                                        throw new InvalidDataException("Cannot copy video frame");
+                            }
                             cancel.ThrowIfCancellationRequested();
                             if (thumbnail && pq)
                             {
-                                MapThumbnail(pixels);
+                                MapThumbnail(pixels!);
                                 pq = false;
                             }
+                            return new DisplayFrame(width, height, pq,
+                                external == null ? pixels : ReadOnlyMemory<float>.Empty) { External = external };
                         }
-                        cancel.ThrowIfCancellationRequested();
-                        return new DisplayFrame(width, height, pq, external == null ? pixels : ReadOnlyMemory<float>.Empty)
-                            { External = external };
+                        catch
+                        {
+                            external?.Dispose();
+                            throw;
+                        }
+                        finally { Native.video_buffer_release(frame); }
                     }
-                    catch
-                    {
-                        external?.Dispose();
-                        throw;
-                    }
-                }
+                    finally { Native.task_release(task); }
             }
         });
     }

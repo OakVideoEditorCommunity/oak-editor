@@ -77,12 +77,30 @@ internal sealed class App : Avalonia.Application
         }
         if (StartupStatus.Monitor(args)) StartupMonitor.Arm(args.Contains("--ofx-worker"));
         // The library worker and automation protocols own their standard streams.
-        if (!args.Contains("--smoke") && args is not ["--library-add", ..] and not ["--sqlite-location"])
-            DesktopLog.Start(args.Any(a => a is "--no-ofx" or "--safe-mode" or "--ofx-worker"), recovery.HasValue);
+        bool logging = !args.Contains("--smoke") && args is not ["--library-add", ..] and not ["--sqlite-location"];
+        var log = logging ? DesktopLog.Start(args.Any(a => a is "--no-ofx" or "--safe-mode" or "--ofx-worker")) : null;
 #if OAK_DESKTOP
         if (args is ["--smoke", "surface"])
             return new WindowBackend().Configure(AppBuilder.Configure<SurfaceSmoke>()).StartWithClassicDesktopLifetime(args);
 #endif
+        if (!recovery.HasValue)
+        {
+            try
+            {
+                string engine = EngineLifetime.BindPreviewEngine();
+                if (log != null)
+                {
+                    log.Write(1, $"Quercus engine: {engine}");
+                    EngineLog.Configure(log.Minimum, log.Write);
+                }
+            }
+            catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            {
+                Console.Error.WriteLine(error.Message);
+                StartupMonitor.Ready();
+                return 1;
+            }
+        }
         if (args is ["--probe-ofx"] && Console.IsInputRedirected)
         {
             try
@@ -120,6 +138,8 @@ internal sealed class App : Avalonia.Application
             readManifest = options.ReadManifest;
             editExtension = options.AllowEdits;
             openFx = options.OpenFx;
+            if (args is ["--smoke", "multitrack"] && Environment.GetEnvironmentVariable("OAK_TEST_OFX") == "1")
+                openFx = OpenFxStartup.Required;
             args = options.Remaining;
         }
         catch (IOException) when (args is ["--sqlite-location"]) { return 1; }

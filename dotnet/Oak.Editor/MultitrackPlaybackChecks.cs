@@ -4,8 +4,7 @@ using Quercus;
 internal sealed partial class Workspace
 {
     // Opt-in hardware run. Synthetic silent MP4 layers or two linked MOV sources with audio.
-    // Count distinct compositor acknowledgements, independent of UI polling.
-    /// <summary>Exercise simultaneous playback with the supplied media fixtures.</summary>
+    // Count distinct compositor acknowledgements (desktop fallback: bitmap deliveries).
     internal async Task VerifyMultitrackPlayback()
     {
         string folder = Environment.GetEnvironmentVariable("OAK_INPUT_DIR") ?? throw new ArgumentException("OAK_INPUT_DIR");

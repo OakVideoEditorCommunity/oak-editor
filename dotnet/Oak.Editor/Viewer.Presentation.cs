@@ -51,8 +51,8 @@ internal sealed partial class Viewer
     {
         if (!showFps || transport.Active != this) return;
         long deliveredTag = Volatile.Read(ref shown)?.Tag ?? 0;
-        var reading = fpsMeter.Sample(Volatile.Read(ref presented), deliveredTag,
-            Stopwatch.GetElapsedTime(fpsClock).TotalSeconds, PresentationCount);
+        var reading = fpsMeter.Sample(WindowBackend.SdrOnly ? 0 : Volatile.Read(ref presented), deliveredTag,
+            Stopwatch.GetElapsedTime(fpsClock).TotalSeconds, WindowBackend.SdrOnly ? 0 : PresentationCount);
         if (reading == fpsReading) return;
         fpsReading = reading;
         UpdatePresentationFpsHeader();
