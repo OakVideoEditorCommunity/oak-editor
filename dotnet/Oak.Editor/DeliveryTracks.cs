@@ -9,8 +9,8 @@ namespace Oak.Views;
 /// <summary>Read-only clip overview. Scrubbing changes only the delivery preview.</summary>
 public sealed class DeliveryTracks : Control
 {
-    private static readonly IBrush Video = Brush.Parse("#7560B0");
-    private static readonly IBrush Audio = Brush.Parse("#317E72");
+    private static readonly IBrush Video = Brush.Parse("#316F57");
+    private static readonly IBrush Audio = Brush.Parse("#286553");
     private readonly List<(int Lane, long Start, long End, IBrush Brush)> clips = [];
     private int lanes;
     private long length;

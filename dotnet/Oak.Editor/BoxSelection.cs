@@ -14,7 +14,7 @@ internal static class BoxSelection
         IPointer? pointer = null;
         KeyModifiers modifiers = default;
         var shape = new Border { BorderBrush = Panels.Accent, BorderThickness = new Thickness(1),
-            Background = Brush.Parse("#404A90D9"), IsHitTestVisible = false };
+            Background = Brush.Parse("#4073C6A3"), IsHitTestVisible = false };
         surface.PointerPressed += (_, e) =>
         {
             if (pointer != null || !enabled() || !e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed ||

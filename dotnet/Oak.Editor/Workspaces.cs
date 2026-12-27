@@ -86,7 +86,7 @@ internal sealed partial class Workspace
             {
                 Width=22,Height=22,StrokeThickness=1.65,Stretch=Stretch.Uniform,
                 StrokeLineCap=PenLineCap.Round,StrokeJoin=PenLineJoin.Round,
-                Stroke=Brush.Parse("#D3D3DC"), Data=Geometry.Parse((string)path.Attribute("d")!)
+                Stroke=Brush.Parse("#CDDBD6"), Data=Geometry.Parse((string)path.Attribute("d")!)
             };
             string label=L.T(char.ToUpperInvariant(id[0])+id[1..]);
             ToolTip.SetTip(button,label);
@@ -152,7 +152,7 @@ internal sealed partial class Workspace
         foreach (var button in pageStrip.Children.OfType<ToggleButton>())
         {
             button.IsChecked=Equals(button.Tag,id);
-            ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke=button.IsChecked==true ? Brush.Parse("#B8A3FF") : Brush.Parse("#D3D3DC");
+            ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke=button.IsChecked==true ? Brush.Parse("#94DBBB") : Brush.Parse("#CDDBD6");
         }
     }
 }

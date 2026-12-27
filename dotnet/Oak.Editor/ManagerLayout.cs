@@ -18,7 +18,7 @@ internal sealed partial class Workspace
     private static IBrush HubInk(string dark, string light) => Brush.Parse(App.Defaults.Light ? light : dark);
     private static IBrush HubMuted => HubInk("#A7B0BD", "#515E72");
     private static IBrush HubLine => HubInk("#363B44", "#D3D9E2");
-    private static IBrush HubBlue => HubInk("#85BDFF", "#175CA3");
+    private static IBrush HubAccent => HubInk("#94DBBB", "#185A42");
     /// <summary>Format a manager label with the current palette.</summary>
     private static TextBlock HubLabel(string value, double size = 12) => new()
     {
@@ -65,7 +65,7 @@ internal sealed partial class Workspace
         managerModel = new Oak.Views.ManagerModel(ManagerText("title", Local("项目管理器", "Project manager")),
                 Labels.Translate("ui.ManagerLayout.project_libraries", "Project libraries"),
                 Labels.Translate("ui.ManagerLayout.files", "Files"), HubMuted, HubLine,
-                HubInk("#17191E", "#FAFBFD"), HubInk("#202329", "#EBEFF5"), HubInk("#233954", "#DBEBFE"),
+                HubInk("#17191E", "#FAFBFD"), HubInk("#202329", "#EBEFF5"), HubInk("#214A3D", "#D9F0E7"),
                 HubInk("#FDA8A8", "#A02328"));
         root.DataContext = managerModel;
         managerModel.FilterChanged += () => Try(ApplyProjectView);
@@ -124,7 +124,7 @@ internal sealed partial class Workspace
     {
         var button = row.Button;
         var symbol = HubIcon(FilmIcon, projectGridLayout ? 30 : 18);
-        symbol.Foreground = HubBlue;
+        symbol.Foreground = HubAccent;
         var name = HubLabel(row.Name, 13);
         name.FontWeight = FontWeight.SemiBold;
         var stamp = HubLabel(row.Modified is >= 0 and <= 253402300799
@@ -139,7 +139,7 @@ internal sealed partial class Workspace
         Control content;
         if (projectGridLayout)
         {
-            var cover = new Border { Background = HubInk("#202B39", "#E3EDF8"), Height = 74, CornerRadius = new(4), Child = symbol };
+            var cover = new Border { Background = HubInk("#1E332C", "#E1F1E9"), Height = 74, CornerRadius = new(4), Child = symbol };
             content = new StackPanel { Spacing = 5, Children = { cover, HubLineup("*,24", name, more), stamp } };
         }
         else content = HubLineup("Auto,*,150,24", symbol, name, stamp, more);

@@ -61,7 +61,7 @@ public sealed partial class CurveView : Control
     Point Map(double time, double v) => new(Left + time * W / span, Top + (high - v) * H / (high - low));
     double TimeAt(Point p) => Math.Clamp((p.X - Left) / W, 0, 1) * span;
     double ValueAt(Point p) => high - (p.Y - Top) / H * (high - low);
-    static readonly IBrush Accent = Brush.Parse("#BDA6FF"), Muted = Brush.Parse("#ACAFB6"), Pink = Brush.Parse("#FF8597");
+    static readonly IBrush Accent = Brush.Parse("#94DBBB"), Muted = Brush.Parse("#ACAFB6"), Pink = Brush.Parse("#FF8597");
     static readonly Pen Grid = new(Brush.Parse("#34363B"));
     public override void Render(DrawingContext dc)
     {

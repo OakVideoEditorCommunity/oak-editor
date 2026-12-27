@@ -22,10 +22,10 @@
       </Style>
     </DockPanel.Styles>
     <Menu x:Name="Commands" DockPanel.Dock="Top"/>
-    <Border DockPanel.Dock="Bottom" Background="#28233B" Padding="10,4" MinHeight="25">
-      <TextBlock x:Name="Status" Foreground="#F0EBFF" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource StatusBackground}" Padding="10,4" MinHeight="25">
+      <TextBlock x:Name="Status" Foreground="{StaticResource StatusForeground}" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </Border>
-    <Border DockPanel.Dock="Bottom" Background="#18191E" IsVisible="{Binding #Pages.IsVisible}">
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource NavigationBackground}" IsVisible="{Binding #Pages.IsVisible}">
       <StackPanel x:Name="Pages" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="False" Spacing="4">
         <ToggleButton Classes="page" Tag="media"/>
         <ToggleButton Classes="page" Tag="edit"/>

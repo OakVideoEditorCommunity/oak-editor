@@ -91,7 +91,7 @@ internal sealed partial class Workspace
             path == Oak.Application.OakPaths.Current.PriorLibrary ? Labels.Translate("ui.ProjectHub.legacy_library", "Legacy library") :
             path == Oak.Application.OakPaths.Current.Library ? Labels.Translate("ui.ProjectHub.default_library", "Default library") : Path.GetFileName(display);
         ToolTip.SetTip(activeLibrary, display);
-        activeLibrary.Foreground = HubBlue;
+        activeLibrary.Foreground = HubAccent;
         managerImport.IsEnabled = true;
         projectHub.IsVisible = true;
     }

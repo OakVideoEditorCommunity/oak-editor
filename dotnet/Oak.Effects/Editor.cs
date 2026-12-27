@@ -28,7 +28,7 @@ public sealed class EffectInput(int effect, string key, string value)
 
 public sealed partial class Editor : INotifyPropertyChanged, IDisposable
 {
-    private static readonly string[] Colors = ["#BAA4FF", "#69CEBA", "#78A6EE", "#FFB76B", "#DB8FB9"];
+    private static readonly string[] Colors = ["#94DBBB", "#69CEBA", "#78A6EE", "#FFB76B", "#DB8FB9"];
     private readonly Dictionary<string, string> files = new();
     private readonly List<(string Name, JsonObject Doc, double Fps)> scenes = new();
     private int sceneIndex, selection, frame, quality;

@@ -89,7 +89,7 @@ public sealed class NodeBoard : Control
         Picked?.Invoke();
     }
     internal Func<string, string> EditorEffectName = L.T;
-    static readonly IBrush Violet = Brush.Parse("#BC9DFF"), Green = Brush.Parse("#80D8C0"), Quiet = Brush.Parse("#B9C1D1");
+    static readonly IBrush Mint = Brush.Parse("#94DBBB"), Green = Brush.Parse("#80D8C0"), Quiet = Brush.Parse("#B9C1D1");
     static void Wire(DrawingContext dc, Point a, Point b, IBrush ink)
     {
         var path = new StreamGeometry();
@@ -112,13 +112,13 @@ public sealed class NodeBoard : Control
                     dc.FillRectangle(dots, new Rect(x, y, 1.5, 1.5));
         foreach (var card in cards)
             for (int i = 0; i < card.Inputs.Length; i++)
-                Wire(dc, card.Inputs[i].Output, card.Input(i), Effects ? Green : Violet);
+                Wire(dc, card.Inputs[i].Output, card.Input(i), Effects ? Green : Mint);
         foreach (var card in cards)
         {
             var p = card.Origin;
-            var accent = card.Data == null ? Brush.Parse("#8CBDF8") : Effects ? Green : Violet;
+            var accent = card.Data == null ? Brush.Parse("#8CBDF8") : Effects ? Green : Mint;
             dc.DrawRectangle(Brush.Parse("#2C3036"), new Pen(card == Selected ? accent : Brush.Parse("#484F5A"), card == Selected ? 2 : 1), new Rect(p, new Size(148, 72)), 6, 6);
-            dc.FillRectangle(Brush.Parse(card.Data == null ? "#354965" : Effects ? "#32564D" : "#493C64"), new Rect(p + new Point(2, 2), new Size(144, 23)), 3);
+            dc.FillRectangle(Brush.Parse(card.Data == null ? "#354965" : Effects ? "#32564D" : "#28543F"), new Rect(p + new Point(2, 2), new Size(144, 23)), 3);
             void Label(string s, int y, IBrush color)
             {
                 using var guard = dc.PushClip(new Rect(p.X + 10, p.Y + y, 130, 21));

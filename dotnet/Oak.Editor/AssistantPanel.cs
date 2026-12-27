@@ -21,11 +21,11 @@ internal sealed partial class Workspace
     private static readonly SolidColorBrush userBorderBrush = AssistantBrush("#FF34485A", "#FF8FAEC7");
     private static readonly SolidColorBrush assistantTextBrush = AssistantBrush("#FFE8EBF0", "#FF1D232B");
     private static readonly SolidColorBrush assistantMutedBrush = AssistantBrush("#FF96A0AE", "#FF4F5B67");
-    private static readonly SolidColorBrush assistantAccentBrush = AssistantBrush("#FF83A9CA", "#FF175CA3");
+    private static readonly SolidColorBrush assistantAccentBrush = AssistantBrush("#FF94DBBB", "#FF185A42");
     private static readonly SolidColorBrush assistantErrorBrush = AssistantBrush("#FFE57373", "#FFB42318");
     private static readonly SolidColorBrush suggestionBrush = AssistantBrush("#FF282720", "#FFFFF4D6");
     private static readonly SolidColorBrush suggestionBorderBrush = AssistantBrush("#FF514C39", "#FFB89A4A");
-    private static readonly SolidColorBrush assistantSendBrush = AssistantBrush("#FF36536B", "#FF4A90D9");
+    private static readonly SolidColorBrush assistantSendBrush = AssistantBrush("#FF286553", "#FF73C6A3");
     private static readonly SolidColorBrush assistantComposerBrush = AssistantBrush("#FF111419", "#FFFFFFFF");
 
     /// <summary>Choose a theme-aware brush for assistant content.</summary>

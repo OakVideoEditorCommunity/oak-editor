@@ -62,7 +62,7 @@ internal sealed partial class Panels : DockPanel
     private static readonly IBrush LightNodeBorder = (IBrush)Palette["LightNodeBorder"]!;
 
     internal static IBrush Surface => App.Defaults.Light ? LightSurface : DarkSurface;
-    internal static readonly IBrush Accent = Brush.Parse("#4A90D9");
+    internal static readonly IBrush Accent = Brush.Parse("#73C6A3");
     internal static IBrush Canvas => App.Defaults.Light ? LightSurface : DarkCanvas;
     internal static IBrush Header => App.Defaults.Light ? LightSurface : DarkHeader;
     internal static IBrush GraphCanvas => App.Defaults.Light ? LightSurface : DarkGraphCanvas;

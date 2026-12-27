@@ -92,7 +92,7 @@
                 <Setter Property="Margin" Value="0,1"/>
               </Style>
               <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-                <Setter Property="Background" Value="#393550"/>
+                <Setter Property="Background" Value="#254B3E"/>
               </Style>
             </ListBox.Styles>
             <ListBox.ItemTemplate>

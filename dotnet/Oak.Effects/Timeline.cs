@@ -72,7 +72,7 @@ public sealed class Timeline : Control
             {
                 bool selected = prop.Id == e.ActiveId;
                 if (selected)
-                    dc.FillRectangle(Brush.Parse("#35304D"), new Rect(0, y, Bounds.Width, Row));
+                    dc.FillRectangle(Brush.Parse("#254B3E"), new Rect(0, y, Bounds.Width, Row));
                 dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
                 var channel = e.Channels.First(c => c.Spec == prop);
                 Text(channel.KeyIcon, 23, y + 8, row.Color);
@@ -110,7 +110,7 @@ public sealed class Timeline : Control
                 continue;
             }
             if (row.Index == e.Selection)
-                dc.FillRectangle(Brush.Parse("#2B293E"), new Rect(0, y, Bounds.Width, Row));
+                dc.FillRectangle(Brush.Parse("#213E35"), new Rect(0, y, Bounds.Width, Row));
             dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
             dc.FillRectangle(row.Color, new Rect(17, y + 10, 4, 12));
             using (dc.PushClip(new Rect(30, y, Left - 44, Row)))
@@ -127,7 +127,7 @@ public sealed class Timeline : Control
             }
         }
         if (drag == "Box")
-            dc.DrawRectangle(Brush.Parse("#307672F7"), new Pen(Brushes.Cyan), new Rect(boxStart, boxEnd).Normalize());
+            dc.DrawRectangle(Brush.Parse("#3073C6A3"), new Pen(Brushes.Cyan), new Rect(boxStart, boxEnd).Normalize());
         else if (drag != null)
         {
             double pos = At(anchor + delta);

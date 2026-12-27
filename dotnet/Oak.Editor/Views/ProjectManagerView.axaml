@@ -28,7 +28,7 @@
     <Grid x:Name="Heading" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
       <TextBlock Text="{Binding Title}" FontSize="21" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
       <Button Grid.Column="1" x:Name="ImportButton" IsEnabled="False"/>
-      <Button Grid.Column="2" x:Name="CreateButton" Tag="manager-create" Background="#226BCC" Foreground="White"/>
+      <Button Grid.Column="2" x:Name="CreateButton" Tag="manager-create" Background="#286553" Foreground="White"/>
     </Grid>
     <Grid Grid.Row="1" x:Name="FilterBar" IsVisible="False" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
       <TextBlock x:Name="ProjectCount" Foreground="{Binding Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -49,7 +49,7 @@
         <Button Grid.Column="1" x:Name="RenameButton"/>
         <Button Grid.Column="2" x:Name="DuplicateButton"/>
         <Button Grid.Column="3" x:Name="DeleteButton" Foreground="{Binding Danger}"/>
-        <Button Grid.Column="4" x:Name="OpenButton" MinWidth="88" HorizontalContentAlignment="Center" Background="#226BCC" Foreground="White"/>
+        <Button Grid.Column="4" x:Name="OpenButton" MinWidth="88" HorizontalContentAlignment="Center" Background="#286553" Foreground="White"/>
       </Grid>
     </Border>
   </Grid>

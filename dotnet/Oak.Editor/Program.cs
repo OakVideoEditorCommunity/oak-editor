@@ -199,7 +199,10 @@ internal sealed class App : Avalonia.Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
-        Styles.Add(new FluentTheme { DensityStyle = DensityStyle.Compact });
+        var theme = new FluentTheme { DensityStyle = DensityStyle.Compact };
+        theme.Palettes.Add(ThemeVariant.Dark, new ColorPaletteResources { Accent = Avalonia.Media.Color.Parse("#316F57") });
+        theme.Palettes.Add(ThemeVariant.Light, new ColorPaletteResources { Accent = Avalonia.Media.Color.Parse("#286553") });
+        Styles.Add(theme);
         MenuSpacing.Install(Styles);
         if (OperatingSystem.IsWindows())
         {
