@@ -62,6 +62,7 @@ public enum EditOperation : uint
     SetClipsLinked = 33,
     MoveClipWithLinks = 32,
     TrimClip = 25,
+    DeleteProxy = 69,
     SetProxyEnabled = 70,
     EffectInsert = 54,
     EffectMove = 56,

@@ -1720,6 +1720,43 @@ internal sealed partial class Workspace
         finally { host.Close(); }
     }
 
+    internal async Task VerifyBinProxies()
+    {
+        Begin(EditorSession.Create());
+        var root = Directory.CreateTempSubdirectory("oak-proxy-import-");
+        try
+        {
+            string media = Environment.GetEnvironmentVariable("OAK_LINKED_MEDIA")!;
+            File.Copy(media, Path.Combine(root.FullName, "first.mkv"));
+            File.Copy(media, Path.Combine(root.CreateSubdirectory("nested").FullName, "second.mkv"));
+            preferences = preferences with { AutoProxy = true, EnableGenerated = true };
+            var cancelled = ImportFiles([root.FullName], tree: true);
+            OwnedWindows.Single(w => w.Title == Labels.Import).Close();
+            await cancelled;
+            if (document.Sources.Count != 0 || proxyCancel != null || status.Text != Labels.Cancelled)
+                throw new Exception("Import window cancellation " + status.Text);
+            var task = ImportFiles([root.FullName], tree: true);
+            if (task.IsCompleted || !OwnedWindows.Any(w => w.Title == Labels.Import))
+                throw new Exception("Missing import progress " + status.Text);
+            await task;
+            for (int i = 0; i < 600 && proxyCancel != null; i++) await Task.Delay(25);
+            var ids = document.ProxyTargets([folderButtons.Keys.Single()]);
+            if (ids.Length != 2 || ids.Any(id => !document.Proxy(id).Enabled))
+                throw new Exception("Missing automatic proxies " + status.Text);
+
+            var submenu = folderButtons.Values.Single().ContextMenu!.Items.OfType<MenuItem>()
+                .Single(m => Equals(m.Header, Labels.Translate("avalonia.ProxyMedia", "Proxy media")));
+            submenu.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.SubmenuOpenedEvent));
+            var disable = submenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, $"{Labels.DisableProxy} (2)"));
+            disable.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            if (ids.Any(id => document.Proxy(id).Enabled)) throw new Exception("Folder toggle " + status.Text);
+            document.Undo();
+            if (document.Sources.Count != 0) throw new Exception("Expected one undo for folder import");
+            Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
+        }
+        finally { root.Delete(true); }
+    }
+
     internal async Task VerifyTracks()
     {
         TimelineView.VerifyTargetSelection();

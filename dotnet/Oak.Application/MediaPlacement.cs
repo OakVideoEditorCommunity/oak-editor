@@ -19,16 +19,22 @@ public sealed partial class ProjectDocument
     // One import gesture is one undo entry and one autosave snapshot. Never
     // publish a partially imported batch if probing or track placement fails.
     public Footage[] ImportFiles(string[] paths, ulong? folder, Sequence? sequence = null,
-        ulong? destination = null, long start = 0)
+        ulong? destination = null, long start = 0) =>
+        ImportFilesAsync(paths, folder, sequence, destination, start, null).GetAwaiter().GetResult();
+
+    // The callback runs between probes on the session thread. Without one,
+    // all awaits complete synchronously for non-UI callers.
+    public async Task<Footage[]> ImportFilesAsync(string[] paths, ulong? folder, Sequence? sequence,
+        ulong? destination, long start, Func<string, int, int, Task>? progress)
     {
         var files = paths.Select(Path.GetFullPath).Distinct().ToArray();
         if (files.Length == 0) return [];
         foreach (var path in files)
             if (!File.Exists(path)) throw new FileNotFoundException(Path.GetFileName(path));
         Footage[] imported = [];
-        MediaGroup("Import media", () =>
+        await MediaGroupAsync("Import media", async () =>
         {
-            imported = ImportCore(files, folder);
+            imported = await ImportCore(files, folder, progress);
             if (destination is ulong track)
             {
                 var seq = sequence ?? throw new InvalidOperationException("Select a sequence");
@@ -42,9 +48,14 @@ public sealed partial class ProjectDocument
         return imported;
     }
 
-    private Footage[] ImportCore(IEnumerable<string> files, ulong? folder)
+    private async Task<Footage[]> ImportCore(string[] files, ulong? folder, Func<string, int, int, Task>? progress)
     {
-        var ids = files.Select(session.Import).ToArray();
+        var ids = new ulong[files.Length];
+        for (int i = 0; i < files.Length; ++i)
+        {
+            if (progress != null) await progress(files[i], i, files.Length);
+            ids[i] = session.Import(files[i]);
+        }
         if (folder is ulong parent)
             foreach (var id in ids) session.MoveImported(id, parent);
         var sources = Sources.ToDictionary(s => s.Id);
@@ -57,11 +68,14 @@ public sealed partial class ProjectDocument
 
     // A rejected batch has no visible edits. Advance the revision only after
     // successful commit so a failed drop cannot invalidate a pending edit.
-    private void MediaGroup(string label, Action edits, Func<bool>? changed = null)
+    private void MediaGroup(string label, Action edits) =>
+        MediaGroupAsync(label, () => { edits(); return Task.CompletedTask; }).GetAwaiter().GetResult();
+
+    private async Task MediaGroupAsync(string label, Func<Task> edits, Func<bool>? changed = null)
     {
         EnsureChangeAllowed();
         session.BeginEditGroup(label);
-        try { edits(); }
+        try { await edits(); }
         catch
         {
             try { session.FinishEditGroup(false); }

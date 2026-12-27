@@ -88,6 +88,12 @@ internal static class ProxyChecks
                 if (interrupted.Proxy(id).State != ProxyState.Ready ||
                     interrupted.Proxy(id).Path == ready.Path || File.ReadAllText(partial) != "interrupted")
                     throw new Exception("Interrupted proxy recovery");
+                string retryPath = interrupted.Proxy(id).Path;
+                try { interrupted.DeleteProxies([id], dir.FullName); throw new Exception("Wrong cache accepted"); }
+                catch (InvalidOperationException) { }
+                interrupted.DeleteProxies([id], Path.Combine(dir.FullName, "retry"));
+                if (File.Exists(retryPath) || interrupted.Proxy(id).State != ProxyState.Missing || !File.Exists(path))
+                    throw new Exception("Delete proxy");
             }
             Console.WriteLine("PROXY_OK");
         }

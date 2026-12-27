@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "Präsentierte FPS anzeigen"
 "viewer.transport.delivered_fps_tip": "Gelieferte FPS (Fallback): aus gelieferten Frames gemessen, wenn keine Präsentationsrückmeldung verfügbar ist"
 "viewer.transport.presented_fps_tip": "Präsentierte FPS: live aus der Präsentationsrückmeldung gemessen"
+"avalonia.AutoProxy": "Beim Import Proxys erstellen"
+"avalonia.ProxyMedia": "Proxy-Medien"
+"avalonia.ProxyFolder": "Proxy-Ordner öffnen"

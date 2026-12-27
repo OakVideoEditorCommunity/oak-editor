@@ -32,6 +32,30 @@ public sealed unsafe partial class EditorSession
         return new((ProxyState)status.state, status.enabled != 0, status.can_generate != 0, path);
     }
 
+    // The command removes both files, so only accept Oak-created cache entries.
+    // A project can carry arbitrary paths, including paths to original media.
+    public void DeleteProxies(ulong[] footage, string cache)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var originals = MediaItems().Select(item => item.Path).Where(Path.IsPathFullyQualified)
+            .Select(Path.GetFullPath).ToHashSet(OperatingSystem.IsWindows() ?
+                StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cache));
+        foreach (var id in footage)
+        {
+            var status = Proxy(id);
+            var file = new FileInfo(status.Path);
+            var folder = file.Directory;
+            var job = folder?.Parent;
+            if (status.State != ProxyState.Ready || file.Extension != ".mp4" || folder?.Name != "proxy" ||
+                job == null || !Guid.TryParseExact(job.Name, "N", out _) || folder.LinkTarget != null ||
+                job.LinkTarget != null || !string.Equals(job.Parent?.FullName, root, comparison) ||
+                originals.Contains(file.FullName) || originals.Contains(file.FullName + ".working.mp4"))
+                throw new InvalidOperationException("Expected an Oak proxy in the current cache");
+        }
+        foreach (var id in footage) RunEdit(EditOperation.DeleteProxy, new() { a = id }, "");
+    }
+
     public void EnableProxy(ulong footage, bool enabled)
     {
         if (Proxy(footage).State != ProxyState.Ready) throw new InvalidOperationException("Proxy not ready");

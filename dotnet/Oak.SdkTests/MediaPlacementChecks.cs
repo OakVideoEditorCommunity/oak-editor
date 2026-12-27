@@ -20,6 +20,30 @@ internal static class MediaPlacementChecks
             File.Copy(mediaFile, Path.Combine(nested.FullName, filename));
             File.WriteAllText(Path.Combine(root, "notes.txt"), "not media");
             if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(Path.Combine(root, "cycle"), root);
+            // Cancel after one native probe. Neither the first clip nor the
+            // newly created folders should remain in the bin or undo history.
+            var files = new[] { Path.Combine(root, filename), Path.Combine(nested.FullName, filename) };
+            void CancelAfterOne(bool tree)
+            {
+                int seen = 0;
+                Task Progress(string path, int done, int total)
+                {
+                    if (total != (tree ? 0 : 2)) throw new Exception("Incorrect import total");
+                    if (done == 1) throw new OperationCanceledException();
+                    seen++;
+                    return Task.CompletedTask;
+                }
+                try
+                {
+                    if (tree) doc.ImportTreeAsync([root], destination, Progress).GetAwaiter().GetResult();
+                    else doc.ImportFilesAsync(files, destination, null, null, 0, Progress).GetAwaiter().GetResult();
+                    throw new Exception("Ignored import cancellation");
+                }
+                catch (OperationCanceledException) { }
+                if (seen == 0 || doc.BinEntries.Single().Id != destination) throw new Exception("Partial cancelled import");
+            }
+            CancelAfterOne(false);
+            CancelAfterOne(true);
             var before = doc.Revision;
             if (doc.ImportTree([Path.Combine(root, "missing"), Path.Combine(root, "notes.txt")], destination) != (0, 2)
                 || doc.Revision != before) throw new Exception("All-skipped import changed the project");

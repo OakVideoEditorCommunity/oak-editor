@@ -78,16 +78,20 @@ internal sealed partial class Workspace
         if (proxyCancel != null) throw new InvalidOperationException(Labels.CancelProxy);
         var ready = document.Sources.Where(s => document.Proxy(s.Id).State == ProxyState.Ready).ToArray();
         if (ready.Length == 0) { Preferences(true); return; }
-        bool enable = ready.Any(s => !document.Proxy(s.Id).Enabled);
+        SetProxies(ready.Any(s => !document.Proxy(s.Id).Enabled));
+    }
+
+    private void SetProxies(bool enable, IReadOnlySet<ulong>? targets = null)
+    {
         EnsureApplied();
         // UseProxies already records a grouped edit. Rebuilding the entire
         // workspace would unload the active viewer and stop its audio.
-        document.UseProxies(enable);
+        document.UseProxies(enable, targets);
         undoItem.IsEnabled = undo.IsEnabled = CanUndo;
         redoItem.IsEnabled = redo.IsEnabled = CanRedo;
         UpdateHistory();
         UpdateProxyButtons();
-        ReloadProxy(sourceViewer.Id ?? ready[0].Id);
+        ReloadProxy(sourceViewer.Id ?? 0);
     }
 
     private void StartCaption()

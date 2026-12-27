@@ -80,7 +80,8 @@ internal sealed partial class Workspace
         bins.SelectionChanged += (_, _) => { if (!loadingBins) Try(DrawBrowser); };
         mediaScroll.ScrollChanged += (_, _) => RefreshPosters();
         var top = new StackPanel { Spacing = 4, Children = { projectHeader, tools, BuildBinNavigation(), mediaSearch } };
-        var bottom = mediaActions;
+        cancelQueue.Click += (_, _) => proxyCancel?.Cancel();
+        var bottom = new StackPanel { Children = { mediaActions, cancelQueue } };
         mediaScroll.ContextMenu = new ContextMenu { Items = {
             Item(Labels.Create, NewSequenceDialog),
             Item(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), NewBinFolder),
@@ -227,6 +228,7 @@ internal sealed partial class Workspace
                 Item(Labels.SelectAll, () => SelectAllMedia(true)),
                 Item(Labels.SelectNone, () => SelectAllMedia(false)),
                 Item(Labels.CreateCameras, CreateCameras),
+                ProxyMenu(() => BrowserMediaTargets(item.Id, mediaSelection, binSources.Select(source => source.Id))),
                 MoveEntryMenu(() => BrowserMediaTargets(item.Id, mediaSelection, binSources.Select(source => source.Id))),
                 Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestMediaRemoval(item.Id))
             } };
@@ -455,6 +457,7 @@ internal sealed partial class Workspace
         }
         mediaActions.Children.Clear();
         proxyButtons.Clear();
+        cancelQueue.IsVisible = proxyCancel != null;
         if (mediaSelection.Count == 0) { chosenMedia = null; return; }
         if (!chosenMedia.HasValue || !mediaSelection.Contains(chosenMedia.Value)) chosenMedia = mediaSelection.First();
         var item = binSources.First(f => f.Id == chosenMedia.Value);
@@ -464,7 +467,8 @@ internal sealed partial class Workspace
             item.HasAudio ? item.Width > 0 ? Labels.AppendLinked : Labels.AppendAudio : Labels.Append, AppendSelectedMedia);
         append.IsEnabled = selected != null;
         mediaActions.Children.Add(append);
-        if (item.Width > 0) mediaActions.Children.Add(ProxyButton(item.Id));
+        if (item.Width > 0 && !item.IsStill) mediaActions.Children.Add(ProxyButton(item.Id));
+        if (proxySource == item.Id) cancelQueue.IsVisible = false;
     }
 
     // The last displayable frame precedes the exclusive end of a source
@@ -541,15 +545,6 @@ internal sealed partial class Workspace
         Change(() => document.PlaceGenerator(seq.Id, track, start, end, kind));
     }
 
-    private void ImportFiles(string[] paths, TimelineTrack? target = null, long start = 0)
-    {
-        if (paths.Length == 0) return;
-        Footage[] items = [];
-        Change(() => items = document.ImportFiles(paths, (bins.SelectedItem as Folder)?.Id, selected, target?.Id, start));
-        if (target == null && items.Length == 1) ShowSource(items[0]);
-        status.Text = $"{Labels.Imported}   {items.Length}";
-    }
-
     private void ExternalFiles(DragEventArgs e, bool drop, TimelineTrack? track = null, long frame = 0, bool onTimeline = false)
     {
         if (!e.DataTransfer.Contains(DataFormat.File)) return;
@@ -557,24 +552,13 @@ internal sealed partial class Workspace
             (!onTimeline || selected == null || track is { Locked: false, Media: not TrackMedia.Subtitle });
         e.Handled = true;
         e.DragEffects = valid ? DragDropEffects.Copy : DragDropEffects.None;
-        if (drop && valid && document is { } project) Try(() =>
+        if (drop && valid && document != null) Try(() =>
         {
             var files = e.DataTransfer.TryGetFiles() ?? throw new IOException(Labels.LocalOnly);
             var paths = files.Select(file => (file is IStorageFile || (!onTimeline && file is IStorageFolder))
                 ? file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly)
                 : throw new IOException(Labels.LocalOnly)).ToArray();
-            if (!onTimeline && paths.Any(Directory.Exists))
-            {
-                var parent = (bins.SelectedItem as Folder)?.Id;
-                (int Imported, int Skipped) result = default;
-                Change(() => result = project.ImportTree(paths, parent));
-                status.Text = $"{Labels.Imported}   {result.Imported}";
-                if (result.Skipped > 0)
-                    status.Text += Labels.Format("avalonia.ImportSkipped", " · Skipped {0}", result.Skipped);
-                return;
-            }
-            if (onTimeline && selected == null) CreateOnDrop([], paths);
-            else ImportFiles(paths, track, frame);
+            _ = ImportFiles(paths, track, frame, !onTimeline && paths.Any(Directory.Exists), onTimeline && selected == null);
         });
     }
 

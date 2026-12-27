@@ -133,6 +133,7 @@ internal sealed partial class Workspace
             WireMediaActivation(button, OpenFolder);
             button.ContextMenu = new ContextMenu { Items = {
                 MoveEntryMenu(() => [item.Id]),
+                ProxyMenu(() => [item.Id]),
                 Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries([item.Id]))
             } };
             folderButtons[item.Id] = button;

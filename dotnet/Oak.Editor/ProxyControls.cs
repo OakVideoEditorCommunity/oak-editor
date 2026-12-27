@@ -20,7 +20,7 @@ internal sealed partial class Workspace
                 UpdateProxyButtons();
                 ReloadProxy(id);
             }
-            else if (proxyCancel == null) _ = EncodeProxy(id);
+            else _ = EncodeProxy(id);
         });
         proxyButtons[id] = button;
         UpdateProxyButton(id, button);
@@ -36,11 +36,12 @@ internal sealed partial class Workspace
         button.Content = label;
         ToolTip.SetTip(button, ready ? $"{label}\n{info.Path}" : label);
         button.IsEnabled = proxySource == id || ready ||
-            (proxyCancel == null && info.CanGenerate);
+            (!pendingProxies.Contains(id) && info.CanGenerate);
     }
 
     private void UpdateProxyButtons()
     {
+        cancelQueue.IsVisible = proxySource is ulong current && !proxyButtons.ContainsKey(current);
         foreach (var (id, button) in proxyButtons) UpdateProxyButton(id, button);
     }
 
@@ -56,35 +57,121 @@ internal sealed partial class Workspace
         if (camerasVisible) ScheduleCameras();
     }
 
-    private async Task EncodeProxy(ulong id)
+    private readonly Button cancelQueue = new() { IsVisible = false };
+    private readonly Queue<ulong> proxyQueue = new();
+    private readonly HashSet<ulong> pendingProxies = [];
+
+    private MenuItem ProxyMenu(Func<ulong[]> targets)
     {
+        var menu = new MenuItem { Header = Labels.Translate("avalonia.ProxyMedia", "Proxy media") };
+        menu.Items.Add(new MenuItem { IsEnabled = false });
+        menu.SubmenuOpened += (_, e) =>
+        {
+            if (e.Source != menu) return;
+            menu.Items.Clear();
+            var ids = document.ProxyTargets(targets());
+            var ready = new Dictionary<ulong, ProxyStatus>();
+            var missing = new List<ulong>();
+            foreach (var id in ids)
+            {
+                var info = document.Proxy(id);
+                if (info.State == ProxyState.Ready) ready[id] = info;
+                else if (info.CanGenerate && !pendingProxies.Contains(id)) missing.Add(id);
+            }
+            void Add(string title, int count, Action action)
+            {
+                var item = Item(count > 1 ? $"{title} ({count})" : title, action);
+                item.IsEnabled = count > 0;
+                menu.Items.Add(item);
+            }
+            Add(Labels.GenerateProxy, missing.Count, () => _ = QueueProxies(missing));
+            if (proxyCancel != null) Add(Labels.CancelProxy, pendingProxies.Count, () => proxyCancel?.Cancel());
+            foreach (bool enable in new[] { true, false })
+                Add(enable ? Labels.EnableProxy : Labels.DisableProxy, ready.Values.Count(s => s.Enabled != enable),
+                    () => SetProxies(enable, ready.Keys.ToHashSet()));
+
+            // Every transcode has a separate directory. Let the user pick one
+            // instead of launching a file manager window per clip.
+            string reveal = Labels.Translate("avalonia.ProxyFolder", "Open proxy folder");
+            void Open(string path) => System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(Path.GetDirectoryName(path)!) { UseShellExecute = true });
+            if (ready.Count <= 1) Add(reveal, ready.Count, () => Open(ready.Values.Single().Path));
+            else
+            {
+                var folders = new MenuItem { Header = reveal };
+                foreach (var source in binSources.Where(s => ready.ContainsKey(s.Id)))
+                    folders.Items.Add(Item(Path.GetFileName(source.Path), () => Open(ready[source.Id].Path)));
+                menu.Items.Add(folders);
+            }
+            var delete = Labels.Translate("timeline.context.delete_proxy", "Delete proxy");
+            Add(delete, ready.Count, () =>
+            {
+                EnsureApplied();
+                try { document.DeleteProxies(ready.Keys.ToArray(), document.CacheDirectory(() => preferences.CacheDirectory)); }
+                finally { UpdateProxyButtons(); ReloadProxy(sourceViewer.Id ?? 0); }
+            });
+        };
+        return menu;
+    }
+
+    private Task EncodeProxy(ulong id) => QueueProxies([id]);
+
+    // New imports append to the active queue. Only one encoder can own the
+    // session at a time, and cancellation drops all remaining work.
+    private async Task QueueProxies(IEnumerable<ulong> ids)
+    {
+        foreach (var id in ids)
+            if (pendingProxies.Add(id)) proxyQueue.Enqueue(id);
+        if (proxyCancel != null || proxyQueue.Count == 0) return;
         using var cancel = new CancellationTokenSource();
         proxyCancel = cancel;
-        proxySource = id;
+        string? failure = null;
+        int completed = 0;
         try
         {
             var defaults = preferences;
             EditorSession.ConfigureProxies(defaults.Width, defaults.Height, defaults.Divider, defaults.Crf, defaults.Audio);
-            var job = document.GenerateProxyAsync(id, document.CacheDirectory(() => defaults.CacheDirectory), cancel.Token);
-            UpdateProxyButtons();
-            await job;
-            if (!windowClosed)
+            var cache = document.CacheDirectory(() => defaults.CacheDirectory);
+            while (!windowClosed && proxyQueue.TryDequeue(out var id))
             {
-                if (!defaults.EnableGenerated && document.Proxy(id).Enabled) document.EnableProxy(id, false);
-                status.Text = Labels.ProxyReady;
+                if (importing != null) await importing.Task;
+                cancel.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    var info = document.Proxy(id);
+                    if (!info.CanGenerate || info.State == ProxyState.Ready) continue;
+                    proxySource = id;
+                    cancelQueue.Content = $"{Labels.CancelProxy}   {completed + 1}/{completed + pendingProxies.Count}";
+                    var job = document.GenerateProxyAsync(id, cache, cancel.Token);
+                    UpdateProxyButtons();
+                    await job;
+                    if (importing != null) await importing.Task;
+                    if (windowClosed) return;
+                    if (!defaults.EnableGenerated && document.Proxy(id).Enabled) document.EnableProxy(id, false);
+                }
+                catch (Exception error) when (error is not OperationCanceledException) { failure = error.Message; }
+                finally
+                {
+                    pendingProxies.Remove(id);
+                    completed++;
+                    proxySource = null;
+                    if (!windowClosed) document.ObserveProxy();
+                }
             }
+            if (!windowClosed) status.Text = failure ?? Labels.ProxyReady;
         }
         catch (OperationCanceledException) { if (!windowClosed) status.Text = Labels.ProxyCancelled; }
         catch (Exception error) { if (!windowClosed) status.Text = error.Message; }
         finally
         {
-            proxySource = null;
+            proxyQueue.Clear();
+            pendingProxies.Clear();
             proxyCancel = null;
             if (!windowClosed) Try(() =>
             {
-                document.ObserveProxy();
+                cancelQueue.IsVisible = false;
                 UpdateProxyButtons();
-                ReloadProxy(id);
+                ReloadProxy(sourceViewer.Id ?? 0);
             });
         }
     }

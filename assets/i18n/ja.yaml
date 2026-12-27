@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "表示 FPS を表示"
 "viewer.transport.delivered_fps_tip": "配信 FPS (フォールバック): 表示フィードバックが利用できない場合に配信フレームから測定"
 "viewer.transport.presented_fps_tip": "表示 FPS: 表示フィードバックからリアルタイムで測定"
+"avalonia.AutoProxy": "読み込み時にプロキシを自動生成"
+"avalonia.ProxyMedia": "プロキシメディア"
+"avalonia.ProxyFolder": "プロキシのフォルダーを開く"

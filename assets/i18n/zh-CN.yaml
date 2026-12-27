@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "显示呈现帧率"
 "viewer.transport.delivered_fps_tip": "已交付 FPS（回退）：呈现反馈不可用时按交付帧测量"
 "viewer.transport.presented_fps_tip": "呈现 FPS：由呈现反馈实时测量"
+"avalonia.AutoProxy": "导入时自动生成代理"
+"avalonia.ProxyMedia": "代理媒体"
+"avalonia.ProxyFolder": "打开代理所在文件夹"

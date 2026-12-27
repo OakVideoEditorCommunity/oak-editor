@@ -10,9 +10,23 @@ public sealed partial class ProjectDocument
         Change(() => session.PrecisionEdit(sequence, clip, tool, head, delta));
     public AudioRouting AudioRouting(ulong id) => session.AudioRouting(id);
     public void SetAudioRouting(ulong id, AudioRouting routing) => Change(() => session.SetAudioRouting(id, routing));
-    public void UseProxies(bool enabled)
+    // Bin entries are emitted parent first, including descendants hidden by
+    // the current search. Overlapping roots must never queue a clip twice.
+    public ulong[] ProxyTargets(IEnumerable<ulong> roots)
     {
-        var changed = Sources.Where(item => Proxy(item.Id) is { State: ProxyState.Ready } status &&
+        var ids = roots.ToHashSet();
+        foreach (var entry in BinEntries)
+            if (entry.Parent is ulong parent && ids.Contains(parent)) ids.Add(entry.Id);
+        return Sources.Where(s => ids.Contains(s.Id) && s.Width > 0 && !s.IsStill).Select(s => s.Id).ToArray();
+    }
+
+    public void DeleteProxies(ulong[] ids, string cache) =>
+        Change(() => session.DeleteProxies(ids, cache));
+
+    public void UseProxies(bool enabled, IReadOnlySet<ulong>? targets = null)
+    {
+        var changed = Sources.Where(item => (targets == null || targets.Contains(item.Id)) &&
+            Proxy(item.Id) is { State: ProxyState.Ready } status &&
             status.Enabled != enabled).ToArray();
         if (changed.Length == 0) return;
         Change(() =>

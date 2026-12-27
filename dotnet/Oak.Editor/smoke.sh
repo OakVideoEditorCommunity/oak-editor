@@ -55,7 +55,7 @@ grep -qF "[Info] Oak starting" "$XDG_STATE_HOME"/oak/logs/oak-*.log
 grep -qF "[Error]" "$XDG_STATE_HOME"/oak/logs/oak-*.log
 export OAK_STILL_FIXTURE="$runtime/still.jpeg"
 ffmpeg -v error -nostdin -f lavfi -i color=red:s=808x888 -frames:v 1 "$OAK_STILL_FIXTURE"
-cases=(welcome welcome-safe welcome-worker about about-zh "$1" recover library library-live cameras stills captions captions-zh tracks export exchange assistant)
+cases=(welcome welcome-safe welcome-worker about about-zh "$1" recover library library-live cameras stills captions captions-zh tracks bin-proxies export exchange assistant)
 if [[ ${OAK_TEST_ALTERNATE_LOCALE:-} != 1 ]]; then
     cases+=(library-close)
     if [[ -n ${OAK_TEST_PG_URL:-} ]]; then cases+=(postgres); fi
@@ -98,7 +98,7 @@ for input in "${cases[@]}"; do
         if [[ $language == en_US.UTF-8 ]]; then language=zh_CN.UTF-8; else language=en_US.UTF-8; fi
     fi
     toolpath=/nonexistent
-    if [[ $input == tracks ]]; then toolpath="$runtime/proxy-tools"; fi
+    if [[ $input == tracks || $input == bin-proxies ]]; then toolpath="$runtime/proxy-tools"; fi
     extra=()
     if [[ $input == welcome-safe ]]; then input=welcome; extra=(--safe-mode); fi
     if [[ $input == welcome-worker ]]; then input=welcome; extra=(--ofx-worker); fi

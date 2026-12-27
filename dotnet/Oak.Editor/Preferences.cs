@@ -44,6 +44,7 @@ internal sealed partial class Workspace
         w.IsEnabled = h.IsEnabled = size.SelectedIndex == 0;
         size.SelectionChanged += (_, _) => w.IsEnabled = h.IsEnabled = size.SelectedIndex == 0;
         var audio = new CheckBox { Content = Labels.Translate("ui.Preferences.include_audio", "Include audio"), IsChecked = preferences.Audio };
+        var autoProxy = new CheckBox { Content = Labels.Translate("avalonia.AutoProxy", "Generate proxies on import"), IsChecked = preferences.AutoProxy };
         var use = new CheckBox { Content = Labels.Translate("ui.Preferences.enable_newly_generated_proxies", "Enable newly generated proxies"), IsChecked = preferences.EnableGenerated };
         var previewProxy = new CheckBox { Content = T("preferences.proxy.enable", "使用代理媒体", "Use proxy media"),
             IsChecked = preferences.UseProxyMedia };
@@ -51,7 +52,7 @@ internal sealed partial class Workspace
             previewProxy,
             Field(T("proxydialog.resolution", "代理分辨率", "Proxy resolution"), size),
             Row(Field(T("proxydialog.width", "宽度", "Width"), w), Field(T("proxydialog.height", "高度", "Height"), h)),
-            Field(T("proxydialog.crf", "质量 CRF", "CRF"), crf), audio, use,
+            Field(T("proxydialog.crf", "质量 CRF", "CRF"), crf), audio, use, autoProxy,
             new TextBlock { Text = Labels.Translate("ui.Preferences.applies_to_future_proxies_custom_dimensions", "Applies to future proxies. Custom dimensions must be even.") } } };
         var keyboard = KeyboardPreferences();
         var devices = AudioPreferences();
@@ -157,7 +158,8 @@ internal sealed partial class Workspace
                     previewProxy.IsChecked == true, cacheRoot.Text ?? "", Read(snapshot),
                     transition.Value ?? throw new ArgumentException(Labels.NoData),
                     useIcc.IsChecked == true, iccPath.Text ?? "", backend.SelectedIndex == 1, bookmark.Text ?? "",
-                    service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService);
+                    service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService,
+                    autoProxy.IsChecked == true);
                 if (canMap && next.UseDisplayProfile && next.DisplayProfilePath.Length != 0 &&
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();

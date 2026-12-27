@@ -21,6 +21,7 @@ for i in 0 1; do
 done
 rm -f artifacts/graded-camera.mp4 artifacts/log.mp4 artifacts/linear.mp4 artifacts/routed.wav artifacts/before-light.mp4 artifacts/after-light.mp4
 timeout 30 "$1" --folder-import "$PWD/artifacts/mono.wav"
+timeout 30 "$1" --folder-import "$PWD/artifacts/av-bin.mkv"
 timeout 90 "$1" --bin-routing "$PWD/artifacts/mono.wav" "$PWD/artifacts/stereo.wav" "$PWD/artifacts/routed.wav"
 ffmpeg -nostdin -v error -i artifacts/routed.wav -f f32le - | python3 -c '
 import array,sys

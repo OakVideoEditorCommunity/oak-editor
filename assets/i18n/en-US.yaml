@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "Show Presented FPS"
 "viewer.transport.delivered_fps_tip": "Delivered FPS (fallback): measured from delivered frames when presentation feedback is unavailable"
 "viewer.transport.presented_fps_tip": "Presented FPS: measured live from presentation feedback"
+"avalonia.AutoProxy": "Generate proxies on import"
+"avalonia.ProxyMedia": "Proxy media"
+"avalonia.ProxyFolder": "Open proxy folder"

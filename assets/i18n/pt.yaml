@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "Mostrar FPS apresentados"
 "viewer.transport.delivered_fps_tip": "FPS entregues (alternativa): medidos a partir dos quadros entregues quando o retorno de apresentação não está disponível"
 "viewer.transport.presented_fps_tip": "FPS apresentados: medidos ao vivo do retorno de apresentação"
+"avalonia.AutoProxy": "Gerar proxies ao importar"
+"avalonia.ProxyMedia": "Mídia proxy"
+"avalonia.ProxyFolder": "Abrir pasta do proxy"

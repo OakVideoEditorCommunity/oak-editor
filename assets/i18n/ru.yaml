@@ -2365,3 +2365,6 @@
 "viewer.context.show_presented_fps": "Показывать представленные FPS"
 "viewer.transport.delivered_fps_tip": "Доставленные FPS (резерв): измеряются по доставленным кадрам, когда нет обратной связи о показе"
 "viewer.transport.presented_fps_tip": "Представленные FPS: измеряются в реальном времени по обратной связи о показе"
+"avalonia.AutoProxy": "Создавать прокси при импорте"
+"avalonia.ProxyMedia": "Прокси-медиа"
+"avalonia.ProxyFolder": "Открыть папку прокси"

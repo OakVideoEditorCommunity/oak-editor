@@ -293,6 +293,7 @@ internal sealed class App : Avalonia.Application
                     else if (media == "cameras") await window.VerifyCameras();
                     else if (media == "captions") await window.VerifyCaptions();
                     else if (media == "tracks") await window.VerifyTracks();
+                    else if (media == "bin-proxies") await window.VerifyBinProxies();
                     else if (media == "assistant") await window.VerifyAssistant();
                     else if (media == "extension") await window.VerifyExtension();
                     else if (media == "exchange") await window.VerifyExchange();
@@ -1137,7 +1138,7 @@ internal sealed partial class Workspace : Window
             if (op == Operation.Import && chooseFile == ChooseFile)
             {
                 string[]? paths = await ChooseImportFiles();
-                if (paths is { Length: > 0 }) ImportFiles(paths);
+                if (paths is { Length: > 0 }) await ImportFiles(paths);
                 return;
             }
             string? existing = op == Operation.Save && current ? document.SavedPath : null;
@@ -1214,7 +1215,10 @@ internal sealed partial class Workspace : Window
             case Operation.Import:
                 Change(() => document.Import(path));
                 if (document.Sources.LastOrDefault(item => item.Path == path) is { Id: not 0 } source)
+                {
                     ShowSource(source);
+                    if (preferences.AutoProxy && source.Width > 0 && !source.IsStill) _ = EncodeProxy(source.Id);
+                }
                 status.Text = $"{Labels.Imported}   {Path.GetFileName(path)}";
                 break;
             case Operation.Save:
