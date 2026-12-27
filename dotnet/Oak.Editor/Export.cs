@@ -51,7 +51,7 @@ internal sealed partial class Workspace
         return file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
     }
 
-    private async Task<ExportReplacement?> ConfirmExportReplacement(string path)
+    private async Task<ExportReplacement?> ConfirmExportReplacement(string path, Window? owner = null)
     {
         string target = Path.GetFullPath(path);
         if (Directory.Exists(target)) throw new IOException(Labels.Translate("ui.Export.specify_a_file_name", "Specify a file name."));
@@ -82,7 +82,7 @@ internal sealed partial class Workspace
                 Row(cancel, replace)
             }
         };
-        if (!await prompt.ShowDialog<bool>(this) || windowClosed) throw new OperationCanceledException();
+        if (!await prompt.ShowDialog<bool>(owner ?? this) || windowClosed) throw new OperationCanceledException();
         return candidate;
     }
 

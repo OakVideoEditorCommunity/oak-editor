@@ -589,7 +589,7 @@ internal sealed partial class Workspace : Window
             file.Items.Add(revertItem);
             if (targetLibrary != null)
                 file.Items.Add(Item(Labels.Translate("ui.LibraryCommands.save_as_new_library_project", "Save as new library project"), CopyToLibrary));
-            file.Items.Add(Item(Labels.SaveCopy, () => Pick(Operation.Save), "Ctrl+Shift+S"));
+            file.Items.Add(Item(Labels.ExportProject, () => Pick(Operation.Save), "Ctrl+Shift+S"));
         }
         file.Items.Add(new Separator());
         if (document == null) file.Items.Add(Item(Labels.Translate("menu.view.preferences", "Preferences"), () => Preferences(false)));
@@ -1040,7 +1040,7 @@ internal sealed partial class Workspace : Window
             using var tone = await StorageProvider.SaveFilePickerAsync(new()
             {
                 Title = Labels.Translate("ui.Program.new_test_tone_file_1_khz", "New test tone file (1 kHz, −20 dBFS)"),
-                SuggestedFileName = "tone-1kHz.wav", DefaultExtension = "wav",
+                SuggestedFileName = "tone-1kHz.wav", DefaultExtension = "wav", ShowOverwritePrompt = false,
                 FileTypeChoices = [new FilePickerFileType("WAV") { Patterns = ["*.wav"] }]
             });
             if (tone == null) return null;
@@ -1071,7 +1071,7 @@ internal sealed partial class Workspace : Window
         }
         var ove = new FilePickerFileType("Oak") { Patterns = ["*.ove"] };
         using var item = op == Operation.Save
-            ? await StorageProvider.SaveFilePickerAsync(new() { Title = Labels.SaveCopy, ShowOverwritePrompt = false, DefaultExtension = "ove", FileTypeChoices = [ove] })
+            ? await StorageProvider.SaveFilePickerAsync(new() { Title = Labels.ExportProject, ShowOverwritePrompt = false, DefaultExtension = "ove", FileTypeChoices = [ove] })
             : (await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = false,
                 FileTypeFilter = op == Operation.LibraryImport ? [ove] : op == Operation.Open ? [new FilePickerFileType("OVE / OTIO / FCPXML")
                     { Patterns = ["*.ove", "*.OVE", "*.otio", "*.OTIO", "*.fcpxml", "*.FCPXML"] }] : null })).FirstOrDefault();
@@ -1145,7 +1145,7 @@ internal sealed partial class Workspace : Window
             string? path = existing ?? await chooseFile(op);
             if (path == null) return;
             ExportReplacement? replacement = null;
-            if (IsExport(op) || op is Operation.Otio or Operation.Fcpxml or Operation.ExportCaptions ||
+            if (IsExport(op) || op is Operation.Otio or Operation.Fcpxml or Operation.ExportCaptions or Operation.TestTone ||
                 (op == Operation.Save && existing == null))
                 replacement = await ConfirmExportReplacement(path);
             if (IsExport(op))
@@ -1211,7 +1211,7 @@ internal sealed partial class Workspace : Window
                 break;
             case Operation.TestTone:
                 if (selected is not { } seq) throw new InvalidOperationException(Labels.Select);
-                Change(() => document.PlaceTestTone(seq.Id, sequenceViewer.Position, path));
+                Change(() => document.PlaceTestTone(seq.Id, sequenceViewer.Position, path, replacement));
                 break;
             case Operation.Import:
                 Change(() => document.Import(path));
@@ -1225,7 +1225,13 @@ internal sealed partial class Workspace : Window
             case Operation.Save:
                 EnsureApplied();
                 if (current) document.Save();
-                else { document.SaveCopy(path, replacement); DetachLibrary(); }
+                else if (HasWriterLease)
+                {
+                    document.ExportOve(path, replacement);
+                    status.Text = $"{Labels.Saved}   {path}";
+                    break;
+                }
+                else document.SaveCopy(path, replacement);
                 revertItem.IsEnabled = true;
                 RememberProject(path);
                 status.Text = document.RetainedBackup is { } backup

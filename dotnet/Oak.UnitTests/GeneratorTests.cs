@@ -35,6 +35,8 @@ public class GeneratorTests
             var bytes = File.ReadAllBytes(path);
             Assert.Throws<IOException>(() => EditorSession.WriteTestTone(path, 48));
             Assert.Equal(bytes, File.ReadAllBytes(path));
+            EditorSession.WriteTestTone(path, 48, new ExportReplacement(path));
+            Assert.Equal(44 + 48 * 4, new FileInfo(path).Length);
             Assert.Single(folder.GetFiles());
             Assert.Equal(44 + 96 * 4, bytes.Length);
             Assert.Equal(48000, BitConverter.ToInt32(bytes, 24));

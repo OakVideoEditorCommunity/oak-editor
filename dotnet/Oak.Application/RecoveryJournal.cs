@@ -86,15 +86,29 @@ public sealed class RecoveryJournal : IDisposable
     private SafeFileHandle? savedFile;
     public string? RetainedBackup { get; private set; }
 
-    /// <summary>Replace an existing copy only when the user approved that version.</summary>
-    public void SaveCopy(string path, ExportReplacement? replacement = null)
+    private string OveDestination(string path)
     {
         ObjectDisposedException.ThrowIf(closed, this);
         if (!string.Equals(Path.GetExtension(path), ".ove", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Expected an .ove path", nameof(path));
-        string target = Path.GetFullPath(path);
+        return Path.GetFullPath(path);
+    }
+
+    /// <summary>Replace an existing copy only when the user approved that version.</summary>
+    public void SaveCopy(string path, ExportReplacement? replacement = null)
+    {
+        string target = OveDestination(path);
         byte[] snapshot = editor.CaptureOve();
         SaveFile(target, snapshot, update: false, replacement);
+    }
+
+    // An exchange snapshot must not change the active project or its dirty state.
+    internal void ExportOve(string path, ExportReplacement? replacement)
+    {
+        string target = OveDestination(path);
+        string temp = Stage(target, editor.CaptureOve());
+        try { ExportReplacement.Publish(temp, target, replacement, CancellationToken.None); }
+        catch { File.Delete(temp); throw; }
     }
 
     public void Save()

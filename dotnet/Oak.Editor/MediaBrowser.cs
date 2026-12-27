@@ -74,7 +74,7 @@ internal sealed partial class Workspace
             ActionButton(Labels.Import, () => Pick(Operation.Import), "Ctrl+I"),
             ActionButton(Labels.Create, NewSequenceDialog),
             ActionButton(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), NewBinFolder),
-            ActionButton(Labels.SaveCopy, () => Pick(Operation.Save), "Ctrl+Shift+S"), listMode, gridMode, mediaCount } };
+            ActionButton(Labels.ExportProject, () => Pick(Operation.Save), "Ctrl+Shift+S"), listMode, gridMode, mediaCount } };
         AutomationProperties.SetName(mediaSearch, Labels.SearchMedia);
         mediaSearch.TextChanged += (_, _) => Try(DrawBrowser);
         bins.SelectionChanged += (_, _) => { if (!loadingBins) Try(DrawBrowser); };

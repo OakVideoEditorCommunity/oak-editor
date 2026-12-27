@@ -328,7 +328,7 @@ internal static class Labels
     public static string Recover => Translate("avalonia.Recover", Chinese ? "恢复工程" : "Recover project");
     public static string AutoSave => Translate("avalonia.AutoSave", Chinese ? "已自动备份" : "Backed up");
     public static string Import => Translate("menu.file.import_footage", Chinese ? "导入素材" : "Import media");
-    public static string SaveCopy => Translate("avalonia.SaveCopy", Chinese ? "另存副本" : "Save a copy");
+    public static string ExportProject => Translate("menu.file.export_project", "Export Project File…");
     public static string Properties => Translate("seqprops.title", Chinese ? "序列属性" : "Sequence properties");
     public static string Name => Translate("manager.col.name", Chinese ? "名称" : "Name");
     public static string Width => Translate("seqprops.width", Chinese ? "宽度" : "Width");

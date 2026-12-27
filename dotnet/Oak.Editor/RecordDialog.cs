@@ -7,7 +7,7 @@ using Quercus;
 internal sealed partial class Workspace
 {
     // Selecting R or opening this modal never starts an input stream. The
-    // explicit start button and a new local destination are both required.
+    // explicit start button and a local destination are both required.
     private void RecordDialog(ulong track, long at)
     {
         EnsureApplied();
@@ -65,19 +65,20 @@ internal sealed partial class Workspace
                 using var file = await dialog.StorageProvider.SaveFilePickerAsync(new()
                 {
                     Title = Labels.Translate("ui.RecordDialog.new_recording", "New recording"),
-                    SuggestedFileName = $"Oak-{DateTime.Now:yyyyMMdd-HHmmss}.wav", DefaultExtension = "wav",
+                    SuggestedFileName = $"Oak-{DateTime.Now:yyyyMMdd-HHmmss}.wav", DefaultExtension = "wav", ShowOverwritePrompt = false,
                     FileTypeChoices = [new FilePickerFileType("WAV") { Patterns = ["*.wav"] }]
                 });
                 if (file == null || cancel.IsCancellationRequested) return;
                 var path = file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
+                var replacement = await ConfirmExportReplacement(path, dialog);
                 info.Text = Labels.Translate("ui.RecordDialog.recording_discard_deletes_this_take", "Recording. Discard deletes this take.");
                 stop.IsEnabled = true;
-                take = await Recording.Start(path, device, finish.Token, cancel.Token);
+                take = await Recording.Start(path, device, finish.Token, cancel.Token, replacement);
                 if (selected?.Id != seq || revision != document.Revision) throw new InvalidOperationException(Labels.Select);
                 Change(() => document.PlaceRecording(seq, track, at, take));
                 if (take.AtLimit) status.Text = Labels.Translate("ui.RecordDialog.recording_saved_at_the_1_gib", "Recording saved at the 1 GiB limit.") + " " + take.Path;
             }
-            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            catch (OperationCanceledException) { info.Text = Labels.Cancelled; }
             catch (Exception ex)
             {
                 if (take == null) info.Text = ex.Message;

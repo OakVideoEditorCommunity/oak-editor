@@ -64,6 +64,8 @@ public sealed class RecordingTests
             Assert.Contains(alternate, error.Message);
             Assert.Equal("recorded", File.ReadAllText(alternate));
             Assert.Equal("original", File.ReadAllText(path));
+            Recording.Publish(alternate, path, new ExportReplacement(path));
+            Assert.Equal("recorded", File.ReadAllText(path));
         }
         finally { dir.Delete(true); }
     }

@@ -121,8 +121,8 @@ public sealed partial class ProjectDocument : IDisposable
     public void PlaceRecording(ulong sequence, ulong track, long start, Recording take) =>
         Change(() => session.PlaceRecording(sequence, track, start, take));
 
-    public void PlaceTestTone(ulong sequence, long start, string path) =>
-        Change(() => session.PlaceTestTone(sequence, start, path));
+    public void PlaceTestTone(ulong sequence, long start, string path, ExportReplacement? replacement = null) =>
+        Change(() => session.PlaceTestTone(sequence, start, path, replacement));
 
     public void PlaceGenerator(ulong sequence, ulong? track, long start, long end, VideoGenerator generator) =>
         Change(() => session.PlaceGenerator(sequence, track, start, end, generator, overwrite: true));
@@ -451,6 +451,12 @@ public sealed partial class ProjectDocument : IDisposable
     {
         ObserveProxy();
         if (!extensionGroup && Revision == revision && SavedPath == null) dirty = false;
+    }
+
+    public void ExportOve(string path, ExportReplacement? replacement)
+    {
+        if (extensionGroup) throw new InvalidOperationException("Uncommitted extension edits");
+        journal.ExportOve(path, replacement);
     }
 
     public void SaveCopy(string path, ExportReplacement? replacement = null)

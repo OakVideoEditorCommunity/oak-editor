@@ -5753,6 +5753,15 @@ internal sealed partial class Workspace
             await opening!;
             if (document?.Sequences.Single().Name != "Saved during contention" || liveRevision.Sequence <= original.Sequence)
                 throw new Exception("Retry opened an obsolete version " + status.Text);
+            string exchange = Path.Combine(WorkspaceState, "library-export.ove");
+            File.WriteAllText(exchange, "old");
+            var lease = writerSession;
+            FileAction(Operation.Save, exchange, replacement: new ExportReplacement(exchange));
+            if (!HasWriterLease || lease != writerSession || document.SavedPath != null || RevertPath != null)
+                throw new Exception("Exchange export detached the library");
+            using (var exported = EditorSession.RestoreOve(File.ReadAllBytes(exchange)))
+                if (exported.VideoSequences().Single().Name != "Saved during contention")
+                    throw new Exception("Wrong exchange snapshot");
             var previousName = document.ProjectName;
             var savedHead = liveRevision;
             await RenameLiveProject("编辑中的项目");

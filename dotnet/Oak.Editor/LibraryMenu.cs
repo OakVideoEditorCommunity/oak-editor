@@ -121,7 +121,7 @@ internal sealed partial class Workspace
             var path = await chooseFile(Operation.Save);
             if (path == null) return;
             if (!Path.GetExtension(path).Equals(".ove", StringComparison.OrdinalIgnoreCase))
-                throw new IOException(Labels.SaveCopy + " (.ove)");
+                throw new IOException(Labels.ExportProject + " (.ove)");
             var replacement = await ConfirmExportReplacement(path);
             // Both library writers require a fresh file. Publish their completed
             // output beside the destination only after rechecking the approval.
