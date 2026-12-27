@@ -22,7 +22,7 @@ internal sealed partial class Workspace
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
-    private readonly ScrollViewer mediaScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ScrollViewer mediaScroll = new() { Focusable = true, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly WrapPanel mediaActions = new();
     private readonly TextBlock mediaCount = new() { Foreground = Brushes.Silver, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock browserProjectName = new()
@@ -86,6 +86,7 @@ internal sealed partial class Workspace
             Item(Labels.Create, NewSequenceDialog),
             Item(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), NewBinFolder),
             Item(Labels.Import, () => Pick(Operation.Import)),
+            Item(Labels.Translate("menu.edit.paste", "Paste"), () => PasteBin((bins.SelectedItem as Folder)?.Id)),
             Item(Labels.SelectAll, () => SelectAllMedia(true)),
             Item(Labels.SelectNone, () => SelectAllMedia(false)),
             Item(Labels.CreateCameras, CreateCameras),
@@ -95,6 +96,19 @@ internal sealed partial class Workspace
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
         var panel = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(6), Children = { top, bottom, mediaScroll } };
+        panel.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (picking || TextOrPickerHasFocus(e) || e.KeyModifiers is not (KeyModifiers.Control or KeyModifiers.Meta)) return;
+            switch (e.Key)
+            {
+                case Key.A: SelectAllMedia(true); break;
+                case Key.X:
+                case Key.C: Try(() => CopyBin(SelectedEntries(), e.Key == Key.X)); break;
+                case Key.V: Try(() => PasteBin((bins.SelectedItem as Folder)?.Id)); break;
+                default: return;
+            }
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(panel, true);
         DragDrop.AddDragOverHandler(panel, (_, e) => ExternalFiles(e, false));
         DragDrop.AddDropHandler(panel, (_, e) => ExternalFiles(e, true));
@@ -103,6 +117,12 @@ internal sealed partial class Workspace
 
     private void ReloadBrowser(IReadOnlyList<Sequence> sequences, IReadOnlyList<Footage> sources)
     {
+        if (!ReferenceEquals(drawnDocument, document))
+        {
+            binClipboard = null;
+            folderSelection.Clear();
+            chosenFolder = null;
+        }
         var nextEntries = document.BinEntries;
         // Timeline edits change the document revision without changing the bin.
         // Keep the live buttons, menus, scroll position and pending poster jobs.
@@ -157,7 +177,9 @@ internal sealed partial class Workspace
         mediaScroll.Content = surface;
         BoxSelection.Attach(surface, overlay, () => true, (area, modifiers, _) =>
         {
-            chosenFolder = null;
+            mediaScroll.Focus();
+            chosenFolder = chosenSequence = null;
+            BoxSelection.Update(folderSelection, area is { } box ? BoxSelection.Hits(surface, folderButtons, box) : [], modifiers);
             BoxSelection.Update(mediaSelection, area is { } rect ? BoxSelection.Hits(surface, mediaButtons, rect) : [], modifiers);
             RefreshSelection();
         });
@@ -177,6 +199,7 @@ internal sealed partial class Workspace
         bool Match(ulong id, string name) => visible.Contains(id) &&
             name.Contains(query, StringComparison.OrdinalIgnoreCase);
         DrawFolders(folder, query);
+        folderSelection.IntersectWith(folderButtons.Keys);
         if (chosenFolder is ulong selectedFolder && !folderButtons.ContainsKey(selectedFolder)) chosenFolder = null;
         foreach (var seq in binSequences.Where(s => Match(s.Id, s.Name)))
         {
@@ -191,12 +214,13 @@ internal sealed partial class Workspace
             {
                 mediaSelection.Clear();
                 chosenFolder = null;
+                folderSelection.Clear();
                 chosenSequence = seq.Id;
                 RefreshSelection();
             }, out var symbol);
             WireMediaActivation(entry, OpenSequence);
             WireDrag(entry, () => DataTransferItem.Create(SequenceFormat,
-                new SequenceDrag(this, document!, seq.Id)));
+                new SequenceDrag(this, document!, seq.Id)), DragDropEffects.Copy | DragDropEffects.Move);
             ToolTip.SetTip(entry, $"{seq.Name} · {seq.FrameRate.Numerator}/{seq.FrameRate.Denominator} fps");
             entry.ContextMenu = new ContextMenu { Items = {
                 Item(Labels.Translate("ui.AssistantSessions.rename", "Rename"), () => RenameSequence(seq)),
@@ -228,16 +252,17 @@ internal sealed partial class Workspace
                 Item(Labels.SelectAll, () => SelectAllMedia(true)),
                 Item(Labels.SelectNone, () => SelectAllMedia(false)),
                 Item(Labels.CreateCameras, CreateCameras),
-                ProxyMenu(() => BrowserMediaTargets(item.Id, mediaSelection, binSources.Select(source => source.Id))),
-                MoveEntryMenu(() => BrowserMediaTargets(item.Id, mediaSelection, binSources.Select(source => source.Id))),
+                CutBinMenu(item.Id), CopyBinMenu(item.Id),
+                ProxyMenu(() => BinTargets(item.Id)),
+                MoveEntryMenu(() => BinTargets(item.Id)),
                 Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestMediaRemoval(item.Id))
             } };
             if (item.HasAudio) entry.ContextMenu.Items.Add(Item(Labels.Translate("ui.MediaBrowser.audio_channels", "Audio channels…"), () => EditChannels(item)));
             WireDrag(entry, () =>
             {
                 if (!mediaSelection.Contains(item.Id)) SelectMedia(item, modifiers);
-                return DataTransferItem.Create(MediaFormat, new MediaDrag(this, document!, SelectedSources()));
-            });
+                return DataTransferItem.Create(MediaFormat, new MediaDrag(this, document!, SelectedSources(), new(document!, BinTargets(item.Id))));
+            }, DragDropEffects.Copy | DragDropEffects.Move);
             WireMediaActivation(entry, () => ShowSource(item));
             ToolTip.SetTip(entry, item.Path);
             mediaButtons.Add(item.Id, entry);
@@ -363,7 +388,7 @@ internal sealed partial class Workspace
     }
 
     private readonly HashSet<ulong> mediaSelection = [];
-    private sealed record MediaDrag(Workspace Owner, ProjectDocument Document, Footage[] Sources);
+    private sealed record MediaDrag(Workspace Owner, ProjectDocument Document, Footage[] Sources, BinTransfer? Transfer = null);
     private static readonly DataFormat<MediaDrag> MediaFormat = DataFormat.CreateInProcessFormat<MediaDrag>("oak-media");
 
     private Footage[] SelectedSources() => binSources.Where(f => mediaSelection.Contains(f.Id)).ToArray();
@@ -380,22 +405,22 @@ internal sealed partial class Workspace
     }
 
     private void RequestMediaRemoval(ulong id) =>
-        RequestRemoveEntries(BrowserMediaTargets(id, mediaSelection, binSources.Select(item => item.Id)));
+        RequestRemoveEntries(BinTargets(id));
 
     private bool BrowserDelete(KeyEventArgs e)
     {
         if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None ||
             TextOrPickerHasFocus(e) || !mediaScroll.IsKeyboardFocusWithin) return false;
-        foreach (var (id, button) in sequenceButtons)
+        var ids = SelectedEntries();
+        if (ids.Length != 0)
+        {
+            Try(() => RequestRemoveEntries(ids));
+            return true;
+        }
+        foreach (var (id, button) in sequenceButtons.Concat(mediaButtons).Concat(folderButtons))
             if (button.IsKeyboardFocusWithin)
             {
                 Try(() => RequestRemoveEntries([id]));
-                return true;
-            }
-        foreach (var (id, button) in mediaButtons)
-            if (button.IsKeyboardFocusWithin)
-            {
-                Try(() => RequestMediaRemoval(id));
                 return true;
             }
         return false;
@@ -407,6 +432,7 @@ internal sealed partial class Workspace
     {
         chosenSequence = null;
         chosenFolder = null;
+        if ((modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) folderSelection.Clear();
         var order = binSources.Where(f => mediaButtons.TryGetValue(f.Id, out var b) && b.IsEnabled).Select(f => f.Id).ToList();
         int from = chosenMedia.HasValue ? order.IndexOf(chosenMedia.Value) : -1, to = order.IndexOf(item.Id);
         if (modifiers.HasFlag(KeyModifiers.Shift) && from >= 0 && to >= 0)
@@ -427,16 +453,19 @@ internal sealed partial class Workspace
         mediaSelection.Clear();
         chosenSequence = null;
         chosenFolder = null;
+        folderSelection.Clear();
+        if (all) folderSelection.UnionWith(folderButtons.Keys);
         if (all) mediaSelection.UnionWith(mediaButtons.Where(pair => pair.Value.IsEnabled).Select(pair => pair.Key));
         RefreshSelection();
     }
 
     private void RefreshSelection()
     {
-        mediaCount.Text = mediaSelection.Count > 0 ? $"  {mediaSelection.Count}/{mediaButtons.Count}" : $"  {rows.Children.Count}";
+        int totalSelected = folderSelection.Count + mediaSelection.Count;
+        mediaCount.Text = totalSelected > 0 ? $"  {totalSelected}/{folderButtons.Count + mediaButtons.Count}" : $"  {rows.Children.Count}";
         foreach (var (id, button) in folderButtons)
         {
-            bool active = id == chosenFolder;
+            bool active = folderSelection.Contains(id);
             ApplyMediaButtonStyle(button, active);
             if (folderSymbols.TryGetValue(id, out var symbol))
                 symbol.Foreground = MediaSymbolBrush(active);
@@ -545,7 +574,7 @@ internal sealed partial class Workspace
         Change(() => document.PlaceGenerator(seq.Id, track, start, end, kind));
     }
 
-    private void ExternalFiles(DragEventArgs e, bool drop, TimelineTrack? track = null, long frame = 0, bool onTimeline = false)
+    private void ExternalFiles(DragEventArgs e, bool drop, TimelineTrack? track = null, long frame = 0, bool onTimeline = false, Folder? destination = null)
     {
         if (!e.DataTransfer.Contains(DataFormat.File)) return;
         bool valid = !picking && document != null && (e.DragEffects & DragDropEffects.Copy) != 0 &&
@@ -558,7 +587,7 @@ internal sealed partial class Workspace
             var paths = files.Select(file => (file is IStorageFile || (!onTimeline && file is IStorageFolder))
                 ? file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly)
                 : throw new IOException(Labels.LocalOnly)).ToArray();
-            _ = ImportFiles(paths, track, frame, !onTimeline && paths.Any(Directory.Exists), onTimeline && selected == null);
+            _ = ImportFiles(paths, track, frame, !onTimeline && paths.Any(Directory.Exists), onTimeline && selected == null, destination);
         });
     }
 

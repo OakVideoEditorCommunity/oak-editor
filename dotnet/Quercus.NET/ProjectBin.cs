@@ -2,6 +2,29 @@ namespace Quercus;
 
 public sealed unsafe partial class EditorSession
 {
+    // Snapshot only folder names and source paths. Pasting allocates fresh graph
+    // IDs, even when the original item is still present in the destination.
+    public sealed record BinCopy(ulong Id, ulong? Parent, string? Folder, string? Path);
+
+    public void PasteBin(IReadOnlyList<BinCopy> snapshot, ulong? destination)
+    {
+        if (snapshot.Count == 0) return;
+        var copies = new Dictionary<ulong, ulong>();
+        BeginEditGroup("Paste project items");
+        try
+        {
+            foreach (var item in snapshot)
+            {
+                var parent = item.Parent is ulong id ? copies[id] : destination;
+                var copy = item.Folder != null ? CreateFolder(item.Folder) : Import(item.Path!);
+                if (parent is ulong folder) MoveImported(copy, folder);
+                copies.Add(item.Id, copy);
+            }
+        }
+        catch { FinishEditGroup(false); throw; }
+        FinishEditGroup(true);
+    }
+
     // Bin commands only change project nodes. Never delete a file, proxy or library row.
     public void EditBin(ulong[] ids, ulong? destination, bool remove)
     {

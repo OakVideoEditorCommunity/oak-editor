@@ -69,6 +69,10 @@ internal sealed partial class Workspace
             selectionRevision++;
             editBoundary = null;
             mediaSelection.Clear();
+            folderSelection.Clear();
+            chosenFolder = null;
+            binClipboard = null;
+            drawnDocument = null;
             timeline.Load(null, [], default);
             timeline.Thumbnails.ClearImages();
             Refresh();

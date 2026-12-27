@@ -12,7 +12,7 @@ internal sealed partial class Workspace
     // Keep the edit group on the session thread. A modal owner prevents a
     // second gesture from joining the group while we yield for paint and input.
     private async Task ImportFiles(string[] paths, TimelineTrack? target = null, long start = 0,
-        bool tree = false, bool create = false)
+        bool tree = false, bool create = false, Folder? destination = null)
     {
         if (paths.Length == 0 || importing != null) return;
         bool wasPicking = picking;
@@ -56,7 +56,7 @@ internal sealed partial class Workspace
                 };
             }
 
-            var parent = (bins.SelectedItem as Folder)?.Id;
+            var parent = (destination ?? bins.SelectedItem as Folder)?.Id;
             var previous = preferences.AutoProxy ? document.Sources.Select(s => s.Id).ToHashSet() : null;
             Footage[] items = [];
             int count, skipped = 0;

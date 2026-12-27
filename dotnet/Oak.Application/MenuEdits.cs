@@ -42,6 +42,26 @@ public sealed partial class ProjectDocument
     public BinRemovalPlan BinRemoval(ulong[] ids) => session.BinRemoval(ids);
     public void RemoveFromBin(ulong[] ids, BinRemovalPlan plan) => Change(() => session.RemoveFromBin(ids, plan));
     public void EditBin(ulong[] ids, ulong? destination, bool remove = false) => Change(() => session.EditBin(ids, destination, remove));
+    public EditorSession.BinCopy[] CopyBin(ulong[] ids)
+    {
+        var paths = Sources.ToDictionary(item => item.Id, item => item.Path);
+        var included = new HashSet<ulong>();
+        var roots = ids.ToHashSet();
+        var snapshot = new List<EditorSession.BinCopy>();
+        foreach (var item in BinEntries)
+        {
+            bool child = item.Parent is ulong parent && included.Contains(parent);
+            if (!child && !roots.Contains(item.Id)) continue;
+            if (!paths.TryGetValue(item.Id, out var path) && item.Folder == null)
+                throw new NotSupportedException("Copy supports folders and footage only");
+            snapshot.Add(new(item.Id, child ? item.Parent : null, item.Folder, path));
+            included.Add(item.Id);
+        }
+        if (!roots.IsSubsetOf(included)) throw new ArgumentException("Missing bin entry");
+        return snapshot.ToArray();
+    }
+
+    public void PasteBin(EditorSession.BinCopy[] snapshot, ulong? destination) => Change(() => session.PasteBin(snapshot, destination));
     public void PlaceSequence(ulong host, ulong source, ulong target, long start)
     {
         long frames = FrameTime.Count(Length(source), Sequences.Single(s => s.Id == host).FrameRate);

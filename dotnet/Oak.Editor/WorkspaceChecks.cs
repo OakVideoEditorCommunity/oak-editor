@@ -1750,6 +1750,59 @@ internal sealed partial class Workspace
             var disable = submenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, $"{Labels.DisableProxy} (2)"));
             disable.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
             if (ids.Any(id => document.Proxy(id).Enabled)) throw new Exception("Folder toggle " + status.Text);
+            left.Select(1);
+            UpdateLayout();
+            var sourceFolder = folderButtons.Keys.Single();
+            Change(() => document.NewFolder("Empty"));
+            Change(() => document.NewFolder("Target"));
+            var folders = folderButtons.Keys.ToArray();
+            var target = folders.Last();
+            SelectFolder(sourceFolder, KeyModifiers.None);
+            SelectFolder(target, KeyModifiers.Shift);
+            if (!folderSelection.SetEquals(folders)) throw new Exception("Folder range selection");
+            SelectFolder(target, KeyModifiers.Control);
+            if (folderSelection.Count != 2 || folderSelection.Contains(target)) throw new Exception("Folder toggle");
+            var button = folderButtons[sourceFolder];
+            button.Focus();
+            SendKey(button, Key.A);
+            if (!folderSelection.SetEquals(folders)) throw new Exception("Select all missed folders");
+            SendKey(button, Key.C);
+            SendKey(button, Key.V);
+            if (document.Sources.Count != 4 || folderButtons.Count != 6 ||
+                document.ProxyTargets(folderButtons.Keys.Except(folders)).Length != 2)
+                throw new Exception("Folder paste " + status.Text);
+            Change(() => document.Undo());
+            if (document.Sources.Count != 2 || folderButtons.Count != 3) throw new Exception("Folder paste undo");
+            SelectBinFolder(sourceFolder);
+            var mediaButton = mediaButtons.Values.Single();
+            mediaButton.Focus();
+            SendKey(mediaButton, Key.A);
+            if (SelectedEntries().Length != 2 || folderSelection.Count != 1 || mediaSelection.Count != 1)
+                throw new Exception("Mixed bin selection");
+            SendKey(mediaButton, Key.Delete, KeyModifiers.None);
+            var prompt = OwnedWindows.Single();
+            prompt.UpdateLayout();
+            ClickEffectItem(prompt.GetVisualDescendants().OfType<Button>().Single(b => !b.IsCancel));
+            if (document.Sources.Count != 0 || folderButtons.Count != 0)
+                throw new Exception("Mixed bin deletion " + status.Text);
+            Change(() => document.Undo());
+            SelectParentBinFolder();
+            var moving = folders.Where(id => id != target).ToArray();
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.Create(BinFormat, new BinTransfer(document, moving)));
+            var receiver = folderButtons[target];
+            foreach (var routed in new[] { DragDrop.DragOverEvent, DragDrop.DropEvent })
+            {
+                var drag = new DragEventArgs(routed, transfer, receiver, default, KeyModifiers.None)
+                    { DragEffects = DragDropEffects.Move };
+                receiver.RaiseEvent(drag);
+                if (!drag.Handled || drag.DragEffects != DragDropEffects.Move) throw new Exception("Rejected folder move");
+            }
+            if (folderButtons.Count != 1 || !document.ProxyTargets([target]).ToHashSet().SetEquals(ids) ||
+                CanMoveBin([target], sourceFolder)) throw new Exception("Folder drag " + status.Text);
+            Change(() => document.Undo());
+            Change(() => document.Undo());
+            Change(() => document.Undo());
             document.Undo();
             if (document.Sources.Count != 0) throw new Exception("Expected one undo for folder import");
             Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");

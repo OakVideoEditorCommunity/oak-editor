@@ -586,7 +586,7 @@ internal sealed partial class Workspace
     private void WireEffectDrag(Button button, Action apply, bool caption = false) =>
         WireDrag(button, () => DataTransferItem.Create(EffectFormat, new EffectDrag(this, apply, caption)));
 
-    private void WireDrag(Button button, Func<DataTransferItem> create)
+    private void WireDrag(Button button, Func<DataTransferItem> create, DragDropEffects effects = DragDropEffects.Copy)
     {
         (PointerPressedEventArgs Event, Point Position)? press = null;
         button.AddHandler(PointerPressedEvent, (_, e) =>
@@ -607,7 +607,7 @@ internal sealed partial class Workspace
             {
                 var data = new DataTransfer();
                 data.Add(create());
-                await DragDrop.DoDragDropAsync(start.Event, data, DragDropEffects.Copy);
+                await DragDrop.DoDragDropAsync(start.Event, data, effects);
             }
             catch (Exception ex) { status.Text = ex.Message; }
         }, RoutingStrategies.Tunnel);
