@@ -9,8 +9,8 @@ fi
 rev=$1
 src=$(realpath "${2:-$root}")
 work=$(realpath "${3:-$PWD}")
-version=${DISPLAY_VERSION:-0.6.1}
-pe_version=${PE_VERSION:-0.6.1.0}
+version=${DISPLAY_VERSION:-0.6.2}
+pe_version=${PE_VERSION:-0.6.2.0}
 [[ $pe_version =~ ^[0-9]+(\.[0-9]+){3}$ ]]
 if [[ -n ${OAK_OPP_READER:-} && ! -f $OAK_OPP_READER ]]; then
     printf 'error: OAK_OPP_READER does not exist: %s\n' "$OAK_OPP_READER" >&2
