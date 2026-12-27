@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>oak-editor</AssemblyName>
     <RootNamespace>Oak.Editor</RootNamespace>
-    <VersionPrefix>0.6.0</VersionPrefix>
+    <VersionPrefix>0.7.0</VersionPrefix>
     <VersionSuffix>beta-rc1</VersionSuffix>
     <Product>Oak Editor</Product>
     <OutputType>Exe</OutputType>
