@@ -628,7 +628,9 @@ internal sealed partial class Workspace
         };
         var historyPanel = new StackPanel { Spacing = 8, Children = { Row(undo, redo), history } };
         var cameraPanel = BuildCameras();
-        left = new Panels((Labels.Source, sourceViewer), (Labels.Project, BuildBrowser()), (Labels.Cameras, cameraPanel), (Labels.Effects, EffectLibrary()));
+        sourceHome.Children.Add(sourceViewer);
+        binHome.Children.Add(BuildBrowser());
+        left = new Panels((Labels.Source, sourceHome), (Labels.Project, binHome), (Labels.Cameras, cameraPanel), (Labels.Effects, EffectLibrary()));
         transport.LevelsChanged += meter.Set;
         InitializeGraphGestures();
         graphScroll = ListPanel(graphTransform);
@@ -730,7 +732,8 @@ internal sealed partial class Workspace
         container.Children.Remove(shellBody);
         container.Children.Insert(0, layout);
         shellBody = layout;
-        compositor.Bind(IsEnabledProperty, shellBody.GetObservable(IsEnabledProperty));
+        foreach (var page in new Control[] { compositor, MediaWorkspace, Delivery, pageStrip })
+            page.Bind(IsEnabledProperty, shellBody.GetObservable(IsEnabledProperty));
         shellBody.Children.Add(lower);
     }
 

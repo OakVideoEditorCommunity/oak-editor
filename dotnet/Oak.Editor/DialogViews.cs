@@ -59,7 +59,7 @@ public sealed partial class ExportOptionsView : Window
     public ExportOptionsView() => InitializeComponent();
 }
 
-public sealed partial class RenderQueueView : Window
+public sealed partial class RenderQueueView : UserControl
 {
     public RenderQueueView() => InitializeComponent();
 }

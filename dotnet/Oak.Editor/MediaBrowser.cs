@@ -467,6 +467,9 @@ internal sealed partial class Workspace
     /// <summary>Repaint selection without rebuilding the media list.</summary>
     private void RefreshSelection()
     {
+        if (mediaSelection.Count == 0) chosenMedia = null;
+        else if (!chosenMedia.HasValue || !mediaSelection.Contains(chosenMedia.Value)) chosenMedia = mediaSelection.First();
+        if (MediaWorkspace.IsVisible) UpdateMediaPreview();
         int totalSelected = folderSelection.Count + mediaSelection.Count;
         mediaCount.Text = totalSelected > 0 ? $"  {totalSelected}/{folderButtons.Count + mediaButtons.Count}" : $"  {rows.Children.Count}";
         foreach (var (id, button) in folderButtons)
@@ -493,8 +496,7 @@ internal sealed partial class Workspace
         mediaActions.Children.Clear();
         proxyButtons.Clear();
         cancelQueue.IsVisible = proxyCancel != null;
-        if (mediaSelection.Count == 0) { chosenMedia = null; return; }
-        if (!chosenMedia.HasValue || !mediaSelection.Contains(chosenMedia.Value)) chosenMedia = mediaSelection.First();
+        if (!chosenMedia.HasValue) return;
         var item = binSources.First(f => f.Id == chosenMedia.Value);
         if (!mediaButtons.TryGetValue(item.Id, out var current) || !current.IsEnabled) return;
         mediaActions.Children.Add(ActionButton(Labels.OpenMedia, () => ShowSource(item)));

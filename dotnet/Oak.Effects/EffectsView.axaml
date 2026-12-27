@@ -401,7 +401,6 @@
     </Border>
     <Border Grid.Row="3" Classes="panel" Padding="14,0">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Classes="quiet" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Status}"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
           <Button Classes="flat" Content="{DynamicResource display.title}" Padding="6,0" MinHeight="20" FontSize="11">
             <Button.Flyout>

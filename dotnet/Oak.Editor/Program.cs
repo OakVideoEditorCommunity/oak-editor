@@ -769,7 +769,12 @@ internal sealed partial class Workspace : Oak.Views.Shell
     private void ShowSource(Footage item)
     {
         ChooseMedia(item);
-        left.Select(0);
+        if (!MediaWorkspace.IsVisible) left.Select(0);
+        if (!MediaWorkspace.IsVisible || sourceViewer.Id != item.Id) LoadFootage(item);
+    }
+
+    private void LoadFootage(Footage item)
+    {
         sourceViewer.Load(document, item.Id, item.Width, item.Height, item.Width > 0 ? item.Rate : new Rational(30, 1),
             item.Width > 0 ? FrameTime.SourceLength(item.Length, item.Rate) : item.Length, item.HasAudio, item.Width > 0 ? SourceProxy(item.Id) : null);
     }
@@ -823,6 +828,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         if (value.HasValue)
             sequenceViewer.Load(document, seq.Id, seq.Width, seq.Height, seq.FrameRate, length, true, SequenceProxy(seq, tracks));
         else sequenceViewer.Clear();
+        if (Delivery.IsVisible) BuildDelivery();
     }
 
     /// <summary>Find the preset corresponding to the edited dimensions.</summary>
@@ -1309,6 +1315,11 @@ internal sealed partial class Workspace : Oak.Views.Shell
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (Delivery.IsVisible && !picking && copying == null)
+        {
+            if (!e.Handled && e.Key == Key.Escape) { SelectPage("edit"); e.Handled = true; }
+            return;
+        }
         if (!compositor.IsVisible) HandleShortcut(this, e);
     }
 

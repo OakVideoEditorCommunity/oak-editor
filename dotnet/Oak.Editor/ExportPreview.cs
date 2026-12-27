@@ -26,6 +26,7 @@ internal sealed partial class Workspace
         var image = dialog.PreviewImage;
         var message = dialog.PreviewMessage;
         var scrub = dialog.Scrub;
+        dialog.TrackOverview.BindSequence(document.Tracks(seq.Id), rate, count, scrub);
         scrub.Maximum = last;
         scrub.Value = Math.Clamp(sequenceViewer.Position, 0, last);
         scrub.LargeChange = Math.Max(1, Math.Round((double)rate.Numerator / rate.Denominator));
@@ -92,6 +93,7 @@ internal sealed partial class Workspace
             if (!opened) return;
             request?.Cancel();
             bool wave = format.SelectedIndex == 2;
+            dialog.TrackOverview.IsEnabled = !wave;
             scrub.IsEnabled = !wave && last > 0;
             scrub.IsVisible = dialog.PreviewTimes.IsVisible = !wave;
             if (wave || count == 0)
@@ -112,8 +114,8 @@ internal sealed partial class Workspace
         scrub.ValueChanged += (_, _) => RefreshPreview();
         format.SelectionChanged += (_, _) => RefreshPreview();
         captions.IsCheckedChanged += (_, _) => { if (format.SelectedIndex != 2 && count > 0) Describe(); };
-        dialog.Opened += (_, _) => { opened = true; RefreshPreview(); };
-        dialog.Closed += (_, _) =>
+        dialog.AttachedToVisualTree += (_, _) => { opened = true; RefreshPreview(); };
+        dialog.DetachedFromVisualTree += (_, _) =>
         {
             opened = false;
             request?.Cancel();

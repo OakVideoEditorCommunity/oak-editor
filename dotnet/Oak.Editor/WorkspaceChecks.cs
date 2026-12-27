@@ -5277,7 +5277,7 @@ internal sealed partial class Workspace
                 throw new Exception("Missing timeline export dialog");
             }
             // Resolve a dialog control by test tag.
-            static T Tagged<T>(Window dialog, string tag) where T : Control =>
+            static T Tagged<T>(Control dialog, string tag) where T : Control =>
                 dialog.GetVisualDescendants().OfType<T>().Single(control => Equals(control.Tag, tag));
             // Activate an interchange action.
             static void Press(Button button) => button.RaiseEvent(
@@ -5436,16 +5436,17 @@ internal sealed partial class Workspace
             static void Press(Button button) => button.RaiseEvent(
                 new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             // Find a tagged export control.
-            static T Tagged<T>(Window dialog, string tag) where T : Control =>
+            static T Tagged<T>(Control dialog, string tag) where T : Control =>
                 dialog.GetVisualDescendants().OfType<T>().Single(control => Equals(control.Tag, tag));
             // Open sequence export settings.
-            async Task<Window> OpenSequenceDialog()
+            async Task<Oak.Views.SequenceExportView> OpenSequenceDialog()
             {
                 sequenceItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 for (int i = 0; i < 100; i++)
                 {
-                    var found = OwnedWindows.FirstOrDefault(w =>
-                        w.IsVisible && w.Title == Local("导出序列", "Export sequence"));
+                    var found = ExportSlot.Content as Oak.Views.SequenceExportView;
+                    UpdateLayout();
+                    if (!Delivery.IsVisible || !JobQueue.IsEffectivelyVisible) throw new Exception("Delivery workspace missing");
                     if (found != null)
                     {
                         found.UpdateLayout();
@@ -5486,7 +5487,7 @@ internal sealed partial class Workspace
             if (!captions.IsEnabled || captions.IsChecked != true || !quality.IsEffectivelyVisible)
                 throw new Exception("H264 export options");
             Press(Tagged<Button>(dialog, "export-cancel"));
-            if (dialog.IsVisible || requested.Count != 0 || exports.Count != 0 || picking)
+            if (Delivery.IsVisible || requested.Count != 0 || exports.Count != 0 || picking)
                 throw new Exception("Sequence export cancel");
 
             dialog = await OpenSequenceDialog();
@@ -5518,7 +5519,7 @@ internal sealed partial class Workspace
             };
             quality.Text = "23";
             Press(Tagged<Button>(dialog, "export-confirm"));
-            await Until(() => !dialog.IsVisible && !picking && requested.Count == beforeRequested + 1,
+            await Until(() => Delivery.IsVisible && !picking && requested.Count == beforeRequested + 1,
                 "Valid CQP rejected");
             if (requested[^1] != Operation.Video || exports.Count != 0)
                 throw new Exception("CQP did not start H264 export");
@@ -5543,7 +5544,7 @@ internal sealed partial class Workspace
                 throw new Exception("Default H264 export did not start");
             dialog = await OpenSequenceDialog();
             Press(Tagged<Button>(dialog, "export-confirm"));
-            await Until(() => !dialog.IsVisible && !picking &&
+            await Until(() => Delivery.IsVisible && !picking &&
                 status.Text?.Contains(Path.GetFileName(video)) == true, "Duplicate output status");
             if (exports.Count != 1 || !requested.SequenceEqual([Operation.Video, Operation.Video]))
                 throw new Exception("Duplicate output queued");
@@ -5556,7 +5557,7 @@ internal sealed partial class Workspace
             requested.Clear();
             dialog = await OpenSequenceDialog();
             Press(Tagged<Button>(dialog, "export-queue"));
-            await Until(() => !dialog.IsVisible && !picking && exports.Count == 1, "Missing video export");
+            await Until(() => Delivery.IsVisible && !picking && exports.Count == 1, "Missing video export");
             dialog = await OpenSequenceDialog();
             format = Tagged<ComboBox>(dialog, "export-format");
             captions = Tagged<CheckBox>(dialog, "export-captions");
@@ -5566,7 +5567,7 @@ internal sealed partial class Workspace
                 Tagged<TextBox>(dialog, "export-quality-value").IsEffectivelyVisible)
                 throw new Exception("Wave export options");
             Press(Tagged<Button>(dialog, "export-queue"));
-            await Until(() => !dialog.IsVisible && !picking && exports.Count == 2, "Missing queued audio");
+            await Until(() => Delivery.IsVisible && !picking && exports.Count == 2, "Missing queued audio");
             if (exports.Count != 2) throw new Exception("Missing queued audio");
             exports.Keys.Single(b => Equals(ToolTip.GetTip(b), audio))
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -5576,7 +5577,7 @@ internal sealed partial class Workspace
                 throw new Exception("Clean export captions default");
             captions.IsChecked = false;
             Press(Tagged<Button>(dialog, "export-confirm"));
-            await Until(() => !dialog.IsVisible && !picking && exportHistory.Last().Path == clean,
+            await Until(() => Delivery.IsVisible && !picking && exportHistory.Last().Path == clean,
                 "Queue missing snapshot");
             if (!exportHistory.TakeLast(3).Select(j => j.Path).SequenceEqual([video, audio, clean]))
                 throw new Exception("Wrong snapshot order");
@@ -5671,16 +5672,16 @@ internal sealed partial class Workspace
             Press(Tagged<Button>(dialog, "export-queue"));
             await Until(() => !picking && exports.Count == 1, "Job not queued");
             var queued = exportHistory.Last();
-            var queueWindow = OwnedWindows.Single(w => Equals(w.Tag, "export-queue-window"));
+            var queueWindow = JobQueue;
             queueWindow.UpdateLayout();
             if (queued.State != ExportState.Waiting || queued.Settings.IncludeAudio ||
                 !queued.Duration.Equals(new Rational(2, 5)) || File.Exists(segment))
                 throw new Exception("Job started before queue confirmation or lost settings");
-            queueWindow.Close();
+            SelectPage("edit");
             var queueMenu = ((MenuItem)menu.Items[0]!).Items.OfType<MenuItem>()
                 .Single(item => Equals(item.Header, Local("导出队列…", "Export queue…")));
             queueMenu.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
-            queueWindow = OwnedWindows.Single(w => Equals(w.Tag, "export-queue-window"));
+            queueWindow = JobQueue;
             queueWindow.UpdateLayout();
             Press(Tagged<Button>(queueWindow, "export-queue-start"));
             await Wait();
@@ -5705,7 +5706,7 @@ internal sealed partial class Workspace
             await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
             if (waiting.State != ExportState.Cancelled || File.Exists(waiting.Path))
                 throw new Exception("Cancel queued job");
-            queueWindow.Close();
+            SelectPage("edit");
             await VerifyHandles(id);
             Console.WriteLine("EXPORT_UI_OK");
         }

@@ -8,7 +8,6 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
-    private Window? queueWindow;
     private Action<ExportJob?>? refreshQueueWindow;
 
     // The window observes jobs owned by the workspace. Closing it never cancels a render.
@@ -91,18 +90,15 @@ internal sealed partial class Workspace
     /// <summary>Show export history with actions for the selected job.</summary>
     private void ShowExportQueue(ExportJob? selected = null)
     {
-        if (queueWindow is { } existing)
-        {
-            refreshQueueWindow?.Invoke(selected);
-            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
-            existing.Activate();
-            return;
-        }
+        if (!Delivery.IsVisible) SelectPage("deliver");
+        refreshQueueWindow?.Invoke(selected);
+    }
 
-        var window = new Oak.Views.RenderQueueView
-        {
-            DataContext = new Oak.Views.QueueModel(), Tag = "export-queue-window", Background = Panels.Surface
-        };
+    private void ConfigureQueue()
+    {
+        var window = JobQueue;
+        window.DataContext = new Oak.Views.QueueModel();
+        window.Background = Panels.Surface;
         var list = window.Jobs;
         var summary = window.Summary;
         var start = window.Start;
@@ -115,6 +111,24 @@ internal sealed partial class Workspace
         var right = window.DetailsPanel;
         var empty = window.EmptyMessage;
         ExportJob? Selection() => (list.SelectedItem as ListBoxItem)?.Tag as ExportJob;
+        var import = window.ImportResult;
+        import.Content = Local("导回素材库", "Import to bin");
+        import.Click += (_, _) => Try(() =>
+        {
+            if (Selection() is not { State: ExportState.Completed } job) return;
+            if (!File.Exists(job.Path)) throw new FileNotFoundException(job.Path);
+            var path = Path.GetFullPath(job.Path);
+            if (!document.Sources.Any(f => Path.GetFullPath(f.Path) == path))
+                FileAction(Operation.Import, path);
+            var source = document.Sources.FirstOrDefault(f => Path.GetFullPath(f.Path) == path);
+            if (source.Id == 0) return;
+            mediaSearch.Text = "";
+            var parent = entries.FirstOrDefault(e => e.Id == source.Id)?.Parent;
+            bins.SelectedItem = bins.Items.OfType<Folder>().FirstOrDefault(f => f.Id == parent);
+            DrawBrowser();
+            SelectPage("media");
+            ShowSource(source);
+        });
         var cancel = window.CancelJob;
         cancel.Click += (_, _) => Try(() =>
         {
@@ -145,6 +159,7 @@ internal sealed partial class Workspace
                 cancel.IsVisible = !job.Done;
                 cancel.IsEnabled = job.State != ExportState.Stopping;
                 remove.IsVisible = job.Done;
+                import.IsVisible = job.State == ExportState.Completed;
             }
             bar.Value = job.State == ExportState.Completed ? 1 : job.Progress;
             stateLabel.Text = $"{Labels.Translate("ui.Export.export_details", "Export details")}  ·  {QueueStateText(job.State)}  {bar.Value:P0}";
@@ -212,14 +227,7 @@ internal sealed partial class Workspace
             }
             UpdateDetails();
         }
-        window.Closed += (_, _) =>
-        {
-            queueWindow = null;
-            refreshQueueWindow = null;
-        };
-        Refresh(selected ?? exportHistory.LastOrDefault(job => !job.Done) ?? exportHistory.LastOrDefault());
-        window.Show(this);
-        queueWindow = window;
+        Refresh(null);
         refreshQueueWindow = Refresh;
     }
 }

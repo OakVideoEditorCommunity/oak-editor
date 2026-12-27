@@ -13,14 +13,18 @@ internal sealed partial class Workspace
     /// <summary>Configure a sequence export against the current edit state.</summary>
     private void SequenceExportDialog()
     {
+        if (selected == null) { status.Text = Labels.Select; return; }
+        SelectPage("deliver");
+    }
+
+    private void BuildDelivery()
+    {
         if (selected is not { } seq)
         {
-            status.Text = Labels.Select;
+            ExportSlot.Content = new TextBlock { Text = Labels.Select,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             return;
         }
-        EnsureApplied();
-        transport.Stop();
-        sequenceViewer.EndOverlay();
         ulong sequence = seq.Id;
 
         var length = document.Length(sequence);
@@ -83,6 +87,7 @@ internal sealed partial class Workspace
         apply.Foreground=Panels.PrimaryText;
         var enqueue = dialog.Enqueue;
         var cancel = dialog.Dismiss;
+        cancel.Content = Local("返回剪辑", "Back to Edit");
 
         // Resolve the encoder preset associated with the format control.
         ExportPreset ProfileForFormat() => Oak.Views.ExportModel.Profile(format.SelectedIndex);
@@ -236,7 +241,7 @@ internal sealed partial class Workspace
                 var preset = ProfileForFormat();
                 var operation = ExportOperation(preset, captions.IsChecked == true);
                 var path = chooseFile == ChooseFile
-                    ? await ChooseExport(preset, captions.IsChecked == true, dialog)
+                    ? await ChooseExport(preset, captions.IsChecked == true, this)
                     : await chooseFile(operation);
                 if (path != null)
                 {
@@ -253,15 +258,15 @@ internal sealed partial class Workspace
             try
             {
                 var (preset, burn, quality, settings, target) = model.Validate(length, area);
-                dialog.Close();
+                error.Text = null;
                 _ = StartSequenceExport(sequence, preset, burn, quality, settings, target, queueOnly);
             }
             catch (Exception ex) { error.Text = ex.Message; }
         }
-        cancel.Click += (_, _) => dialog.Close();
+        cancel.Click += (_, _) => SelectPage("edit");
         apply.Click += (_, _) => Submit(false);
         enqueue.Click += (_, _) => Submit(true);
-        _ = dialog.ShowDialog(this);
+        ExportSlot.Content = dialog;
     }
 
     /// <summary>Map encoder and caption choices back to a workspace operation.</summary>

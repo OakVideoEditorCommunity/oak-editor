@@ -14,9 +14,69 @@ internal sealed partial class Workspace
     private readonly StackPanel pageStrip;
     private EffectsView? effectsView;
 
+    private readonly Grid sourceHome = new(), binHome = new();
+
+    private void UpdateMediaPreview()
+    {
+        var item = binSources.FirstOrDefault(f => f.Id == chosenMedia && mediaSelection.Contains(f.Id));
+        bool valid = item.Id != 0 && mediaButtons.TryGetValue(item.Id, out var row) && row.IsEnabled;
+        SourceHint.IsVisible = !valid;
+        SourceSlot.IsVisible = SourceMetadata.IsVisible = valid;
+        SendToEffects.IsEnabled = valid && (item.Width > 0 || item.HasAudio);
+        SourceName.Text = valid ? Path.GetFileName(item.Path) : Labels.Select;
+        SourcePath.Text = valid ? item.Path : "";
+        ToolTip.SetTip(SourcePath, SourcePath.Text);
+        SourceDetails.Text = "";
+        if (!valid)
+        {
+            return;
+        }
+        var specs = new List<string>();
+        if (item.Width > 0) specs.Add($"{item.Width} × {item.Height}");
+        if (!item.IsStill && item.Rate.Denominator > 0 && item.Width > 0)
+            specs.Add($"{(double)item.Rate.Numerator / item.Rate.Denominator:0.###} fps");
+        if (item.Length.Denominator > 0)
+            specs.Add($"{Labels.Duration}  {(double)item.Length.Numerator / item.Length.Denominator:0.###} s");
+        if (item.HasAudio) specs.Add(Local("音频", "Audio"));
+        SourceDetails.Text = string.Join("   ·   ", specs);
+        if (sourceViewer.Id != item.Id) LoadFootage(item);
+    }
+
+    private void SetMediaPage(bool visible)
+    {
+        if (MediaWorkspace.IsVisible == visible) return;
+        var bin = visible ? BinSlot : binHome;
+        var source = visible ? SourceSlot : sourceHome;
+        (visible ? binHome : BinSlot).Children.Remove(browserView);
+        (visible ? sourceHome : SourceSlot).Children.Remove(sourceViewer);
+        bin.Children.Add(browserView);
+        source.Children.Add(sourceViewer);
+        MediaWorkspace.IsVisible = visible;
+        if (visible)
+        {
+            UpdateMediaPreview();
+            RefreshPosters();
+        }
+    }
+
     private void ConfigurePages()
     {
         L.Initialize(Application.Current!);
+        BindSplitter(MediaDivider);
+        BindSplitter(QueueDivider);
+        MediaWorkspace.Background = Panels.Surface;
+        SourceHeading.Text = Labels.Source;
+        MediaHint.Text = Local("选择素材以预览，或导入视频、图片和音频。", "Select media to preview or import video, images and audio.");
+        ImportSource.Content = Labels.Import;
+        ImportSource.Click += (_, _) => Try(() => Pick(Operation.Import));
+        SendToEffects.Content = Local("添加到特效合成", "Add to Effects composition");
+        SendToEffects.Click += (_, _) => Try(() =>
+        {
+            var source = document.Sources.Single(f => f.Id == chosenMedia);
+            SelectPage("effects");
+            if (compositor.IsVisible) effectsView!.AttachSource(source.Width <= 0, false);
+        });
+        ConfigureQueue();
         foreach (var button in pageStrip.Children.OfType<ToggleButton>())
         {
             var id=(string)button.Tag!;
@@ -26,7 +86,7 @@ internal sealed partial class Workspace
             {
                 Width=22,Height=22,StrokeThickness=1.65,Stretch=Stretch.Uniform,
                 StrokeLineCap=PenLineCap.Round,StrokeJoin=PenLineJoin.Round,
-                Stroke=button.Foreground, Data=Geometry.Parse((string)path.Attribute("d")!)
+                Stroke=Brush.Parse("#D3D3DC"), Data=Geometry.Parse((string)path.Attribute("d")!)
             };
             string label=L.T(char.ToUpperInvariant(id[0])+id[1..]);
             ToolTip.SetTip(button,label);
@@ -40,11 +100,11 @@ internal sealed partial class Workspace
     {
         if(picking || switching || document==null) return;
         EnsureApplied();
-        if (id is "effects" or "color") transport.ResetDevices();
+        if (id == "effects") transport.ResetDevices();
         else transport.Stop();
         sequenceViewer.EndOverlay();
         if (enlarged!=null) TogglePanel();
-        bool fx=id is "effects" or "color";
+        bool fx=id == "effects";
         if (fx && effectsView==null)
         {
             var view=new EffectsView
@@ -63,23 +123,36 @@ internal sealed partial class Workspace
             };
             try {view.Connect(document,selected??DefaultFormat);}
             catch {view.Dispose();throw;}
+            view.Model.PropertyChanged += (_, e) =>
+            {
+                if (compositor.IsVisible && e.PropertyName == nameof(Editor.Status))
+                    status.Text = view.Model.Status;
+            };
             compositor.Content=effectsView=view;
         }
         if(!fx) effectsView?.Deactivate();
-        shellBody.IsVisible=!fx;
+        SetMediaPage(id == "media");
+        shellBody.IsVisible = id == "edit";
+        Delivery.IsVisible = id == "deliver";
+        if (!Delivery.IsVisible) ExportSlot.Content = null;
         compositor.IsVisible=fx;
         if(fx)
         {
-            effectsView!.ShowPage(id=="color");
+            effectsView!.ShowPage(false);
+            status.Text = effectsView.Model.Status;
             effectsView.Focus();
         }
-        else if(id=="media")left.FocusPanel(1);
-        else if(id=="deliver")ShowExportQueue();
+        else if(id=="media") mediaScroll.Focus();
+        else if(id=="deliver")
+        {
+            BuildDelivery();
+            refreshQueueWindow?.Invoke(null);
+        }
         else {center.FocusPanel(0);timeline.Focus();}
         foreach (var button in pageStrip.Children.OfType<ToggleButton>())
         {
             button.IsChecked=Equals(button.Tag,id);
-            ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke=button.IsChecked==true ? Brush.Parse("#B8A3FF") : button.Foreground;
+            ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke=button.IsChecked==true ? Brush.Parse("#B8A3FF") : Brush.Parse("#D3D3DC");
         }
     }
 }
@@ -117,7 +190,7 @@ internal sealed partial class Workspace
         var layers=tools.Call("composition_layers",new(){["scene"]=0});
         if(layers["layers"]!.AsArray().Count!=1)throw new Exception("Layer missing");
         Refresh();
-        SelectPage("color");
+        SelectPage("effects");
         string before=document.EffectsSnapshot;
         tools.Call("composition_set_text",new(){["scene"]=0,["layer"]="1",["text"]="中文"});
         if(document.EffectsSnapshot==before)throw new Exception("No change");
@@ -137,8 +210,15 @@ internal sealed partial class Workspace
         {
             document.Import(file);
             Refresh();
-            chosenMedia=document.Sources.Single().Id;
-            effectsView.AttachSource(false,false);
+            SelectPage("media");
+            var asset = document.Sources.Single();
+            ChooseMedia(asset);
+            UpdateLayout();
+            if (!browserView.IsEffectivelyVisible || !sourceViewer.IsEffectivelyVisible ||
+                !SendToEffects.IsEnabled || sourceViewer.Id != asset.Id || SourcePath.Text != asset.Path)
+                throw new Exception("Media workspace did not show the selected source");
+            SendToEffects.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (!compositor.IsVisible) throw new Exception("Media to Effects navigation failed");
             if(!document.EffectsSnapshot.StartsWith("slots:") || Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot).ToJsonString().Contains(file))
                 throw new Exception("Expected path-free media references: "+model.Status);
         }
@@ -159,6 +239,15 @@ internal sealed partial class Workspace
             loaded.CommitLibrary(db,stale,()=>{});
             try {session.CommitLibrary(db,stale,()=>{}); throw new Exception("Overwrote newer changes");}
             catch(LibraryOperationException){}
+            ShowExportQueue(exportHistory.Last());
+            UpdateLayout();
+            if (!JobQueue.ImportResult.IsEffectivelyVisible) throw new Exception("Missing render import action");
+            JobQueue.ImportResult.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (!MediaWorkspace.IsVisible || !document.Sources.Any(f => f.Id == chosenMedia && f.Path == mp4))
+                throw new Exception("Rendered composition not selected in the bin: " + status.Text);
+            SelectPage("edit");
+            if (browserView.Parent != binHome || sourceViewer.Parent != sourceHome)
+                throw new Exception("Edit docks not restored");
         }
         finally {folder.Delete(true);}
         using var restored=EditorSession.RestoreOve(session.CaptureOve());

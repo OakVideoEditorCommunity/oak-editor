@@ -22,19 +22,57 @@
       </Style>
     </DockPanel.Styles>
     <Menu x:Name="Commands" DockPanel.Dock="Top"/>
-    <StackPanel x:Name="Pages" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="False" Spacing="4">
-      <ToggleButton Classes="page" Tag="media"/>
-      <ToggleButton Classes="page" Tag="edit"/>
-      <ToggleButton Classes="page" Tag="effects"/>
-      <ToggleButton Classes="page" Tag="color"/>
-      <ToggleButton Classes="page" Tag="deliver"/>
-    </StackPanel>
-    <TextBlock x:Name="Status" DockPanel.Dock="Bottom" TextWrapping="Wrap"/>
+    <Border DockPanel.Dock="Bottom" Background="#28233B" Padding="10,4" MinHeight="25">
+      <TextBlock x:Name="Status" Foreground="#F0EBFF" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="#18191E" IsVisible="{Binding #Pages.IsVisible}">
+      <StackPanel x:Name="Pages" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="False" Spacing="4">
+        <ToggleButton Classes="page" Tag="media"/>
+        <ToggleButton Classes="page" Tag="edit"/>
+        <ToggleButton Classes="page" Tag="effects"/>
+        <ToggleButton Classes="page" Tag="deliver"/>
+      </StackPanel>
+    </Border>
     <StackPanel x:Name="Operations" DockPanel.Dock="Bottom"/>
     <Grid>
       <Grid x:Name="Body"/>
       <ContentControl x:Name="Compositor" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                      IsVisible="False" IsEnabled="{Binding #Body.IsEnabled}"/>
+                      IsVisible="False"/>
+      <Grid x:Name="MediaWorkspace" IsVisible="False">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="5*" MinWidth="340"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="6*" MinWidth="340"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="BinSlot" Margin="4"/>
+        <GridSplitter x:Name="MediaDivider" Grid.Column="1" Width="6" ResizeDirection="Columns"/>
+        <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" Margin="12">
+          <TextBlock x:Name="SourceHeading" FontSize="14" FontWeight="SemiBold" Margin="4,4,4,12"/>
+          <Grid Grid.Row="1" x:Name="SourceSlot"/>
+          <StackPanel Grid.Row="1" x:Name="SourceHint" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+            <TextBlock x:Name="MediaHint" Opacity=".85" TextWrapping="Wrap" MaxWidth="285" TextAlignment="Center"/>
+            <Button x:Name="ImportSource" HorizontalAlignment="Center"/>
+          </StackPanel>
+          <Border x:Name="SourceMetadata" Grid.Row="2" Background="#14000000" Padding="12" Margin="0,12,0,0">
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="SourceName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="SourceDetails" TextWrapping="Wrap"/>
+              <TextBlock x:Name="SourcePath" Opacity=".72" TextTrimming="CharacterEllipsis"/>
+              <Button x:Name="SendToEffects" Classes="accent" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+      <Grid x:Name="Delivery" IsVisible="False">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="3*" MinWidth="590"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="1*" MinWidth="240"/>
+        </Grid.ColumnDefinitions>
+        <ContentControl x:Name="ExportSlot" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <GridSplitter x:Name="QueueDivider" Grid.Column="1" Width="6" ResizeDirection="Columns"/>
+        <v:RenderQueueView Grid.Column="2" x:Name="JobQueue"/>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>

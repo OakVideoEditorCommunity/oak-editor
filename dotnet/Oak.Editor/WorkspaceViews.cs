@@ -144,7 +144,7 @@ public sealed partial class PreferencesView : Window
     public PreferencesView() => InitializeComponent();
 }
 
-public sealed partial class SequenceExportView : Window
+public sealed partial class SequenceExportView : UserControl
 {
     public SequenceExportView() => InitializeComponent();
     internal ComboBox Preset => this.FindControl<ComboBox>(DialogNames.ExportPreset)!;
