@@ -169,6 +169,9 @@ internal sealed partial class Workspace
         // Root is a real location (null parent). Search and selection must see the
         // same direct children as the breadcrumb, even in deeply nested bins.
         var visible = entries.Where(entry => entry.Parent == folder).Select(entry => entry.Id).ToHashSet();
+        // Older projects may list sequences outside the mounted bin tree.
+        if (folder == null)
+            visible.UnionWith(binSequences.Select(s => s.Id).Except(entries.Select(e => e.Id)));
         // Apply the name filter only within this folder.
         bool Match(ulong id, string name) => visible.Contains(id) &&
             name.Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -239,6 +242,7 @@ internal sealed partial class Workspace
             rows.Children.Add(entry);
         }
         mediaCount.Text = $"  {rows.Children.Count}";
+        if (chosenSequence is ulong prior && !sequenceButtons.ContainsKey(prior)) chosenSequence = null;
         mediaSelection.IntersectWith(mediaButtons.Keys);
         RefreshSelection();
         RefreshPosters();

@@ -20,7 +20,10 @@ internal static class MediaPlacementChecks
             File.Copy(mediaFile, Path.Combine(nested.FullName, filename));
             File.WriteAllText(Path.Combine(root, "notes.txt"), "not media");
             if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(Path.Combine(root, "cycle"), root);
-            var result = doc.ImportTree([root, root], destination);
+            var before = doc.Revision;
+            if (doc.ImportTree([Path.Combine(root, "missing"), Path.Combine(root, "notes.txt")], destination) != (0, 2)
+                || doc.Revision != before) throw new Exception("All-skipped import changed the project");
+            var result = doc.ImportTree([root, root + Path.DirectorySeparatorChar], destination);
             if (result != (2, OperatingSystem.IsWindows() ? 1 : 2)) throw new Exception("Unexpected import counts");
             var entries = doc.BinEntries;
             ulong top = entries.Single(e => e.Parent == destination && e.Folder == "素材").Id;

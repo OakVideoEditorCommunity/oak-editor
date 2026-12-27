@@ -7,9 +7,10 @@ public sealed partial class ProjectDocument
     /// <summary>Mirror dropped directories and loose files under the current bin in one undoable edit.</summary>
     public (int Imported, int Skipped) ImportTree(IEnumerable<string> paths, ulong? parent)
     {
-        var roots = paths.Select(Path.GetFullPath).Distinct(PathComparer).ToArray();
+        var roots = paths.Select(Path.GetFullPath).Select(Path.TrimEndingDirectorySeparator).Distinct(PathComparer).ToArray();
         if (roots.Length == 0) return default;
         int imported = 0, skipped = 0;
+        bool changed = false;
         MediaGroup("Import folders", () =>
         {
             // A parent is created before its children. Avoid AddFolder here because
@@ -18,19 +19,34 @@ public sealed partial class ProjectDocument
             foreach (var root in roots.Reverse()) pending.Push((root, parent));
             while (pending.TryPop(out var entry))
             {
-                var attributes = File.GetAttributes(entry.Path);
-                // Do not follow directory links out of the tree or back to an ancestor.
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                string[]? children = null;
+                try
+                {
+                    var attributes = File.GetAttributes(entry.Path);
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        // Cloud placeholders can have ReparsePoint without being links.
+                        // Only directory links can escape the tree or form cycles.
+                        if ((attributes & FileAttributes.ReparsePoint) != 0 &&
+                            new DirectoryInfo(entry.Path).LinkTarget != null)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        children = Directory.GetFileSystemEntries(entry.Path);
+                        Array.Sort(children, PathComparer);
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     skipped++;
                     continue;
                 }
                 ulong id;
-                if ((attributes & FileAttributes.Directory) != 0)
+                if (children != null)
                 {
-                    var folder = new DirectoryInfo(entry.Path);
-                    id = session.CreateFolder(folder.Name);
-                    foreach (var child in Directory.EnumerateFileSystemEntries(entry.Path).OrderDescending(PathComparer))
+                    id = session.CreateFolder(new DirectoryInfo(entry.Path).Name);
+                    foreach (var child in children.Reverse())
                         pending.Push((child, id));
                 }
                 else
@@ -45,9 +61,10 @@ public sealed partial class ProjectDocument
                     }
                     imported++;
                 }
+                changed = true;
                 if (entry.Parent is ulong destination) session.MoveImported(id, destination);
             }
-        });
+        }, () => changed);
         return (imported, skipped);
     }
 

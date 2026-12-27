@@ -115,7 +115,6 @@ internal sealed partial class Workspace
         // Import assigns a fresh UUID. Do not retry if the worker loses contact
         // after submission, since the server may already have committed the row.
         try { return EditorSession.CopyToLibrary(path, snapshot, name + " (copy)"); }
-        catch (LibraryOperationException e) when (LibrarySchemaFeedback.IsSchemaFailure(e)) { throw; }
         catch (Exception) { throw new LibraryExitException(CopyWriteFailed); }
     }
 

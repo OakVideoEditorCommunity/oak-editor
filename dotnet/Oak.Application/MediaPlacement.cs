@@ -57,7 +57,7 @@ public sealed partial class ProjectDocument
 
     // A rejected batch has no visible edits. Advance the revision only after
     // successful commit so a failed drop cannot invalidate a pending edit.
-    private void MediaGroup(string label, Action edits)
+    private void MediaGroup(string label, Action edits, Func<bool>? changed = null)
     {
         EnsureChangeAllowed();
         session.BeginEditGroup(label);
@@ -68,7 +68,8 @@ public sealed partial class ProjectDocument
             catch { BeginChange(); throw; } // Native rollback was inconclusive.
             throw;
         }
-        Change(() => session.FinishEditGroup(true));
+        if (changed?.Invoke() == false) session.FinishEditGroup(false);
+        else Change(() => session.FinishEditGroup(true));
     }
 
     private void PlaceMediaCore(Sequence seq, ulong destination, long start,
