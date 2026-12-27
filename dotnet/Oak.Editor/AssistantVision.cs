@@ -71,7 +71,7 @@ internal sealed partial class Workspace
     // Render from the same sequence graph as the viewer, without seeking it,
     // taking a screen capture, or persisting frames to the user's filesystem.
     private async Task<(List<AssistantFrame> Frames, List<string> Notices)> AssistantFrames(
-        AssistantGrants grants, long playhead, CancellationToken token, bool autonomous)
+        AssistantGrants grants, long playhead, CancellationToken token, bool autonomous, AiSettings settings)
     {
         var frames = new List<AssistantFrame>();
         var notices = new List<string>();
@@ -105,13 +105,15 @@ internal sealed partial class Workspace
                 notices.Add(Labels.Translate("ui.AssistantVision.out_of_range_shot_samples_skipped", "Out-of-range shot samples skipped."));
             indices.AddRange(valid);
         }
-        foreach (var index in indices.Distinct())
+        var samplesToSend = indices.Distinct().Take(settings.FrameLimit).ToArray();
+        foreach (var index in samplesToSend)
         {
             token.ThrowIfCancellationRequested();
             int limit = index == playhead && grants.HasFlag(AssistantGrants.Frame) ? 768 : 448;
             try
             {
-                frames.Add(await CaptureAssistantFrame(new(seq.Id, index, seq.FrameRate, seq.Width, seq.Height), token, limit));
+                frames.Add(await CaptureAssistantFrame(new AssistantPreview(seq.Id, index, seq.FrameRate, seq.Width, seq.Height)
+                    { BatchSize = samplesToSend.Length, RequestBudgetMiB = settings.RequestBudgetMiB }, token, limit));
             }
             catch (InvalidOperationException) when (autonomous && document == project &&
                 selectionStamp == selectionRevision && project.Revision != revision)
@@ -134,8 +136,12 @@ internal sealed partial class Workspace
         long revision = project.Revision, selectionStamp = selectionRevision;
         double scale = Math.Min(1, (double)limit / Math.Max(target.Width, target.Height));
         // Reserve enough space for PNG overhead and base64 even on noisy frames.
-        if (target.BatchSize > 1)
-            scale = Math.Min(scale, Math.Sqrt(1_450_000d / target.BatchSize / target.Width / target.Height));
+        if (target.RequestBudgetMiB is int mib)
+        {
+            // RGBA pixels need four bytes before Base64 expansion. Leave room for PNG metadata.
+            double pngBudget = Math.Min(2_000_000, (mib - 0.5) * 1024d * 1024 * 0.75 / target.BatchSize);
+            scale = Math.Min(scale, Math.Sqrt(pngBudget * 0.92 / 4 / target.Width / target.Height));
+        }
         int Size(int n) => Math.Max(2, (int)Math.Round(n * scale / 2) * 2);
         var time = new Rational(checked(target.Index * target.Rate.Denominator), target.Rate.Numerator);
         var frame = await project.RenderAsync(target.Viewer, time, Size(target.Width), Size(target.Height), token);

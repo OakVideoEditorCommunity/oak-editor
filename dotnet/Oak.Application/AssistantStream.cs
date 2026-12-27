@@ -83,6 +83,8 @@ public sealed partial class Assistant
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };
+            // Measure the actual encoded HTTP body, including the selected provider's tool schemas.
+            if (request.Content.Headers.ContentLength > requestBudget) throw new ContextRejected();
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
                 .ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < RateLimitRetries)

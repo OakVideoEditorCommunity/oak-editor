@@ -9,6 +9,7 @@ namespace Oak.Application;
 public readonly record struct AssistantPreview(ulong Viewer, long Index, Rational Rate, int Width, int Height)
 {
     public int BatchSize { get; init; } = 1;
+    public int? RequestBudgetMiB { get; init; }
 }
 
 /// <summary>A short-lived capability for one prompt, bound to one live sequence.

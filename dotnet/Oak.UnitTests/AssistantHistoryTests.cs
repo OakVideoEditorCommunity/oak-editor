@@ -18,6 +18,76 @@ public sealed class AssistantHistoryTests : IDisposable
         new(prompt, answer, ["timeline.split_clip"], 1);
 
     [Fact]
+    public void DuplicateImagesUseOneSlotBeforeAndAfterRestart()
+    {
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        foreach (string value in new[] { "AQID", "BAUG", "BAUG" })
+            memory.Remember(AssistantGrants.AnyFrame, value, "data:image/png;base64," + value, 2, 4096);
+        Assert.All(memory.Snapshot(), entry => Assert.NotNull(entry.Image));
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        var restored = History().LoadContinuation(chat.Id, new() { FrameLimit = 2 }).Snapshot();
+        Assert.Equal(3, restored.Length);
+        Assert.All(restored, entry => Assert.NotNull(entry.Image));
+    }
+
+    [Fact]
+    public void ReopeningRestoresOnlyThisThreadsReceiptsAndPixels()
+    {
+        const string image = "data:image/png;base64,AQID";
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var other = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        memory.Remember(AssistantGrants.AnyFrame, "preview_frame 42", image, 32, 4096);
+        memory.Remember(AssistantGrants.AnyFrame, "preview_frame 43", image, 32, 4096);
+        memory.Remember(AssistantGrants.Project, "clip_trim => done", null, 32, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        History().Rename(chat.Id, "Renamed");
+        Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.All(Directory.GetFiles(root, "*.json", SearchOption.AllDirectories),
+            file => Assert.DoesNotContain("base64", File.ReadAllText(file)));
+        Assert.Empty(History().LoadContinuation(other.Id, new()).Snapshot());
+        Assert.Empty(History("another project").List());
+        Assert.Empty(History(endpoint: "https://other.invalid").List());
+        var reopened = History().LoadContinuation(chat.Id, new());
+        var entries = reopened.Snapshot();
+        Assert.Equal(image, entries[0].Image);
+        Assert.Equal("preview_frame 43", entries[1].Receipt);
+        Assert.Equal("clip_trim => done", entries[2].Receipt);
+        Assert.Equal(AssistantGrants.Project, entries[2].Grants);
+        History().Checkpoint(chat.Id, "token", Turn(), reopened);
+        History().Append(chat.Id, Turn("continue"));
+        Assert.Equal(image, History().LoadContinuation(chat.Id, new()).Snapshot()[1].Image);
+        History().Checkpoint(other.Id, "token", Turn(), memory);
+        History().Delete(chat.Id);
+        Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.Equal(image, History().LoadContinuation(other.Id, new()).Snapshot()[0].Image);
+        History().Delete(other.Id);
+        Assert.Empty(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void CheckpointsPruneExpiredFramesAndCorruptImagesDoNotBreakChat()
+    {
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        memory.Remember(AssistantGrants.AnyFrame, "first", "data:image/png;base64,AQID", 1, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        memory.Remember(AssistantGrants.AnyFrame, "second", "data:image/png;base64,BAUG", 1, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        string path = Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(path));
+        File.WriteAllBytes(path, [0, 0, 0]);
+        Assert.All(History().LoadContinuation(chat.Id, new()).Snapshot(), entry => Assert.Null(entry.Image));
+        File.Delete(path);
+        Assert.Equal("second", History().LoadContinuation(chat.Id, new()).Snapshot()[1].Receipt);
+        Assert.Equal(chat.Id, Assert.Single(History().List()).Id);
+    }
+
+    [Fact]
     public void AppendsTurnsAndListsThreadsNewestFirst()
     {
         var history = History();

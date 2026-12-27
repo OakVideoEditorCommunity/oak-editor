@@ -78,6 +78,65 @@ public sealed class AssistantTests
     }
 
     [Fact]
+    public async Task StopRetainsCompletedOperationsWithoutRerunningThem()
+    {
+        var memory = new Assistant.Continuation();
+        using var stop = new CancellationTokenSource();
+        using var first = Open(new Stub(_ => Calls("project_get_overview")));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.AskAsync("inspect", true, false,
+            _ => "project-result", stop.Token, toolStatus: (_, done) => { if (done == true) stop.Cancel(); },
+            continuation: memory));
+        using var next = Open(new Stub(data =>
+        {
+            string wire = data["messages"]!.ToJsonString();
+            Assert.Contains("project_get_overview", wire);
+            Assert.Contains("project-result", wire);
+            Assert.DoesNotContain("tool_calls", wire);
+            return Text;
+        }));
+        await next.AskAsync("continue", true, false, _ => "new-snapshot", default, continuation: memory);
+        using var restricted = Open(new Stub(data =>
+        {
+            Assert.DoesNotContain("project-result", data.ToJsonString());
+            return Text;
+        }));
+        await restricted.AskAsync("continue", false, false, _ => "", default, continuation: memory);
+    }
+
+    [Fact]
+    public async Task RecentImagesRespectBudgetAndProviderRetryPreservesPrompt()
+    {
+        var memory = new Assistant.Continuation();
+        memory.Remember(AssistantGrants.AnyFrame, "frame 1", "old-pixels", 1, 100);
+        memory.Remember(AssistantGrants.AnyFrame, "frame 2", "new-pixels", 1, 100);
+        int attempts = 0;
+        using var service = Open(new Stub(data =>
+        {
+            string wire = data["messages"]!.ToJsonString();
+            Assert.Contains("continue", wire);
+            Assert.DoesNotContain("old-pixels", wire);
+            if (++attempts == 1)
+            {
+                Assert.Contains("frame 1", wire);
+                Assert.Contains("frame 2", wire);
+                Assert.Contains("new-pixels", wire);
+                return """{"error":{"code":"context_length_exceeded"}}""";
+            }
+            if (attempts == 2)
+            {
+                Assert.DoesNotContain("frame 1", wire);
+                Assert.Contains("new-pixels", wire);
+                return """{"error":{"code":"context_length_exceeded"}}""";
+            }
+            Assert.DoesNotContain("new-pixels", wire);
+            return Text;
+        }));
+        await service.AskAsync("continue", false, false, _ => "", default, continuation: memory,
+            permissions: new AssistantPermissions(AssistantGrants.AnyFrame, (_, _) => Task.FromResult(false), null));
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
     public async Task ImageEscapingDoesNotConsumeTextBudgetAndHistoryIsComplete()
     {
         var image = Enumerable.Repeat((byte)251, 800000).ToArray();
@@ -512,5 +571,61 @@ public sealed class AssistantTests
         }));
         Assert.Equal("回复", await service.AskAsync("test", true, false, _ => "{}", default, extended: true));
         Assert.Equal(2, rounds);
+    }
+
+    /// <summary>Each batch item counts, including across multiple calls in the same response.</summary>
+    [Fact]
+    public async Task ConfiguredBatchLimitsReachSchemaAndExecution()
+    {
+        var settings = AiSettings.FromEnvironment(k => k switch
+        {
+            "OAK_AI_API_KEY" => "local-fixture",
+            "OAK_AI_BASE_URL" => "https://example.invalid/v1/",
+            _ => "fixture"
+        }) with { ToolLimit = 2, FrameLimit = 12 };
+        int round = 0, executed = 0;
+        using var client = new Assistant(settings, new Stub(body =>
+        {
+            var messages = body["messages"]!.AsArray();
+            var batch = body["tools"]![0]!["function"]!["parameters"]!["properties"]!["batch"]!;
+            Assert.Equal(2, (int)batch["maxItems"]!);
+            if (++round == 1)
+            {
+                Assert.Equal(12, messages[0]!["content"]!.AsArray().Count(item => item!["image_url"] != null));
+                return Calls("project_get_overview", """{"batch":[{},{}]}""", 2);
+            }
+            Assert.Equal(2, JsonNode.Parse((string)messages[^2]!["content"]!)!["results"]!.AsArray().Count);
+            Assert.True((bool)JsonNode.Parse((string)messages[^1]!["content"]!)!["isError"]!);
+            return Text;
+        }));
+        var frames = Enumerable.Range(0, 15).Select(i => new AssistantFrame(i.ToString(), [(byte)i])).ToArray();
+        Assert.Equal("回复", await client.AskAsync("test", true, false, _ => "{}", default,
+            frames: frames, toolStatus: (_, success) => { if (success == true) executed++; }));
+        Assert.Equal(2, executed);
+    }
+
+    /// <summary>Exercise the previous eight MiB threshold and a smaller user-defined limit.</summary>
+    [Theory]
+    [InlineData(null, 5)]
+    [InlineData(8, 3)] // Reserve 512 KiB for text and tool schemas.
+    [InlineData(1, 0)]
+    public async Task EncodedImagesShareOneBudget(int? budget, int expected)
+    {
+        var settings = AiSettings.FromEnvironment(k => k switch
+        {
+            "OAK_AI_API_KEY" => "local-fixture",
+            "OAK_AI_BASE_URL" => "https://example.invalid/v1/",
+            _ => "fixture"
+        });
+        Assert.Equal(48, settings.RequestBudgetMiB);
+        if (budget.HasValue) settings = settings with { RequestBudgetMiB = budget.Value };
+        using var client = new Assistant(settings, new Stub(body =>
+        {
+            var parts = body["messages"]![0]!["content"]!.AsArray();
+            Assert.Equal(expected, parts.Count(p => p!["image_url"] != null));
+            return Text;
+        }));
+        var frames = Enumerable.Repeat(new AssistantFrame("frame", new byte[1_500_000]), 5).ToArray();
+        Assert.Equal("回复", await client.AskAsync("test", false, false, _ => "", default, frames: frames));
     }
 }

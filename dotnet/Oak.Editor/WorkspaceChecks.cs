@@ -4643,6 +4643,8 @@ internal sealed partial class Workspace
         fixture.HoldNoTools = true;
         question.Text = "剪辑";
         Click();
+        // Reopening a chat loads its saved evidence off the dispatcher before sending.
+        for (int i = 0; i < 100 && fixture.Count < 3 && assistantCancel != null; i++) await Task.Delay(20);
         if (fixture.Count != 3 || assistantCancel == null) throw new Exception("Missing request");
         if (!assistantStrip.IsVisible || assistantStrip.Text != Labels.AiBusy)
             throw new Exception($"Missing busy strip {assistantStrip.Text}");

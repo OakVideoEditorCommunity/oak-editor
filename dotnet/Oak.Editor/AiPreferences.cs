@@ -32,6 +32,21 @@ internal sealed partial class Workspace
                 "支持 OpenAI 兼容服务地址或完整的 chat/completions 地址。仅允许 HTTPS，或本机 HTTP。密钥按服务地址绑定；扫描使用 GET models。OAK_AI_* 环境变量仍可用于未保存的配置。",
                 "Enter an OpenAI-compatible base URL or a full chat/completions URL. HTTPS and loopback HTTP are supported. Keys are bound to the service URL; scanning uses GET models. OAK_AI_* environment variables remain available for unsaved configurations.")
         };
+        var frameLimit = new NumericUpDown
+        {
+            Tag = "ai-frame-limit", Minimum = 1, Maximum = AiSettings.MaxFrames,
+            Value = initial.FrameLimit, Increment = 1, FormatString = "0", Width = 150
+        };
+        var requestBudget = new NumericUpDown
+        {
+            Tag = "ai-request-budget", Minimum = 1, Maximum = AiSettings.MaxRequestMiB,
+            Value = initial.RequestBudgetMiB, Increment = 1, FormatString = "0", Width = 150
+        };
+        var toolLimit = new NumericUpDown
+        {
+            Tag = "ai-tool-limit", Minimum = 0, Maximum = int.MaxValue,
+            Value = initial.ToolLimit, Increment = 1, FormatString = "0", Width = 150
+        };
         var conversation = new StackPanel
         {
             Spacing = 10, Margin = new Thickness(12),
@@ -41,7 +56,11 @@ internal sealed partial class Workspace
                 Field(T("preferences.ai.api_key", "API 密钥", "API key"), apiKey),
                 Field(T("preferences.ai.manual_model", "手动输入模型", "Manual model"), model),
                 Field(T("preferences.ai.scanned_models", "扫描到的模型", "Scanned models"), scanned),
-                scan, note, explanation
+                scan, note,
+                Field(T("preferences.ai.frame_limit", "每次请求图片上限（含历史帧）", "Images per request (including previous frames)"), frameLimit),
+                Field(T("preferences.ai.request_budget", "单次请求体上限（MiB，含图片和文字）", "Request body limit (MiB, including images and text)"), requestBudget),
+                Field(T("preferences.ai.tool_limit", "每轮其他工具操作上限（0 为不限）", "Other tool operations per round (0 for unlimited)"), toolLimit),
+                explanation
             }
         };
         Control content = conversation;
@@ -118,12 +137,17 @@ internal sealed partial class Workspace
 
         AiSettings Draft()
         {
+            if (frameLimit.Value is not decimal frames || decimal.Truncate(frames) != frames ||
+                requestBudget.Value is not decimal mib || decimal.Truncate(mib) != mib ||
+                toolLimit.Value is not decimal tools || decimal.Truncate(tools) != tools)
+                throw new ArgumentException(Labels.Translate("ui.Preferences.enter_whole_numbers", "Enter whole numbers"));
             string url = endpoint.Text ?? "";
             var resolved = Assistant.ResolveEndpoint(url);
             string key = apiKey.Text?.Trim() ?? "";
             bool fromEnvironment = key.Length == 0 && initial.ApiKeyFromEnvironment;
             if (fromEnvironment) key = initial.CredentialFor(resolved);
-            return new(url, model.Text, key, key.Length == 0 ? "" : resolved.AbsoluteUri, fromEnvironment);
+            return new(url, model.Text, key, key.Length == 0 ? "" : resolved.AbsoluteUri, fromEnvironment)
+                { FrameLimit = (int)frames, RequestBudgetMiB = (int)mib, ToolLimit = (int)tools };
         }
 
         void Validate()

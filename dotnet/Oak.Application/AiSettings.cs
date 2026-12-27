@@ -24,6 +24,13 @@ public sealed record AiSettings
     public string EffectiveModel => string.IsNullOrWhiteSpace(Model) ? Assistant.DefaultModel : Model.Trim();
     public Uri Endpoint => Assistant.ResolveEndpoint(BaseUrl);
     public Uri ModelsEndpoint => Assistant.ResolveModelsEndpoint(BaseUrl);
+    public const int DefaultRequestMiB = 48;
+    public const int MaxRequestMiB = 512;
+    public int RequestBudgetMiB { get; init; } = DefaultRequestMiB;
+    public const int DefaultFrames = 32;
+    public const int MaxFrames = 1500;
+    public int FrameLimit { get; init; } = DefaultFrames;
+    public int ToolLimit { get; init; }
 
     public string CredentialFor(Uri endpoint)
     {
@@ -33,9 +40,9 @@ public sealed record AiSettings
 
     public AiSettings ChangeEndpoint(string? baseUrl)
     {
-        var next = new AiSettings(baseUrl, Model);
+        var next = new AiSettings(baseUrl, Model) { RequestBudgetMiB = RequestBudgetMiB, FrameLimit = FrameLimit, ToolLimit = ToolLimit };
         if (next.Endpoint.AbsoluteUri != Endpoint.AbsoluteUri) return next;
-        return new(next.BaseUrl, Model, ApiKey, ApiKeyEndpoint, ApiKeyFromEnvironment);
+        return this with { BaseUrl = next.BaseUrl };
     }
 
     public override string ToString() => nameof(AiSettings);
@@ -71,7 +78,12 @@ public static class AiSettingsStore
             if (JsonNode.Parse(stream) is not JsonObject json || ((int?)json["version"] ?? 1) != 1)
                 throw new InvalidDataException("Invalid AI settings");
             var settings = new AiSettings((string?)json["baseUrl"] ?? "", (string?)json["model"],
-                (string?)json["apiKey"] ?? "", (string?)json["apiKeyEndpoint"] ?? "");
+                (string?)json["apiKey"] ?? "", (string?)json["apiKeyEndpoint"] ?? "")
+            {
+                RequestBudgetMiB = Math.Clamp((int?)json["requestBudgetMiB"] ?? AiSettings.DefaultRequestMiB, 1, AiSettings.MaxRequestMiB),
+                FrameLimit = Math.Clamp((int?)json["frameLimit"] ?? AiSettings.DefaultFrames, 1, AiSettings.MaxFrames),
+                ToolLimit = Math.Max(0, (int?)json["toolLimit"] ?? 0)
+            };
             return WithoutMismatchedCredential(settings);
         }
         // Oversized, foreign-version or malformed files fall back to defaults so
@@ -97,8 +109,7 @@ public static class AiSettingsStore
         try { environmentEndpoint = Assistant.ResolveEndpoint(environment("OAK_AI_BASE_URL")); }
         catch (ArgumentException) { return settings; }
         if (environmentEndpoint.AbsoluteUri != settings.Endpoint.AbsoluteUri) return settings;
-        return new(settings.BaseUrl, settings.Model, key, settings.Endpoint.AbsoluteUri,
-            apiKeyFromEnvironment: true);
+        return settings with { ApiKey = key, ApiKeyEndpoint = settings.Endpoint.AbsoluteUri, ApiKeyFromEnvironment = true };
     }
 
     public static void Save(string file, AiSettings settings)
@@ -117,6 +128,9 @@ public static class AiSettingsStore
         {
             ["version"] = 1,
             ["baseUrl"] = settings.BaseUrl ?? "",
+            ["requestBudgetMiB"] = Math.Clamp(settings.RequestBudgetMiB, 1, AiSettings.MaxRequestMiB),
+            ["frameLimit"] = Math.Clamp(settings.FrameLimit, 1, AiSettings.MaxFrames),
+            ["toolLimit"] = Math.Max(0, settings.ToolLimit),
             ["model"] = settings.Model,
             ["apiKey"] = key,
             ["apiKeyEndpoint"] = key.Length == 0 ? "" : endpoint.AbsoluteUri
@@ -145,6 +159,6 @@ public static class AiSettingsStore
     private static AiSettings WithoutMismatchedCredential(AiSettings settings)
     {
         if (settings.CredentialFor(settings.Endpoint).Length != 0) return settings;
-        return new(settings.BaseUrl, settings.Model);
+        return settings with { ApiKey = "", ApiKeyEndpoint = "", ApiKeyFromEnvironment = false };
     }
 }

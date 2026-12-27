@@ -57,7 +57,10 @@ internal sealed partial class Workspace
         var keyboard = KeyboardPreferences();
         var devices = AudioPreferences();
         var save = new Button { Content = Labels.Apply };
-        var dialog = new Window { Width = 550, Height = 500, Title = T("preferences.title", "偏好设置", "Preferences"),
+        // Keep the AI limits visible where possible, leaving room for window decorations on scaled displays.
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        var height = screen == null ? 500 : Math.Clamp(screen.WorkingArea.Height / screen.Scaling - 64, 320, 760);
+        var dialog = new Window { Width = 550, Height = height, Title = T("preferences.title", "偏好设置", "Preferences"),
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var error = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var ai = AiPreferences(dialog, save, error);

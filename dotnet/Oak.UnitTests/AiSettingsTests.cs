@@ -158,4 +158,15 @@ public sealed class AiSettingsTests : IDisposable
         Assert.Equal("environment-secret", resolved.CredentialFor(resolved.Endpoint));
         Assert.DoesNotContain("environment-secret", resolved.ToString());
     }
+
+    /// <summary>Keep execution limits independent of the credential source.</summary>
+    [Fact]
+    public void BatchLimitsSurviveRestart()
+    {
+        AiSettingsStore.Save(File, new AiSettings { FrameLimit = 65, RequestBudgetMiB = 77, ToolLimit = 42 });
+        var restored = AiSettingsStore.Resolve(File, k => k == "OAK_AI_API_KEY" ? "fixture" : null);
+        Assert.Equal(77, restored.RequestBudgetMiB);
+        Assert.Equal(65, restored.FrameLimit);
+        Assert.Equal(42, restored.ToolLimit);
+    }
 }
