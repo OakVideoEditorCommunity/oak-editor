@@ -8,6 +8,13 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Quercus;
 
+// The media page temporarily borrows the contents of these dock tabs.
+internal sealed class PanelSlot : Grid
+{
+    internal static Control? Resolve(Control? panel) =>
+        panel is PanelSlot slot ? slot.Children.FirstOrDefault() : panel;
+}
+
 internal sealed partial class Panels : DockPanel
 {
     private static readonly Oak.Views.PanelPalette Palette = new();
@@ -216,8 +223,9 @@ internal sealed partial class Panels : DockPanel
     {
         Select(i);
         var tab = original[i];
-        tab.Content.Focusable = true;
-        tab.Content.Focus();
+        if (PanelSlot.Resolve(tab.Content) is not { } target) return;
+        target.Focusable = true;
+        target.Focus();
     }
 
     /// <summary>Activate a tab by position.</summary>
@@ -260,7 +268,7 @@ internal sealed partial class Panels : DockPanel
     /// <summary>Present the selected tab and update its header.</summary>
     private void Activate(Tab? tab)
     {
-        if (active != tab && active?.Content is Viewer viewer) viewer.Pause();
+        if (active != tab && PanelSlot.Resolve(active?.Content) is Viewer viewer) viewer.Pause();
         active = tab;
         foreach (var item in items) item.Content.IsVisible = item == tab;
         ApplyTheme();
@@ -355,7 +363,7 @@ internal sealed partial class Panels : DockPanel
     private void Close(Tab tab)
     {
         if (tab.Closed) return;
-        if (tab.Content is Viewer viewer) viewer.Pause();
+        if (PanelSlot.Resolve(tab.Content) is Viewer viewer) viewer.Pause();
         tab.Closed = true;
         if (tab.Floating is { } floating)
         {

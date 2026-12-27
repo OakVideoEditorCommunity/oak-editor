@@ -14,7 +14,7 @@ internal sealed partial class Workspace
     private readonly StackPanel pageStrip;
     private EffectsView? effectsView;
 
-    private readonly Grid sourceHome = new(), binHome = new();
+    private readonly PanelSlot sourceHome = new(), binHome = new();
 
     private void UpdateMediaPreview()
     {
