@@ -8,16 +8,20 @@ namespace Quercus;
 // are borrowed UTF-8 slices, valid until the owning vector is released.
 internal static unsafe partial class Native
 {
+    /// <summary>Read the number of device names in a native string vector.</summary>
     [LibraryImport("quercus_engine", EntryPoint = "quercus_vec_string_len")]
     internal static partial nuint vec_string_len(nint vector);
+    /// <summary>Copy one device name into caller-provided storage.</summary>
     [LibraryImport("quercus_engine", EntryPoint = "quercus_vec_string_get")]
     internal static partial byte* vec_string_get(nint vector, nuint index, nuint* length);
+    /// <summary>Release the native device list after copying its strings.</summary>
     [LibraryImport("quercus_engine", EntryPoint = "quercus_vec_string_release")]
     internal static partial void vec_string_release(nint vector);
 }
 
 public sealed unsafe partial class AudioOutput
 {
+    /// <summary>Materialize device names while the native enumeration is live.</summary>
     public static string[] DeviceNames(bool output)
     {
         nint vector = output ? Native.audio_manager_output_device_names() : Native.audio_manager_input_device_names();
@@ -39,8 +43,10 @@ public sealed unsafe partial class AudioOutput
 
     // Resolve names just before use. Saved indices could target a completely
     // different device after a reboot or a USB interface being unplugged.
+    /// <summary>Resolve saved input and output names against the currently available devices.</summary>
     public static (int Output, int Input) ResolveDevices(string output, string input)
     {
+        // Match a configured name to a device index or default selection.
         static int Resolve(string name, bool playback)
         {
             if (name.Length == 0) return -1;
@@ -51,6 +57,7 @@ public sealed unsafe partial class AudioOutput
         return (Resolve(output, true), Resolve(input, false));
     }
 
+    /// <summary>Apply the resolved pair on the audio manager’s owner thread.</summary>
     public void SelectDevices((int Output, int Input) devices)
     {
         Check();

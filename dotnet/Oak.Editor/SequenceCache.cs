@@ -18,6 +18,8 @@ internal sealed partial class Viewer
         internal SequenceCacheKey Key => key;
         internal int Count { get { lock (sync) return pq.Count; } }
 
+        /// <summary>Append one raster at the region stride and retain its transfer flag for later
+        /// presentation.</summary>
         internal async Task Append(DisplayFrame frame, CancellationToken cancel)
         {
             if (frame.Width != key.Width || frame.Height != key.Height || frame.Pixels.Length * sizeof(float) != stride)
@@ -49,6 +51,8 @@ internal sealed partial class Viewer
             finally { Release(); }
         }
 
+        /// <summary>Reserve a reader while the region is live. A disposed region or an uncovered frame is a
+        /// cache miss.</summary>
         internal Task<DisplayFrame>? Read(long frame, CancellationToken cancel)
         {
             long index = frame - first;
@@ -62,6 +66,8 @@ internal sealed partial class Viewer
             return ReadCore(index, transfer, cancel);
         }
 
+        /// <summary>Read the requested raster at its own file offset and release the reservation even on
+        /// cancellation.</summary>
         private async Task<DisplayFrame> ReadCore(long index, bool transfer, CancellationToken cancel)
         {
             try
@@ -85,6 +91,7 @@ internal sealed partial class Viewer
             finally { Release(); }
         }
 
+        /// <summary>Reject new reads immediately but leave the file open for outstanding readers.</summary>
         public void Dispose()
         {
             bool close;
@@ -97,6 +104,8 @@ internal sealed partial class Viewer
             if (close) file.Dispose();
         }
 
+        /// <summary>Close a retired file when the last reservation returns, outside the region
+        /// lock.</summary>
         private void Release()
         {
             bool close;
@@ -113,6 +122,8 @@ internal sealed partial class Viewer
     private readonly SequenceCachePolicy cachePolicy = new();
     private readonly Dictionary<long, Region> regions = [];
     private readonly HashSet<Region> pendingRegions = [];
+    /// <summary>Test the current sequence revision and raster size before scheduling another speculative
+    /// render.</summary>
     private bool HasCachedFrame(ProjectDocument project, ulong id, long frame)
     {
         lock (cacheSync)
@@ -134,6 +145,8 @@ internal sealed partial class Viewer
     }
     internal long CacheHits { get; private set; }
 
+    /// <summary>Detach published and in-progress regions together before retiring their backing
+    /// files.</summary>
     internal void DropRegion()
     {
         HashSet<Region> removed;
@@ -148,13 +161,18 @@ internal sealed partial class Viewer
         foreach (var cached in removed) cached.Dispose();
     }
 
+    /// <summary>Under the cache lock, verify that the requested document, sequence and raster still belong
+    /// to this viewer.</summary>
     private bool RequestIsCurrentLocked(ProjectDocument project, ulong id, SequenceCacheKey key) =>
         ReferenceEquals(document, project) && Id == id && hasVideo &&
         key == new SequenceCacheKey(id, project.Revision, width, height);
 
+    /// <summary>Require both the original cache epoch and membership in the pending set before committing a
+    /// build.</summary>
     private bool BuildIsCurrentLocked(Region current, ProjectDocument project, ulong id, long epoch) =>
         epoch == cacheEpoch && pendingRegions.Contains(current) && RequestIsCurrentLocked(project, id, current.Key);
 
+    /// <summary>Retire incompatible regions only if the requesting viewer state is still current.</summary>
     private bool InvalidateRegions(ProjectDocument project, ulong id, SequenceCacheKey key)
     {
         HashSet<Region> removed = [];
@@ -171,12 +189,15 @@ internal sealed partial class Viewer
         return true;
     }
 
+    /// <summary>Turn a superseded cache build into cancellation at the next checkpoint.</summary>
     private void CheckBuild(Region current, ProjectDocument project, ulong id, long epoch)
     {
         lock (cacheSync)
             if (!BuildIsCurrentLocked(current, project, id, epoch)) throw new OperationCanceledException();
     }
 
+    /// <summary>Try a matching region before rendering, preserving the optional playback buffer on the
+    /// uncached path.</summary>
     private async Task<DisplayFrame> Preview(ProjectDocument project, ulong id, Rational time, CancellationToken cancel, float[]? buffer)
     {
         cancel.ThrowIfCancellationRequested();
@@ -222,8 +243,12 @@ internal sealed partial class Viewer
             : await project.RenderIntoAsync(id, time, width, height, buffer, cancel);
     }
 
+    /// <summary>Estimate pixel storage for the current preview raster over the requested frame
+    /// count.</summary>
     internal long CacheBytes(long frames) => SequenceStorage.Bytes(frames, width, height);
 
+    /// <summary>Build a half-open range privately and publish it only if it still matches the viewer when
+    /// complete.</summary>
     internal async Task CacheFrames(long start, long end, Action<long> progress, CancellationToken cancel)
     {
         if (document is not { } project || Id is not ulong id || !hasVideo ||
@@ -287,6 +312,7 @@ internal sealed partial class Workspace
 {
     private CancellationTokenSource? caching;
 
+    /// <summary>Cancel pending generation and retire the sequence viewer’s cached regions.</summary>
     private void ClearCache()
     {
         caching?.Cancel();
@@ -294,6 +320,8 @@ internal sealed partial class Workspace
         status.Text = Labels.Translate("ui.SequenceCache.sequence_cache_cleared", "Sequence cache cleared");
     }
 
+    /// <summary>Cache the marked interval or the full sequence with progress and cancellation in the
+    /// workspace.</summary>
     private async Task CacheSequence(bool marked)
     {
         if (caching != null) { caching.Cancel(); return; }

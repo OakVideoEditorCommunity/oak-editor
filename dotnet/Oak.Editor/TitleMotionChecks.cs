@@ -6,13 +6,16 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Verify title motion selection and resulting edits.</summary>
     private void VerifyTitleMotion(ulong sequence, ulong clip)
     {
         long initial = EditHistory.Position;
         var text = document.Title(document.Graph(sequence, clip));
         int tracks = document.ReadCaptions(sequence).Tracks.Count;
+        // Locate the motion picker.
         ComboBox Picker(Control owner) => owner.GetVisualDescendants().OfType<ComboBox>()
             .Single(c => Equals(c.Tag, TitleMotionInput));
+        // Check the expected title animation.
         void Check(CaptionMotion expected)
         {
             UpdateLayout();

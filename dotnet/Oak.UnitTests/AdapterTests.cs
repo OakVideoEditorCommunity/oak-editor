@@ -11,6 +11,7 @@ public sealed class AdapterTests
     {
         public string Text => Body == null ? "" : Encoding.UTF8.GetString(Body);
 
+        /// <summary>Read a captured request header.</summary>
         public string? Header(string name) =>
             Headers.TryGetValue(name, out var value) ? value : null;
     }
@@ -19,6 +20,7 @@ public sealed class AdapterTests
     {
         public List<Captured> Requests { get; } = [];
 
+        /// <summary>Intercept generation requests for protocol assertions.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -38,16 +40,19 @@ public sealed class AdapterTests
         }
     }
 
+    /// <summary>Return a JSON service reply.</summary>
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    /// <summary>Simulate a binary asset download.</summary>
     private static HttpResponseMessage BytesResponse(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes)
     };
 
+    /// <summary>Keep service credentials off the final download.</summary>
     [Fact]
     public async Task CustomSyncPostsExampleAndDownloadsResultAnonymously()
     {
@@ -84,6 +89,7 @@ public sealed class AdapterTests
         Assert.Null(download.Body);
     }
 
+    /// <summary>Follow an asynchronous job to its asset.</summary>
     [Fact]
     public async Task CustomPolledJobPollsAndDownloads()
     {
@@ -131,6 +137,7 @@ public sealed class AdapterTests
         Assert.Equal(5, body["seconds"]!.GetValue<int>());
     }
 
+    /// <summary>Preserve JSON types and escaping with optional references.</summary>
     [Fact]
     public async Task CustomSubstitutesTypedJsonEscapesAndOmitsAbsentReference()
     {
@@ -188,6 +195,7 @@ public sealed class AdapterTests
         Assert.False(without.ContainsKey("image"));
     }
 
+    /// <summary>Scope custom authentication to the service.</summary>
     [Fact]
     public async Task CustomUsesConfiguredHeaderAndKeepsDownloadAnonymous()
     {
@@ -232,6 +240,7 @@ public sealed class AdapterTests
         Assert.Null(download.Body);
     }
 
+    /// <summary>Validate templates before any network traffic.</summary>
     [Fact]
     public async Task CustomRejectsInvalidTemplatesBeforeRequests()
     {
@@ -278,6 +287,7 @@ public sealed class AdapterTests
         }
     }
 
+    /// <summary>Honor host and model overrides on presets.</summary>
     [Theory]
     [InlineData("runway", "gen4_image", false, false, "text_to_image", "tasks")]
     [InlineData("runway", "gen4.5", true, true, "image_to_video", "tasks")]
@@ -326,6 +336,7 @@ public sealed class AdapterTests
         Assert.Equal(3, handler.Requests.Count);
     }
 
+    /// <summary>Constrain job identifiers and cancel pending polling.</summary>
     [Fact]
     public async Task RejectMaliciousJobIdAndStopOnCancellation()
     {
@@ -349,6 +360,7 @@ public sealed class AdapterTests
         Assert.Single(malicious.Requests);
     }
 
+    /// <summary>Poll the submitted ID without retrying terminal failures.</summary>
     [Fact]
     public async Task CustomPostPollingUsesTheSubmittedJobIdentifierAndStopsAtFailure()
     {
@@ -367,6 +379,7 @@ public sealed class AdapterTests
         Assert.Equal("job-1", (string?)JsonNode.Parse(last.Text)!["task"]);
     }
 
+    /// <summary>Accept direct binary output from local adapters.</summary>
     [Fact]
     public async Task CustomLocalBinaryRequiresNoResultUrl()
     {

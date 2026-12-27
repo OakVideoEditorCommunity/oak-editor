@@ -5,6 +5,7 @@ namespace Quercus;
 
 public sealed partial class Captions
 {
+    /// <summary>Preview the subtitle import against the selected sequence before committing it.</summary>
     public (Captions Document, string[] Warnings) PreviewSubtitles(byte[] data, string extension,
         Rational rate, int target = -1, string language = "und", long offset = 0)
     {
@@ -13,12 +14,14 @@ public sealed partial class Captions
         return (new(result["document"]!), result["warnings"]!.AsArray().Select(n => (string)n!).ToArray());
     }
 
+    /// <summary>Produce an external subtitle representation from the sequence captions.</summary>
     public string SerializeSubtitles(int track, string extension, Sequence sequence)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(track);
         return (string)Interchange(null, extension, sequence.FrameRate, track, sequence.Width, sequence.Height)["text"]!;
     }
 
+    /// <summary>Bridge subtitle bytes and the native interchange format.</summary>
     private unsafe JsonNode Interchange(byte[]? data, string extension, Rational rate, int track, int width, int height,
         string language = "und", long offset = 0)
     {

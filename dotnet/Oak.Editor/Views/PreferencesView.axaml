@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.PreferencesView" x:DataType="v:PreferencesModel" Title="{Binding Title}" Width="550" Height="500" WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+      <TextBlock x:Name="ErrorMessage" TextWrapping="Wrap"/>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button x:Name="ApplyButton" Content="{Binding Accept}"/>
+        <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True"/>
+      </StackPanel>
+    </StackPanel>
+    <ScrollViewer>
+      <TabControl x:Name="Tabs" Tag="preferences-tabs">
+        <TabItem Header="{Binding General}">
+          <StackPanel Spacing="10" Margin="12">
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding Language}"/>
+              <ComboBox x:Name="LanguagePicker" AutomationProperties.Name="{Binding Language}" ItemsSource="{Binding Languages}" SelectedIndex="{Binding SelectedLanguage, Mode=TwoWay}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Restart}"/>
+            <SelectableTextBlock Text="{Binding Directory}" TextWrapping="Wrap"/>
+            <CheckBox x:Name="GridMode" Content="{Binding GridLabel}" IsChecked="{Binding GridEnabled, Mode=TwoWay}"/>
+            <CheckBox x:Name="AutomaticUpdates" Content="{Binding UpdatesLabel}" IsChecked="{Binding UpdateEnabled, Mode=TwoWay}"/>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="{Binding Proxy}">
+          <StackPanel Margin="12" Spacing="8">
+            <CheckBox x:Name="PreviewProxy" IsChecked="{Binding UseProxyMedia, Mode=TwoWay}" Content="{Binding PreviewProxyLabel}"/>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding ProxySizeLabel}"/>
+              <ComboBox x:Name="ProxySize" AutomationProperties.Name="{Binding ProxySizeLabel}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <StackPanel Spacing="5">
+                <TextBlock Text="{Binding ProxyWidthLabel}"/>
+                <NumericUpDown Width="135" Minimum="16" Maximum="8192" Increment="2" FormatString="0" x:Name="ProxyWidth" AutomationProperties.Name="{Binding ProxyWidthLabel}"/>
+              </StackPanel>
+              <StackPanel Spacing="5">
+                <TextBlock Text="{Binding ProxyHeightLabel}"/>
+                <NumericUpDown Width="135" Minimum="16" Maximum="8192" Increment="2" FormatString="0" x:Name="ProxyHeight" AutomationProperties.Name="{Binding ProxyHeightLabel}"/>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding QualityLabel}"/>
+              <NumericUpDown Width="135" Minimum="0" Maximum="51" Increment="1" FormatString="0" x:Name="Quality" AutomationProperties.Name="{Binding QualityLabel}"/>
+            </StackPanel>
+            <CheckBox x:Name="Audio" IsChecked="{Binding Audio, Mode=TwoWay}" Content="{Binding AudioLabel}"/>
+            <CheckBox x:Name="EnableGenerated" IsChecked="{Binding EnableGenerated, Mode=TwoWay}" Content="{Binding EnableGeneratedLabel}"/>
+            <CheckBox x:Name="AutoProxy" IsChecked="{Binding AutoProxy, Mode=TwoWay}" Content="{Binding AutoProxyLabel}"/>
+            <TextBlock Text="{Binding ProxyHelp}"/>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="{Binding RenderTab}">
+          <StackPanel Margin="12" Spacing="10">
+            <CheckBox x:Name="UseIcc" IsChecked="{Binding UseDisplayProfile, Mode=TwoWay}"/>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding ProfilePathLabel}"/>
+              <TextBox PlaceholderText="{Binding ProfileHint}" x:Name="ProfilePath" Text="{Binding DisplayProfilePath, Mode=TwoWay}" AutomationProperties.Name="{Binding ProfilePathLabel}"/>
+            </StackPanel>
+            <Button x:Name="BrowseIcc" Content="{Binding BrowseProfile}"/>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding DepthLabel}"/>
+              <ComboBox Tag="display-depth" x:Name="Depth" AutomationProperties.Name="{Binding DepthLabel}"/>
+            </StackPanel>
+            <TextBlock x:Name="DepthHelp" TextWrapping="Wrap"/>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="{Binding CacheTab}">
+          <StackPanel Margin="12" Spacing="10">
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding CacheRootLabel}"/>
+              <TextBox x:Name="CacheRoot" Text="{Binding CacheRoot, Mode=TwoWay}" AutomationProperties.Name="{Binding CacheRootLabel}"/>
+            </StackPanel>
+            <Button x:Name="Browse" Content="{Binding BrowseCache}"/>
+            <TextBlock TextWrapping="Wrap" Text="{Binding CacheHelp}"/>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="{Binding ProjectTab}">
+          <StackPanel Margin="12" Spacing="10">
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding BackendLabel}"/>
+              <ComboBox Tag="library-backend" x:Name="Backend" AutomationProperties.Name="{Binding BackendLabel}"/>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding ServiceLabel}"/>
+              <TextBox Tag="pg-service-bookmark" PlaceholderText="https://library.example.com" x:Name="Service" AutomationProperties.Name="{Binding ServiceLabel}"/>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding BookmarkLabel}"/>
+              <TextBox Tag="pg-bookmark" PlaceholderText="postgresql://user@host/database" x:Name="Bookmark" AutomationProperties.Name="{Binding BookmarkLabel}"/>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Text="{Binding StorageHelp}"/>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding TransitionLabel}"/>
+              <NumericUpDown Width="135" Minimum="0" Maximum="60" Increment="0.5" FormatString="0.0##" x:Name="Transition" AutomationProperties.Name="{Binding TransitionLabel}"/>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding SnapshotLabel}"/>
+              <NumericUpDown Width="135" Minimum="0" Maximum="86400" Increment="10" FormatString="0" x:Name="Snapshot" AutomationProperties.Name="{Binding SnapshotLabel}"/>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Text="{Binding SnapshotHelp}"/>
+          </StackPanel>
+        </TabItem>
+      </TabControl>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

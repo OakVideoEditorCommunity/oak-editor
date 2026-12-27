@@ -24,6 +24,7 @@ internal sealed class ParameterColorPicker : StackPanel
     private RgbaColor committed, draft;
     private bool syncing, hexDirty;
 
+    /// <summary>Connect swatch, numeric and hexadecimal input to one color draft.</summary>
     internal ParameterColorPicker(RgbaColor color)
     {
         committed = draft = color;
@@ -188,6 +189,7 @@ internal sealed class ParameterColorPicker : StackPanel
         }
     }
 
+    /// <summary>Publish the current color through the parameter callback.</summary>
     private void Commit(bool fromHex = true)
     {
         if (!IsEffectivelyEnabled) return;
@@ -207,6 +209,7 @@ internal sealed class ParameterColorPicker : StackPanel
         ColorCommitted?.Invoke(committed);
     }
 
+    /// <summary>Refresh text and preview controls from the same draft.</summary>
     private void SyncDraft()
     {
         syncing = true;
@@ -220,6 +223,7 @@ internal sealed class ParameterColorPicker : StackPanel
         finally { syncing = false; }
     }
 
+    /// <summary>Update channel controls without feeding changes back recursively.</summary>
     private void SyncChannels()
     {
         double[] values = [draft.R, draft.G, draft.B, draft.A];
@@ -230,6 +234,7 @@ internal sealed class ParameterColorPicker : StackPanel
         }
     }
 
+    /// <summary>Replace one component while preserving the remaining channels.</summary>
     private static RgbaColor WithChannel(RgbaColor color, int channel, double value) => channel switch
     {
         0 => color with { R = value },
@@ -238,6 +243,7 @@ internal sealed class ParameterColorPicker : StackPanel
         _ => color with { A = value }
     };
 
+    /// <summary>Format one component for direct entry.</summary>
     private static string ChannelText(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private sealed class CheckerSwatch : Control
@@ -245,6 +251,7 @@ internal sealed class ParameterColorPicker : StackPanel
         private static readonly IBrush Light = Brush.Parse("#E8E8E8"), Dark = Brush.Parse("#C0C0C0");
         private RgbaColor color;
 
+        /// <summary>Bind a checkerboard swatch to the current alpha value.</summary>
         internal CheckerSwatch()
         {
             Width = 36;
@@ -261,6 +268,7 @@ internal sealed class ParameterColorPicker : StackPanel
             }
         }
 
+        /// <summary>Paint transparency behind the selected color.</summary>
         public override void Render(DrawingContext context)
         {
             const double cell = 6;
@@ -271,9 +279,11 @@ internal sealed class ParameterColorPicker : StackPanel
             context.FillRectangle(new SolidColorBrush(MediaColor(color)), new Rect(Bounds.Size));
         }
 
+        /// <summary>Convert normalized picker values to the display brush format.</summary>
         private static Color MediaColor(RgbaColor value) => Avalonia.Media.Color.FromArgb(
             Channel(value.A), Channel(value.R), Channel(value.G), Channel(value.B));
 
+        /// <summary>Quantize a display channel to a byte.</summary>
         private static byte Channel(double value) =>
             (byte)Math.Round(Math.Clamp(value, 0, 1) * 255, MidpointRounding.AwayFromZero);
     }

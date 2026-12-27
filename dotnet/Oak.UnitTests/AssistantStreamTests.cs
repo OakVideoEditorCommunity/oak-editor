@@ -14,6 +14,7 @@ public sealed class AssistantStreamTests
     {
         public List<JsonObject> Requests { get; } = [];
 
+        /// <summary>Return a controlled event stream.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal("Bearer local-fixture", request.Headers.Authorization!.ToString());
@@ -33,8 +34,10 @@ public sealed class AssistantStreamTests
         private int offset;
         private bool completed;
 
+        /// <summary>Feed a text fragment to the reader.</summary>
         public void Push(string text) => Push(Encoding.UTF8.GetBytes(text));
 
+        /// <summary>Queue raw bytes including partial UTF-8 sequences.</summary>
         public void Push(byte[] bytes)
         {
             lock (chunks)
@@ -44,6 +47,7 @@ public sealed class AssistantStreamTests
             }
         }
 
+        /// <summary>Signal the end of the simulated stream.</summary>
         public void Complete()
         {
             lock (chunks)
@@ -54,6 +58,7 @@ public sealed class AssistantStreamTests
             }
         }
 
+        /// <summary>Wait for pending bytes or cancellation.</summary>
         private async ValueTask<bool> WaitForDataAsync(CancellationToken cancellationToken)
         {
             while (current == null || offset >= current.Length)
@@ -75,6 +80,7 @@ public sealed class AssistantStreamTests
             return true;
         }
 
+        /// <summary>Serve the array-based asynchronous read contract.</summary>
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             if (buffer.Length == 0) return 0;
@@ -85,9 +91,11 @@ public sealed class AssistantStreamTests
             return count;
         }
 
+        /// <summary>Deliver the next available bytes to the streaming parser.</summary>
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
+        /// <summary>Handle synchronous reads on the test stream.</summary>
         public override int Read(byte[] buffer, int offset, int count) =>
             ReadAsync(buffer.AsMemory(offset, count), CancellationToken.None).AsTask().GetAwaiter().GetResult();
 
@@ -101,12 +109,17 @@ public sealed class AssistantStreamTests
             set => throw new NotSupportedException();
         }
 
+        /// <summary>Implement the read-only stream flush contract.</summary>
         public override void Flush() { }
+        /// <summary>Prevent seeking in a live response.</summary>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <summary>Disallow resizing a provider response.</summary>
         public override void SetLength(long value) => throw new NotSupportedException();
+        /// <summary>Reject writes through the consumer interface.</summary>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
+    /// <summary>Create the assistant with a scripted stream.</summary>
     private static Assistant Open(HttpMessageHandler handler) => new(key => key switch
     {
         "OAK_AI_API_KEY" => " local-fixture ",
@@ -114,6 +127,7 @@ public sealed class AssistantStreamTests
         _ => "fixture"
     }, handler);
 
+    /// <summary>Wrap fixture events as a streaming response.</summary>
     private static HttpResponseMessage SseResponse(ChunkedStream stream)
     {
         var response = new HttpResponseMessage(HttpStatusCode.OK)
@@ -127,6 +141,7 @@ public sealed class AssistantStreamTests
         return response;
     }
 
+    /// <summary>Expose a controlled stream as server-sent events.</summary>
     private static HttpResponseMessage SseResponse(string wire)
     {
         var stream = new ChunkedStream();
@@ -135,6 +150,7 @@ public sealed class AssistantStreamTests
         return SseResponse(stream);
     }
 
+    /// <summary>Construct a rate-limit response with retry guidance.</summary>
     private static HttpResponseMessage TooManyRequests(TimeSpan? retryAfter = null)
     {
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
@@ -144,9 +160,11 @@ public sealed class AssistantStreamTests
 
     private const string Done = "data: [DONE]\n\n";
 
+    /// <summary>Build a content delta for the streaming parser.</summary>
     private static string DeltaContent(string content) =>
         "data: {\"choices\":[{\"delta\":{\"content\":\"" + content + "\"}}]}\n\n";
 
+    /// <summary>Frame a delta as a server-sent event.</summary>
     private static string DeltaEvent(JsonObject delta, string? finishReason = null)
     {
         var choice = new JsonObject { ["delta"] = delta };
@@ -155,6 +173,7 @@ public sealed class AssistantStreamTests
         return "data: " + payload.ToJsonString() + "\n\n";
     }
 
+    /// <summary>Split multibyte characters across transport reads.</summary>
     [Fact]
     public async Task StreamsChineseDeltasIncrementallyAcrossUtf8Chunks()
     {
@@ -190,6 +209,7 @@ public sealed class AssistantStreamTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Reassemble streamed tool arguments before resuming generation.</summary>
     [Fact]
     public async Task StreamsFragmentedToolCallsAndStreamsTheFinalAnswer()
     {
@@ -261,6 +281,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(snapshot, messages[2]!["content"]!.GetValue<string>());
     }
 
+    /// <summary>Interrupt a pending stream read on cancellation.</summary>
     [Fact]
     public async Task CancellingWhileStreamingStopsAndThrows()
     {
@@ -294,6 +315,7 @@ public sealed class AssistantStreamTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Apply limits per event instead of to the entire conversation.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -340,6 +362,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(expected.ToString(), string.Concat(deltas));
     }
 
+    /// <summary>Preserve paragraph boundaries across tool rounds.</summary>
     [Fact]
     public async Task SeparatesTextFromToolRoundAndFinalAnswerWithTwoNewlines()
     {
@@ -390,6 +413,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(2, handler.Requests.Count);
     }
 
+    /// <summary>Accept provider bookkeeping without visible text.</summary>
     [Fact]
     public async Task AcceptsMiMoUsageOnlyAndEmptyDeltaChunks()
     {
@@ -406,6 +430,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(["好"], chunks);
     }
 
+    /// <summary>Honor admissible retry delays before output starts.</summary>
     [Fact]
     public async Task Retries429BeforeStreamStartsWhenRetryAfterAllows()
     {
@@ -417,6 +442,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(2, handler.Requests.Count);
     }
 
+    /// <summary>Bound repeated rate-limit responses.</summary>
     [Fact]
     public async Task GivesUpAfterLimited429Retries()
     {
@@ -428,6 +454,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(3, handler.Requests.Count);
     }
 
+    /// <summary>Do not start a new request after cancellation during backoff.</summary>
     [Fact]
     public async Task Cancels429BackoffWithoutRetrying()
     {
@@ -443,6 +470,7 @@ public sealed class AssistantStreamTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Avoid duplicating tool side effects on retry.</summary>
     [Fact]
     public async Task Retrying429DoesNotReplayTools()
     {
@@ -474,6 +502,7 @@ public sealed class AssistantStreamTests
         Assert.Equal(3, handler.Requests.Count);
     }
 
+    /// <summary>Distinguish malformed JSON from normal completion.</summary>
     [Theory]
     [InlineData("data: not-json\n\n")]
     [InlineData("data: {\"choices\":[{\"delta\":\n\n")]
@@ -490,6 +519,7 @@ public sealed class AssistantStreamTests
         Assert.Empty(chunks);
     }
 
+    /// <summary>Require a terminal event before accepting a response.</summary>
     [Theory]
     [InlineData("data: {\"choices\":[{\"delta\":{\"content\":\"半\"}}]}\n\n")]
     [InlineData("data: {\"choices\":[{\"delta\":{\"content\":\"半\"}}]}")]
@@ -502,5 +532,63 @@ public sealed class AssistantStreamTests
             client.AskAsync("test", false, false, _ => "", default, delta: chunks.Add));
         Assert.True(error is JsonException or InvalidDataException,
             $"Expected a malformed-stream failure, got {error.GetType().Name}");
+    }
+
+    /// <summary>Exercise both protocols with a short deadline and a longer active stream.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReasoningKeepsTheRoundAlive(bool responses)
+    {
+        var stream = new ChunkedStream();
+        using var client = new Assistant(key => key switch
+        {
+            "OAK_AI_API_KEY" => "fixture",
+            "OAK_AI_BASE_URL" => "https://example.invalid/v1" + (responses ? "/responses" : ""),
+            _ => "fixture"
+        }, new IdleHandler(stream)) { IdleTimeout = TimeSpan.FromSeconds(5) };
+        int parts = 0;
+        client.ReasoningReceived += _ => parts++;
+        var result = client.AskAsync("test", false, false, _ => "", default);
+        // Span more than one idle window while allowing for delayed continuations
+        // on loaded Windows runners. A fixed request deadline would still fail.
+        const int chunks = 12;
+        for (int i = 0; i < chunks; i++)
+        {
+            await Task.Delay(500);
+            stream.Push(responses
+                ? "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"step\"}\n\n"
+                : DeltaEvent(new JsonObject { ["reasoning_content"] = "step" }));
+        }
+        stream.Push(responses
+            ? "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"message\",\"content\":[{\"text\":\"ok\"}]}]}}\n\n"
+            : DeltaContent("ok") + Done);
+        Assert.Equal("ok", await result.WaitAsync(TimeSpan.FromSeconds(4)));
+        Assert.Equal(chunks, parts);
+    }
+
+    /// <summary>Keepalive comments cannot hide a stalled generation.</summary>
+    [Fact]
+    public async Task SilentStreamTimesOutDespiteHeartbeats()
+    {
+        var stream = new ChunkedStream();
+        using var client = new Assistant(_ => "https://example.invalid", new IdleHandler(stream))
+            { IdleTimeout = TimeSpan.FromMilliseconds(400) };
+        var result = client.AskAsync("test", false, false, _ => "", default);
+        for (int i = 0; i < 12 && !result.IsCompleted; i++)
+        {
+            stream.Push(": keepalive\n\n");
+            await Task.Delay(80);
+        }
+        Assert.True(result.IsCompleted);
+        var error = await Assert.ThrowsAsync<TimeoutException>(() => result);
+        Assert.Equal("AI request timed out", error.Message);
+    }
+
+    private sealed class IdleHandler(ChunkedStream stream) : HttpMessageHandler
+    {
+        /// <summary>Return a controllable SSE stream for either API route.</summary>
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(SseResponse(stream));
     }
 }

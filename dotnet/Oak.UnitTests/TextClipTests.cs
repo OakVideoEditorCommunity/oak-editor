@@ -3,6 +3,7 @@ using Xunit;
 
 public class TextClipTests
 {
+    /// <summary>Reject unsupported title contents.</summary>
     [Theory]
     [InlineData("  ")]
     [InlineData("x\0y")]
@@ -10,6 +11,7 @@ public class TextClipTests
     public void RejectsInvalidText(string text) =>
         Assert.Throws<ArgumentException>(() => EditorSession.CheckTitle(text));
 
+    /// <summary>Validate title start and duration.</summary>
     [Theory]
     [InlineData(-1, 2)]
     [InlineData(0, 0)]
@@ -18,6 +20,7 @@ public class TextClipTests
     public void RejectsInvalidRange(long start, long end) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => EditorSession.CheckTitleRange(new(30, 1), start, end));
 
+    /// <summary>Check available space on both sides.</summary>
     [Fact]
     public void ChecksBothGaps()
     {
@@ -30,6 +33,7 @@ public class TextClipTests
         EditorSession.CheckTitleGaps([left], rate, 5, 30);
     }
 
+    /// <summary>Require a usable sequence clock.</summary>
     [Fact]
     public void ChecksClock()
     {

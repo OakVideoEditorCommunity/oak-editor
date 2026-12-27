@@ -15,6 +15,8 @@ public static class AssistantEnvironment
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    /// <summary>Prepare bounded project and tool context for the system prompt from the current editor
+    /// state.</summary>
     public static string Describe(ProjectDocument project, Quercus.Sequence? active, long playhead, AssistantGrants grants)
     {
         bool autonomous = grants.HasFlag(AssistantGrants.Autonomous);
@@ -129,6 +131,7 @@ public static class AssistantEnvironment
             """{"truncated":true,"note":"Environment omitted to fit the 96KiB UTF-8 budget."}""";
     }
 
+    /// <summary>Describe sequence geometry and timing without losing fractional frame rates.</summary>
     private static JsonObject DescribeSequence(Sequence sequence, Rational duration) => new()
     {
         ["id"] = Id(sequence.Id),
@@ -139,6 +142,7 @@ public static class AssistantEnvironment
         ["duration"] = Time(duration)
     };
 
+    /// <summary>Expose effect identifiers alongside display names for tool selection.</summary>
     private static JsonObject DescribeEffects(IReadOnlyList<(string Id, string Label, string Category)> types, int count)
     {
         var categories = new JsonArray();
@@ -156,20 +160,25 @@ public static class AssistantEnvironment
         return new JsonObject { ["count"] = types.Count, ["categories"] = categories };
     }
 
+    /// <summary>Encode rational time as two integers for exact reconstruction.</summary>
     private static JsonObject Time(Rational value) => new()
     {
         ["num"] = value.Numerator, ["den"] = value.Denominator
     };
 
+    /// <summary>Preserve full-width node IDs across JSON clients with limited numeric precision.</summary>
     private static string Id(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Strip either platform’s directory separator when only a media label is needed.</summary>
     private static string MediaName(string path)
     {
         int separator = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
         return separator < 0 ? path : path[(separator + 1)..];
     }
 
+    /// <summary>Check the encoded byte budget after adding optional context.</summary>
     private static bool Fits(JsonObject root) => Encoding.UTF8.GetByteCount(Serialize(root)) <= Utf8Limit;
 
+    /// <summary>Use the same JSON representation for budgeting and delivery.</summary>
     private static string Serialize(JsonObject root) => root.ToJsonString(WireJson);
 }

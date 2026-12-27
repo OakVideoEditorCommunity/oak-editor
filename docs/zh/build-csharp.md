@@ -10,7 +10,7 @@
 
 ## 1. 检出仓库并选择 SDK
 
-Linux 示例使用 x86_64 和 Bash。安装 Git 和 **.NET SDK 10.0.114**，并确保能访问 GitHub 和 NuGet。当前 [CI](../../.github/workflows/managed.yml) 的桌面发布任务使用这个 SDK，匹配仓库锁定的 NativeAOT 编译器 10.0.14。
+Linux 示例使用 x86_64 和 Bash。安装 Git 和 **.NET 10 SDK**，并确保能访问 GitHub 和 NuGet。[Directory.Build.targets](../../dotnet/Directory.Build.targets) 将 NativeAOT 编译器和 ILLink 版本与 NuGet 锁文件对齐。SDK 补丁升级时可沿用锁文件。
 
 ```bash
 git clone --branch main --single-branch --recurse-submodules=third_party/Avalonia \
@@ -22,14 +22,7 @@ dotnet --list-sdks
 dotnet --version
 ```
 
-如果 10.0.114 解压在独立目录，请先把该目录设为 `DOTNET_ROOT` 并放到 `PATH` 最前面。例如在 Bash 中执行 `export DOTNET_ROOT="$HOME/.dotnet-10.0.114"`，再执行 `export PATH="$DOTNET_ROOT:$PATH"`。用 `dotnet --list-sdks` 确认当前命令能找到它。
-
-如果同时安装了多个 SDK，在 `dotnet/` 下可以用本地 `global.json` 指定已安装的版本。仅在没有这个文件时执行，生成的文件无需提交。
-
-```bash
-test -f global.json || dotnet new globaljson --sdk-version 10.0.114 --roll-forward disable
-dotnet --version    # 预期 10.0.114
-```
+已用 10.0.114、10.0.116 和 10.0.405 验证锁定还原。若之前创建过设置了 `rollForward: disable` 的本地 `global.json`，升级 SDK 后需要将它更新为可用版本，或在同一功能带使用 `latestPatch`。
 
 下面的 Linux 命令沿用同一终端，工作目录为 `$OAK_ROOT/dotnet`。C# 前端无需初始化根目录的 Rust 子模块。
 
@@ -111,7 +104,7 @@ pkg-config --exists wayland-protocols wayland-client vulkan libplacebo
 
 ## Windows 和 macOS
 
-在相应平台的 `dotnet/` 目录使用 .NET SDK 10.0.114。Windows x64 需要 Visual Studio C++ 构建工具和 Windows SDK，macOS Apple Silicon 需要 Xcode 命令行工具。按平台选择一条命令。
+在相应平台的 `dotnet/` 目录使用 .NET 10 SDK。Windows x64 需要 Visual Studio C++ 构建工具和 Windows SDK，macOS Apple Silicon 需要 Xcode 命令行工具。按平台选择一条命令。
 
 ```powershell
 # Windows x64，开发者 PowerShell
@@ -131,5 +124,5 @@ dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifact
 | --- | --- |
 | 找不到 `SourceGeneratorAttributes.cs` 或 `WaylandSubsurfaceControl.cs` | 在仓库根目录执行 `git submodule update --init third_party/Avalonia` 并重载解决方案。 |
 | `NU1004` 提到 runtime identifiers | 在还原和编译时都传入 `-r linux-x64`。 |
-| `NU1004` 提到 ILCompiler 从 10.0.14 变成其他版本 | 在执行命令的目录检查 `dotnet --version`。按第 1 节选定 SDK，保留仓库的锁文件。 |
+| `NU1004` 提到 ILCompiler 从 10.0.14 变成其他版本 | 检查 `dotnet/Directory.Build.targets` 是否生效。主动升级工具时应同时更新各平台锁文件。 |
 | 找不到 `libquercus_engine.so` 或存在未解析的符号 | 确认引擎提交与 CI 一致，执行 `ldd "$QUERCUS_LIB/libquercus_engine.so"` 检查缺失依赖，再重新发布。 |

@@ -9,12 +9,14 @@ internal sealed partial class Workspace
         "preferences.language.restart",
         "Language changed. Restart Oak to apply the new language.");
 
+    /// <summary>Build the language submenu using native language names.</summary>
     private MenuItem BuildLanguageMenu()
     {
         var packs = Labels.Packs;
         string[] codes = new[] { "" }.Concat(packs.Codes).ToArray();
         var root = new MenuItem { Header = LanguageMenuHeader };
         var items = new List<MenuItem>();
+        // Mark the currently selected language.
         void Refresh()
         {
             foreach (var item in items)
@@ -41,6 +43,7 @@ internal sealed partial class Workspace
         return root;
     }
 
+    /// <summary>Persist the new language and present the restart notice.</summary>
     private void SelectLanguage(string code)
     {
         var next = preferences with { Language = code };
@@ -49,11 +52,13 @@ internal sealed partial class Workspace
         status.Text = LanguageRestartNotice;
     }
 
+    /// <summary>Exercise language selection and menu state.</summary>
     internal void VerifyLanguageMenu()
     {
         var packs = Labels.Packs;
         string[] expected = new[] { "" }.Concat(packs.Codes).ToArray();
 
+        // Check a language entry against the expected selection.
         void Check(MenuItem root, string where)
         {
             if (!Equals(root.Header, LanguageMenuHeader))

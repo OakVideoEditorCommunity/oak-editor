@@ -9,14 +9,18 @@ internal sealed class WindowBackend
 {
     public static bool SdrOnly => false;
     private readonly WaylandPlatformOptions options = new();
+    /// <summary>Configure Avalonia for Wayland with Skia and text shaping.</summary>
     public AppBuilder Configure(AppBuilder builder) => builder.With(options).UseWayland().UseSkia().UseHarfBuzz();
+    /// <summary>Check the output mode for SDR presentation.</summary>
     internal static void CheckSdr() { }
+    /// <summary>Stop Wayland presentation and release display resources.</summary>
     public void Stop() => options.ShutdownWorker();
 }
 
 internal sealed partial class Viewer
 {
     private readonly WaylandSubsurfaceControl plane;
+    /// <summary>Create the native presentation surface.</summary>
     private WaylandSubsurfaceControl CreatePlane() => new((d, s) => new Presenter(this, d, s));
 
     // The UI owns the candidate list. The compositor can hold a frame across
@@ -25,13 +29,16 @@ internal sealed partial class Viewer
     private readonly HashSet<Presenter> presenters = new();
     private readonly List<float[]> candidates = new(2);
 
+    /// <summary>Forget reusable playback storage.</summary>
     partial void ClearPlaybackBuffers() => candidates.Clear();
+    /// <summary>Return storage only when no presentation still references it.</summary>
     partial void ReturnPlaybackBuffer(float[] buffer)
     {
         if (candidates.Count < 2 && buffer.Length == (long)width * height * 4)
             candidates.Add(buffer);
     }
 
+    /// <summary>Acquire reusable pixel storage for playback.</summary>
     partial void RentPlaybackBuffer(ref float[]? buffer)
     {
         int count = checked(width * height * 4);
@@ -41,6 +48,7 @@ internal sealed partial class Viewer
             for (int i = 0; i < candidates.Count; i++)
             {
                 var array = candidates[i];
+                // Check whether a picture holds the same pixel array.
                 bool Uses(Picture? p) => p != null && p.Frame.Pixels.Equals(new ReadOnlyMemory<float>(array));
                 if (Uses(image) || Uses(eyedropperActive?.Cpu) || Uses(eyedropperPrepared?.Cpu) || presenters.Any(p => Uses(p.Drawing)) ||
                     Uses(Volatile.Read(ref shown))) continue;
@@ -53,6 +61,7 @@ internal sealed partial class Viewer
         // the render lock, so cancelled requests never queue large arrays.
     }
 
+    /// <summary>Track the backing array for a presented frame.</summary>
     partial void RememberPlaybackBuffer(DisplayFrame frame)
     {
         if (MemoryMarshal.TryGetArray(frame.Pixels, out var segment) &&
@@ -62,17 +71,25 @@ internal sealed partial class Viewer
 
     private sealed partial class Presenter : IWaylandSubsurfaceRenderer
     {
+        /// <summary>Open a native preview for the Wayland surface.</summary>
         [LibraryImport("oakgpu")] private static partial nint gpu_open_preview(nint display, nint surface, int sdr);
+        /// <summary>Query the native output mode.</summary>
         [LibraryImport("oakgpu")] private static partial int gpu_output_mode(nint handle);
         private int mode;
+        /// <summary>Read the presentation frame counter.</summary>
         [LibraryImport("oakgpu")] private static partial long gpu_frame_count(nint handle);
+        /// <summary>Query the latest presentation feedback from the native surface.</summary>
         [LibraryImport("oakgpu")] private static partial long gpu_presented(nint handle);
+        /// <summary>Close the native preview handle.</summary>
         [LibraryImport("oakgpu")] private static partial uint gpu_close(nint handle);
+        /// <summary>Present a preview from host memory.</summary>
         [LibraryImport("oakgpu")] private static unsafe partial int gpu_preview(nint handle, float* pixels, int w, int h, int pq, long tag);
+        /// <summary>Present a preview through a shared file descriptor.</summary>
         [LibraryImport("oakgpu")] private static unsafe partial int gpu_preview_fd(nint handle, int fd, ulong* info, int w, int h, int pq, long tag);
         private readonly nint handle;
         private readonly object identity = new();
         private VulkanImage? leased;
+        /// <summary>Release the current native presentation resources.</summary>
         private void Release()
         {
             leased?.File.DangerousRelease();
@@ -81,6 +98,7 @@ internal sealed partial class Viewer
         private readonly Viewer owner;
         private readonly PresentationRetry retry;
 
+        /// <summary>Bind presentation retries to the viewer and Wayland surface.</summary>
         public Presenter(Viewer owner, nint display, nint surface)
         {
             this.owner = owner;
@@ -94,6 +112,7 @@ internal sealed partial class Viewer
         }
 
         public Picture? Drawing { get; private set; }
+        /// <summary>Determine the backing buffer dimensions.</summary>
         public PixelSize GetBufferSize(PixelSize suggestedSize)
         {
             // Keep viewport crop and upload dimensions from the exact same UI frame.
@@ -126,6 +145,7 @@ internal sealed partial class Viewer
             return Drawing is { } p ? new(p.Frame.Width, p.Frame.Height) : new(W, H);
         }
         public bool CommitsSurface => true;
+        /// <summary>Present the current picture on the native surface.</summary>
         public unsafe void Draw(PixelSize size)
         {
             var picture = Drawing;
@@ -136,6 +156,7 @@ internal sealed partial class Viewer
                 lock (owner.presenters) Drawing = null;
             }
         }
+        /// <summary>Transfer frame data to the native presenter.</summary>
         private unsafe void Upload(Picture? picture)
         {
             if (picture == null) return;
@@ -173,6 +194,7 @@ internal sealed partial class Viewer
             Volatile.Write(ref owner.presented, gpu_presented(handle));
             Volatile.Write(ref owner.shown, picture);
         }
+        /// <summary>Unregister the presenter before releasing its surface and retry state.</summary>
         public void Dispose()
         {
             lock (owner.presenters) owner.presenters.Remove(this);

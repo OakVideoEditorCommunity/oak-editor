@@ -6,12 +6,14 @@ namespace Oak.Application;
 
 public sealed partial class AutonomousTools
 {
+    /// <summary>Register effect discovery and graph mutation tools.</summary>
     private void RegisterEffects()
     {
         if (!nodes) return;
 
         // A graph snapshot is valid only for one edit. Resolve both IDs again
         // against the active sequence and its current stack on every call.
+        // Bind a clip-scoped effect operation to its input contract.
         void ToolForClip(string name, string description, string fields, string required, bool writes,
             Func<EffectGraph, JsonObject, JsonObject> run)
         {
@@ -90,8 +92,10 @@ public sealed partial class AutonomousTools
             param + ",\"time\":{\"type\":\"number\",\"minimum\":0}", paramKeys + ",\"time\"", true, FxSet);
     }
 
+    /// <summary>Enumerate effect choices available to the current editing session.</summary>
     private static bool FxAvailable(string type) => EditorSession.VideoEffects().Any(t => t.Id == type);
 
+    /// <summary>Resolve a specific node inside the requested clip graph.</summary>
     private static GraphNode FxNode(EffectGraph graph, JsonObject args)
     {
         ulong id = Id(args, "effect");
@@ -102,11 +106,13 @@ public sealed partial class AutonomousTools
     }
 
     // Never expose path/text fields or silently replace an upstream connection.
+    /// <summary>Expose editable inputs for the chosen effect instance.</summary>
     private IEnumerable<EffectParameter> FxFields(EffectGraph graph, GraphNode node) =>
         document.Parameters(graph, node.Id).Where(p => p.Element == -1 &&
             p.Kind is not (ParameterKind.None or ParameterKind.Text) &&
             !node.Inputs.Any(i => i.Id == p.Id && i.Connected));
 
+    /// <summary>Apply an effect input change through document parameter editing.</summary>
     private JsonObject FxSet(EffectGraph graph, JsonObject args)
     {
         var node = FxNode(graph, args);
@@ -125,6 +131,7 @@ public sealed partial class AutonomousTools
         return FxResult(node.Id);
     }
 
+    /// <summary>Report the resulting graph state for the next model decision.</summary>
     private static JsonObject FxResult(ulong id) =>
         new() { ["ok"] = true, ["effect"] = id.ToString(CultureInfo.InvariantCulture) };
 }

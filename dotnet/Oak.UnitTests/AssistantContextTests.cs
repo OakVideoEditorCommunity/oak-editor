@@ -4,6 +4,7 @@ using Xunit;
 
 public sealed class AssistantContextTests
 {
+    /// <summary>Scope remembered context grants to their service.</summary>
     [Fact]
     public void RememberGrantsOnlyForTheSameEndpoint()
     {
@@ -25,9 +26,11 @@ public sealed class AssistantContextTests
         finally { dir.Delete(true); }
     }
 
+    /// <summary>Sample visible material around edit boundaries.</summary>
     [Fact]
     public void SamplesRespectCutsGapsAndMutedLayers()
     {
+        // Build a clip with the requested sampling interval.
         static TimelineBlock Clip(int a, int b) => new(1, "v", new(a, 1), new(b, 1), true) { Enabled = true };
         TimelineTrack video = new(1, TrackMedia.Video, 0, [Clip(0, 2), Clip(3, 5)], false, false, false);
         var upper = video with { Blocks = [Clip(1, 2)] };

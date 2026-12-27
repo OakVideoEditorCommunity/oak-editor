@@ -6,15 +6,20 @@ public sealed partial class ProjectDocument
 {
     // A drop may import, create a sequence, and place linked A/V.
     // Keep all of it in one journal entry, including rollback on probe failure.
+    /// <summary>Create a sequence from a drop with optional source format matching.</summary>
     public ulong CreateFromMedia(bool match,
         Footage[] sources, string[] paths, ulong? folder,
-        Func<ulong, Rational, long, (long Offset, long Length)?>? selection = null)
+        Func<ulong, Rational, long, (long Offset, long Length)?>? selection = null) =>
+        CreateFromMediaAsync(match, sources, paths, folder, selection, null).GetAwaiter().GetResult();
+
+    public async Task<ulong> CreateFromMediaAsync(bool match, Footage[] sources, string[] paths, ulong? folder,
+        Func<ulong, Rational, long, (long Offset, long Length)?>? selection, Func<string, int, int, Task>? progress)
     {
         if ((sources.Length == 0) == (paths.Length == 0)) throw new ArgumentException("Expected one media batch");
         ulong result = 0;
-        MediaGroup("Drop media", () =>
+        await MediaGroupAsync("Drop media", async () =>
         {
-            var items = paths.Length == 0 ? sources : ImportCore(paths.Select(Path.GetFullPath).Distinct(), folder);
+            var items = paths.Length == 0 ? sources : await ImportCore(paths.Select(Path.GetFullPath).Distinct().ToArray(), folder, progress);
             // Audio preceding the first picture must not determine the video clock.
             var video = items.FirstOrDefault(i => i.Width > 0 && i.Height > 0);
             bool picture = video.Width > 0;
@@ -39,6 +44,7 @@ public sealed partial class ProjectDocument
         return result;
     }
 
+    /// <summary>Derive a sequence name from the source filename.</summary>
     private string DropName(Footage source)
     {
         var stem = Path.GetFileNameWithoutExtension(source.Path);

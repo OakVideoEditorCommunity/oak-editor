@@ -10,6 +10,7 @@ public static class PostgresPasswords
     private const string Service = "org.oakvideoeditor.Oak.PostgreSQL";
 
     // Keep each TLS policy separate so a saved password cannot silently follow a downgrade.
+    /// <summary>Derive the secret lookup key from the database address.</summary>
     internal static string Key(string address)
     {
         PostgresLibrary.ValidateBookmark(address);
@@ -18,12 +19,15 @@ public static class PostgresPasswords
         return uri.UserInfo + "@" + uri.Authority + uri.AbsolutePath + uri.Query;
     }
 
+    /// <summary>Retrieve the database password off the UI thread.</summary>
     public static Task<string?> Read(string address) => Task.Run(() => Access(Key(address), null));
     // An empty value deletes a previously saved password.
+    /// <summary>Store a database password independently of its bookmark.</summary>
     public static Task Save(string address, string password) => Task.Run(() => Access(Key(address), password));
 
     // Service logins are bound to the management service address and username
     // only, never to the library address the service returns.
+    /// <summary>Scope service credentials to the server and user.</summary>
     internal static string ServiceKey(string service, string username)
     {
         if (string.IsNullOrEmpty(username) || username.Any(char.IsControl))
@@ -31,13 +35,16 @@ public static class PostgresPasswords
         return RemoteLibraryService.NormalizeAddress(service) + "\n" + username;
     }
 
+    /// <summary>Read the WebAdmin password separately from database credentials.</summary>
     public static Task<string?> ReadService(string service, string username) =>
         Task.Run(() => Access(ServiceKey(service, username), null));
 
     // An empty value deletes a previously saved password.
+    /// <summary>Update the control-plane login only.</summary>
     public static Task SaveService(string service, string username, string password) =>
         Task.Run(() => Access(ServiceKey(service, username), password));
 
+    /// <summary>Select the platform’s credential store for this operation.</summary>
     private static string? Access(string key, string? value)
     {
         if (OperatingSystem.IsMacOS()) return Keychain(key, value);
@@ -70,13 +77,20 @@ public static class PostgresPasswords
     }
 
     private const string Security = "/System/Library/Frameworks/Security.framework/Security";
+    /// <summary>Obtain Keychain-owned bytes and their item reference.</summary>
     [DllImport(Security)] private static extern unsafe int SecKeychainFindGenericPassword(nint chain, uint sl, byte* service, uint al, byte* account, out uint length, out nint data, out nint item);
+    /// <summary>Create a password entry for a new identity.</summary>
     [DllImport(Security)] private static extern unsafe int SecKeychainAddGenericPassword(nint chain, uint sl, byte* service, uint al, byte* account, uint length, byte* data, nint item);
+    /// <summary>Replace password bytes on an existing item.</summary>
     [DllImport(Security)] private static extern unsafe int SecKeychainItemModifyAttributesAndData(nint item, nint attrs, uint length, byte* data);
+    /// <summary>Remove the selected Keychain entry.</summary>
     [DllImport(Security)] private static extern int SecKeychainItemDelete(nint item);
+    /// <summary>Return password storage allocated by the Keychain lookup.</summary>
     [DllImport(Security)] private static extern int SecKeychainItemFreeContent(nint attrs, nint data);
+    /// <summary>Release a retained macOS item reference.</summary>
     [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] private static extern void CFRelease(nint item);
 
+    /// <summary>Manage item and content ownership during Keychain access.</summary>
     private static unsafe string? Keychain(string key, string? value)
     {
         var service = Encoding.UTF8.GetBytes(Service);
@@ -114,11 +128,16 @@ public static class PostgresPasswords
         public uint Persist, Count;
         public nint Attributes, Alias, Username;
     }
+    /// <summary>Read a Windows credential into native storage.</summary>
     [DllImport("advapi32", SetLastError = true)] private static extern unsafe int CredReadW(char* target, uint type, uint flags, out Credential* credential);
+    /// <summary>Save the secret under its Windows target name.</summary>
     [DllImport("advapi32")] private static extern unsafe int CredWriteW(Credential* credential, uint flags);
+    /// <summary>Delete the saved Windows credential.</summary>
     [DllImport("advapi32")] private static extern unsafe int CredDeleteW(char* target, uint type, uint flags);
+    /// <summary>Free the buffer acquired by CredReadW.</summary>
     [DllImport("advapi32")] private static extern unsafe void CredFree(Credential* credential);
 
+    /// <summary>Marshal the credential while keeping native memory alive.</summary>
     private static unsafe string? Windows(string key, string? value)
     {
         // Credential Manager compares target names case-insensitively.

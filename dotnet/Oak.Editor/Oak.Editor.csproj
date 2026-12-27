@@ -37,4 +37,5 @@
     <Copy SourceFiles="$(QUERCUS_LIB)/libquercus_engine.so;$(QUERCUS_LIB)/quercus-worker;../Oak.WaylandProbe/artifacts/aot/liboakgpu.so"
           DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="../Oak.Effects/Workspace.props" />
 </Project>

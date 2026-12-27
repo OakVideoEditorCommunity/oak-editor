@@ -7,6 +7,7 @@ internal sealed partial class Workspace
 {
     private static string RemoveTrackLabel => Labels.Translate("ui.TimelineMenus.delete_track", "Delete track");
 
+    /// <summary>Reconcile selection across timeline item kinds.</summary>
     private async Task SynchronizeSelection(SyncMethod method)
     {
         if (picking || selected is not { } seq) return;
@@ -35,15 +36,21 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Select eligible items preceding the playhead.</summary>
     private MenuItem SelectEarlier() => Item(Labels.Translate("timeline.context.select_before_playhead",
         Local("选择播放头前的所有片段", "Select before playhead")), timeline.SelectBefore, "Shift+B");
+    /// <summary>Select eligible items following the playhead.</summary>
     private MenuItem SelectLater() => Item(Labels.Translate("menu.edit.select_after_playhead",
         Local("选择播放头后的所有片段", "Select after playhead")), timeline.SelectAfter, "Shift+A");
 
+    /// <summary>Attach context actions for timeline tracks and clips.</summary>
     private void ConfigureTimelineMenus()
     {
+        // Offer video track creation.
         MenuItem Video() => Item(Labels.NewVideo, () => AddTrack(TrackMedia.Video));
+        // Offer audio track creation.
         MenuItem Audio() => Item(Labels.NewAudio, () => AddTrack(TrackMedia.Audio));
+        // Offer subtitle track creation.
         MenuItem Caption() => Item(Labels.AddCaptionTrack, AddCaptionTrack);
         timeline.TrackMenu = track =>
         {
@@ -110,6 +117,7 @@ internal sealed partial class Workspace
         };
     }
 
+    /// <summary>Confirm track removal before changing the sequence.</summary>
     private void AskRemoveTrack(ulong id)
     {
         var seq = ActiveSequence;
@@ -118,20 +126,22 @@ internal sealed partial class Workspace
         if (track.Locked || caption?.Locked == true)
             throw new InvalidOperationException(Labels.Translate("ui.TimelineMenus.unlock_the_track_first", "Unlock the track first"));
         int count = caption?.Cues.Count ?? track.Blocks.Count;
+        // Apply the chosen removal operation.
         void Remove() => Change(() => document.RemoveTrack(seq.Id, id));
         if (count == 0) { Remove(); return; }
         string name = (track.Media == TrackMedia.Video ? "V" : track.Media == TrackMedia.Audio ? "A" : "S") + (track.Index + 1);
         var yes = new Button { Content = RemoveTrackLabel };
         var no = new Button { Content = Labels.Translate("ui.CameraWizard.cancel", "Cancel"), IsCancel = true };
         var prompt = new TextBlock { Text = Labels.Format("ui.TimelineMenus.delete_0_and_its_1_clips", "Delete {0} and its {1} clips?", name, count) };
-        var dialog = new Window { Title = RemoveTrackLabel, SizeToContent = SizeToContent.WidthAndHeight,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new StackPanel
-            { Margin = new Thickness(16), Spacing = 14, Children = { prompt, Row(no, yes) } } };
+        var dialog = new Oak.Views.TimelineConfirmationView { DataContext = new Oak.Views.DialogHeading(RemoveTrackLabel) };
+        dialog.Fields.Children.Insert(0, prompt);
+        dialog.Fields.Children.Insert(1, Row(no, yes));
         yes.Click += (_, _) => { dialog.Close(); Try(Remove); };
         no.Click += (_, _) => dialog.Close();
         _ = dialog.ShowDialog(this);
     }
 
+    /// <summary>Set work area boundaries from the selected items.</summary>
     private void WorkAreaFromSelection()
     {
         var seq = ActiveSequence;

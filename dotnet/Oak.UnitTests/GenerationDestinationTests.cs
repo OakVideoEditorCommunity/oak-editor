@@ -7,6 +7,7 @@ public sealed class GenerationDestinationTests : IDisposable
     private readonly OakPaths paths;
     private readonly string fallback;
 
+    /// <summary>Isolate project destination settings.</summary>
     public GenerationDestinationTests()
     {
         paths = new(root, Path.Combine(root, "config"), Path.Combine(root, "data"),
@@ -14,13 +15,16 @@ public sealed class GenerationDestinationTests : IDisposable
         fallback = Path.Combine(root, "default-generated");
     }
 
+    /// <summary>Remove the test destination store.</summary>
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Create a destination resolver for the fixture.</summary>
     private GenerationDestination Destination(string project) => new(paths, project, fallback);
 
+    /// <summary>Share one folder across media types for each project identity.</summary>
     [Fact]
     public void RestoresOneSharedDirectoryPerStableProjectIncludingUnnamedSessions()
     {
@@ -42,6 +46,7 @@ public sealed class GenerationDestinationTests : IDisposable
         Assert.Equal(selected, Destination(firstProject).Get());
     }
 
+    /// <summary>Serialize concurrent first-use prompts.</summary>
     [Fact]
     public async Task ConcurrentFirstGenerationPromptsOnceAcrossImageAndVideoDestinations()
     {
@@ -65,6 +70,7 @@ public sealed class GenerationDestinationTests : IDisposable
         Assert.Equal(selected, Destination(project).Get());
     }
 
+    /// <summary>Preserve all project settings during concurrent writes.</summary>
     [Fact]
     public async Task ConcurrentProjectUpdatesAllSurviveReopen()
     {
@@ -77,11 +83,13 @@ public sealed class GenerationDestinationTests : IDisposable
         Assert.Single(Directory.GetFiles(paths.Config));
     }
 
+    /// <summary>Allow another selection after cancellation.</summary>
     [Fact]
     public async Task CancelledSelectionDoesNotSaveAndCanBeRetried()
     {
         var destination = Destination("session:cancelled");
         int prompts = 0;
+        // Simulate the directory picker.
         string? Select()
         {
             prompts++;
@@ -100,6 +108,7 @@ public sealed class GenerationDestinationTests : IDisposable
             _ => throw new InvalidOperationException("Saved generation must not prompt")));
     }
 
+    /// <summary>Keep automatic fallback separate from user preferences.</summary>
     [Fact]
     public async Task DefaultDestinationSkipsSelectionAndIsNotPersisted()
     {

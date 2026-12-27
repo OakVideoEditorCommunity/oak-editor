@@ -7,6 +7,7 @@ using Oak.Application;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Translate a provider failure into actionable generation feedback.</summary>
     private static string GenerationError(string code) => code switch
     {
         "import" => Labels.Translate("ui.AssistantGeneration.media_returned_but_import_did_not", "Media returned but import did not finish. Check the project and disk space before paying for another request."),
@@ -22,6 +23,7 @@ internal sealed partial class Workspace
             (code.StartsWith("HTTP ", StringComparison.Ordinal) ? " " + code : "")
     };
 
+    /// <summary>Show the proposed generation and import before incurring a service charge.</summary>
     private async Task<byte[]?> ConfirmGeneration(GenerationProfile profile, GenerationRequest request,
         CancellationToken token)
     {
@@ -36,6 +38,7 @@ internal sealed partial class Workspace
         return await new GenerationClient(http).GenerateAsync(profile, adjusted, timeout.Token);
     }
 
+    /// <summary>Resolve automatic confirmation or ask for an explicit decision.</summary>
     private async Task<bool> ApproveGeneration(GenerationProfile profile, GenerationRequest request,
         GenerationRequest adjusted, CancellationToken token)
     {
@@ -44,6 +47,7 @@ internal sealed partial class Workspace
         var submit = new Button { Content = Labels.Translate("ui.AssistantGeneration.generate_and_import", "Generate and import"), Tag = "generate-confirm" };
         var decline = new Button { Content = Labels.Discard, IsCancel = true };
         var body = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
+        // Add a labelled request detail to the approval view.
         void Line(string value) => body.Children.Add(new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap });
         Line(new Uri(profile.BaseUrl).Authority + " · " + profile.Model);
         if (adjusted != request)
@@ -59,13 +63,8 @@ internal sealed partial class Workspace
         }
         Line(Labels.Translate("ui.AssistantGeneration.charges_may_apply_stopping_locally_may", "Charges may apply. Stopping locally may not cancel provider billing."));
         body.Children.Add(Row(submit, decline));
-        var dialog = new Window
-        {
-            Title = request.Video ? Labels.Translate("ui.AssistantGeneration.generate_video", "Generate video") : Labels.Translate("ui.AssistantGeneration.generate_image", "Generate image"),
-            Width = 480, MaxHeight = Math.Max(360, Bounds.Height - 40), SizeToContent = SizeToContent.Height,
-            Background = Panels.Surface, Content = new ScrollViewer { Content = body },
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var dialog = new Oak.Views.AssistantGenerationView { DataContext = new Oak.Views.DialogHeading(request.Video ? Labels.Translate("ui.AssistantGeneration.generate_video", "Generate video") : Labels.Translate("ui.AssistantGeneration.generate_image", "Generate image")), MaxHeight = Math.Max(360, Bounds.Height - 40), Background = Panels.Surface };
+        dialog.Scroller.Content = body;
         submit.Click += (_, _) => dialog.Close(true);
         decline.Click += (_, _) => dialog.Close(false);
         using var registration = token.Register(() => Dispatcher.UIThread.Post(() =>

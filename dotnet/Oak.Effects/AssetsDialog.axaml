@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OakEffects" x:Class="OakEffects.AssetsDialog"
+        Title="{DynamicResource effects.project_media}" Width="730" Height="435" MinWidth="540" MinHeight="310" WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <TextBlock x:Name="Summary" TextWrapping="Wrap" Text="{DynamicResource effects.media_across_all_compositions_including_nested_layers}"/>
+    <ListBox x:Name="List" Grid.Row="1" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:MediaEntry">
+          <StackPanel Spacing="5">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding Key}" FontWeight="SemiBold"/>
+              <TextBlock IsVisible="{Binding Linked}" Text="{DynamicResource effects.linked}" Foreground="#89D7BC"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Path}" TextWrapping="Wrap" Classes="quiet"/>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="UnlinkButton" Content="{DynamicResource effects.unlink}" Click="Unlink"/>
+      <Button x:Name="LinkButton" Content="{DynamicResource effects.relink}" Click="Link"/>
+      <Button x:Name="Offline" Content="{DynamicResource effects.open_offline}" Click="Skip"/>
+      <Button x:Name="Done" Classes="primary" Content="{DynamicResource effects.done}" Click="Finish"/>
+    </StackPanel>
+  </Grid>
+</Window>

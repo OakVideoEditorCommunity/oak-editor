@@ -6,6 +6,7 @@ namespace Oak.UnitTests;
 public sealed class LoudnessNormalizationTests
 {
 
+    /// <summary>Distinguish unmeasured and measured normalization state.</summary>
     [Fact]
     public void DefaultsAndMeasurementStates()
     {
@@ -30,6 +31,7 @@ public sealed class LoudnessNormalizationTests
         Equal(false, new LoudnessMeasurement(-20, double.PositiveInfinity).IsFinite);
     }
 
+    /// <summary>Check standard loudness targets.</summary>
     [Fact]
     public void StandardPresets()
     {
@@ -57,6 +59,7 @@ public sealed class LoudnessNormalizationTests
         Throws<ArgumentOutOfRangeException>(() => options.SelectPreset((LoudnessPreset)99));
     }
 
+    /// <summary>Preserve editable values across preset changes.</summary>
     [Fact]
     public void CustomTransitions()
     {
@@ -77,6 +80,7 @@ public sealed class LoudnessNormalizationTests
         Near(-1, options.PeakCeiling);
     }
 
+    /// <summary>Check the effective analysis target.</summary>
     [Fact]
     public void ScopeSelection()
     {
@@ -92,6 +96,7 @@ public sealed class LoudnessNormalizationTests
         Equal(LoudnessScope.Sequence, withClip.Scope);
     }
 
+    /// <summary>Validate user normalization limits.</summary>
     [Fact]
     public void TargetValidation()
     {
@@ -114,24 +119,28 @@ public sealed class LoudnessNormalizationTests
         Throws<ArgumentOutOfRangeException>(() => LoudnessOptions.ValidateTargets(-14, 1));
     }
 
+    /// <summary>Compare scalar normalization state.</summary>
     private static void Equal<T>(T expected, T actual)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new InvalidOperationException($"Expected {expected}, got {actual}");
     }
 
+    /// <summary>Compare ordered sets of selected items.</summary>
     private static void Equal<T>(IEnumerable<T> expected, IEnumerable<T> actual)
     {
         if (!expected.SequenceEqual(actual))
             throw new InvalidOperationException($"Expected [{string.Join(", ", expected)}], got [{string.Join(", ", actual)}]");
     }
 
+    /// <summary>Allow floating-point tolerance in measured values.</summary>
     private static void Near(double expected, double? actual)
     {
         if (actual is not { } value || Math.Abs(expected - value) > 1e-9)
             throw new InvalidOperationException($"Expected {expected}, got {actual}");
     }
 
+    /// <summary>Require rejection of invalid normalization input.</summary>
     private static void Throws<T>(Action action) where T : Exception
     {
         try { action(); }

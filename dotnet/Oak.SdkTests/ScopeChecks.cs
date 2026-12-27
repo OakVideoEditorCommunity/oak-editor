@@ -3,6 +3,7 @@ using Quercus;
 
 internal static class ScopeChecks
 {
+    /// <summary>Verify video analysis scopes against fixture data.</summary>
     public static void Run()
     {
         float[] pixels = [0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, float.NaN, 0, 1, 1];

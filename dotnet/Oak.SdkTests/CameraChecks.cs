@@ -2,6 +2,7 @@ using Quercus;
 
 internal static partial class CameraChecks
 {
+    /// <summary>Exercise creation and switching of camera sources.</summary>
     public static void Run(string first, string second)
     {
         using var session = EditorSession.Create();
@@ -34,8 +35,10 @@ internal static partial class CameraChecks
         if (state.Clip != clip || state.Current != 0 || state.Angles.Count != 2 ||
             state.Rows * state.Columns < 2 || EditHistory.Position != before + 1)
             throw new Exception("Wrong camera state or history");
+        // Identify the camera from its test signal.
         static int Code(Task<DisplayFrame> render) =>
             (int)Math.Round(render.GetAwaiter().GetResult().Pixels.Span[0] * 1023);
+        // Sample the rendered red channel.
         int Red(ulong id) => Code(session.RenderAsync(id, time, 64, 32));
         int left = Red(a), right = Red(b);
         var thumb = session.ThumbnailAsync(cutSource.Footage, cutSource.MediaIn, 64, 32).GetAwaiter().GetResult();
@@ -108,12 +111,14 @@ internal static partial class CameraChecks
         Console.WriteLine($"PASS: multicam creation, cut, switch, undo/redo, restore and track codes {left}/{right}");
     }
 
+    /// <summary>Check that audio follows camera changes.</summary>
     public static void AudioFollow(string left, string right)
     {
         using var session = EditorSession.Create();
         ulong a = session.Import(left), b = session.Import(right);
         ulong host = session.CreateSequence("AFV", 64, 32, new(30, 1));
         session.CreateMulticam(host, [a, b], "Cameras");
+        // Count waveform cycles to distinguish the sources.
         int Cycles(long start)
         {
             var audio = session.MixAsync(host, start, 4800).GetAwaiter().GetResult();
@@ -122,6 +127,7 @@ internal static partial class CameraChecks
                 if (audio[i - 2] <= 0 && audio[i] > 0) cycles++;
             return cycles;
         }
+        // Compare audio frequencies before and after the switch.
         void Check(int front, int back)
         {
             int early = Cycles(4800), late = Cycles(33600);

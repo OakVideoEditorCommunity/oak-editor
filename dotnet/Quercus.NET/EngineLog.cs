@@ -8,6 +8,7 @@ public static unsafe class EngineLog
 {
     private static Action<int, string>? destination;
 
+    /// <summary>Install the managed sink for engine diagnostics.</summary>
     public static void Configure(int minimum, Action<int, string>? write)
     {
         if (Native.core_log_set_level(minimum) == 0) throw new ArgumentOutOfRangeException(nameof(minimum));
@@ -15,6 +16,7 @@ public static unsafe class EngineLog
         Native.core_log_set_sink(write == null ? null : &Receive, 0, null);
     }
 
+    /// <summary>Copy borrowed log text while the native callback is active.</summary>
     [UnmanagedCallersOnly]
     private static void Receive(int level, byte* text, nuint count, nint unused)
     {

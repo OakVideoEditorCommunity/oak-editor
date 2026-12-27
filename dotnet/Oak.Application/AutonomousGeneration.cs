@@ -34,6 +34,7 @@ public sealed partial class AutonomousTools
             "footage":{"type":"string","description":"Optional reference footage ID from media_list. Requires frame."},
             "frame":{"type":"integer","minimum":0,"description":"Optional reference frame index of footage, or active sequence if footage omitted."}
             """;
+        // Attach generation capabilities to the autonomous tool collection.
         void Add(string name, string type, string suffix) =>
             Register(name, $"Generate and import one {type} with user approval. Only for requested generation. " +
                 "Optional reference frame for editing or animation. Wait for completion. Inspect returned footage via preview_frame " +
@@ -43,6 +44,7 @@ public sealed partial class AutonomousTools
         if (profiles.Video != null) Add("generate_video", "video", ""","seconds":{"type":"integer","minimum":1,"maximum":60}""");
     }
 
+    /// <summary>Choose the file suffix used to import the generated media.</summary>
     internal static string Extension(ReadOnlySpan<byte> bytes, bool video)
     {
         if (video)
@@ -59,6 +61,8 @@ public sealed partial class AutonomousTools
         throw new InvalidDataException("Unexpected generated media type");
     }
 
+    /// <summary>Coordinate generation and import so the result can be used by subsequent clip
+    /// tools.</summary>
     private async Task<JsonObject> GenerateMedia(string name, JsonObject args, CancellationToken cancel)
     {
         CheckCurrent();
@@ -83,6 +87,7 @@ public sealed partial class AutonomousTools
             reference = await capture(ResolvePreview(frame), cancel);
             CheckCurrent();
         }
+        // Use the tool’s default only when the optional numeric argument is absent.
         int Int(string key, int fallback) => args[key] is {} n ? (int)Number(n) : fallback;
         var request = new GenerationRequest(video, args["prompt"]!.GetValue<string>(),
             Int("width", video ? 1280 : 1024), Int("height", video ? 720 : 1024), Int("seconds", 5), reference?.Png);
@@ -107,6 +112,8 @@ public sealed partial class AutonomousTools
         }
     }
 
+    /// <summary>Register the generated file in the active project before returning its media
+    /// reference.</summary>
     private async Task<JsonObject> ImportGenerated(string name, bool video, byte[] data, string directory, CancellationToken cancel)
     {
         string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + Extension(data, video));

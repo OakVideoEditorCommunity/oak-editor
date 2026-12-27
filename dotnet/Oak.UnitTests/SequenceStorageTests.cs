@@ -3,6 +3,7 @@ using Xunit;
 
 public class SequenceStorageTests
 {
+    /// <summary>Preserve offsets beyond the signed 32-bit range.</summary>
     [Fact]
     public void LongSequencesUse64BitOffsets()
     {

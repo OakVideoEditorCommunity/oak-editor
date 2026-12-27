@@ -3,6 +3,7 @@ using Xunit;
 
 public class ClientShutdownTests
 {
+    /// <summary>Keep shutdown idempotent after a client error.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

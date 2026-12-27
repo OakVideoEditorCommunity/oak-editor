@@ -1,0 +1,443 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OakEffects"
+        x:Class="OakEffects.EffectsView" x:DataType="local:Editor"
+        Focusable="True">
+  <UserControl.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></UserControl.Styles>
+  <UserControl.Resources>
+    <DataTemplate x:Key="ChannelTemplate" x:DataType="local:Channel">
+      <Grid ColumnDefinitions="*,72,30,40" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
+        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet"/>
+        <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
+                 KeyDown="ValueKey" Tag="{Binding}" Padding="6,4"/>
+        <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
+                ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" IsEnabled="{Binding Editable}"/>
+        <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetChannel" Padding="3" IsEnabled="{Binding Editable}"/>
+        <Slider Grid.Row="1" Grid.ColumnSpan="4" Minimum="{Binding Min}" Maximum="{Binding Max}"
+                Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding HasSlider}" IsEnabled="{Binding Editable}"
+                Tag="{Binding}" Height="24" Classes="effect-slider"/>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid RowDefinitions="44,*,264,24" RowSpacing="2">
+    <!-- Project commands -->
+    <Border Classes="panel bar">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Path Fill="{StaticResource AccentBrush}" Width="18" Height="20" Stretch="Uniform"
+                Data="M 1,13 C 1,4 10,0 23,1 C 24,14 19,23 8,23 L 20,5 L 4,21 Z"/>
+          <TextBlock Text="Oak Effects" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+          <Border Width="1" Height="20" Background="{StaticResource LineBrush}" Margin="10,0"/>
+          <Button Classes="flat" Content="{DynamicResource effects.project}">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="{DynamicResource ws.portable}" Tag="Portable" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.import_compositions}" Tag="Import" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.export_current_scene_json}" Tag="JSON" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.compare_current_frame_with_ae}" Click="Compare"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.new_composition}" Tag="New composition" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.composition_settings}" Tag="Settings" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.duplicate_composition}" Tag="Duplicate" Click="ProjectAction"/>
+                <MenuItem Header="{DynamicResource effects.delete_composition}" IsEnabled="{Binding MultipleScenes}">
+                  <MenuItem Header="{DynamicResource effects.confirm_deletion}" Tag="Remove" Click="ProjectAction"/>
+                </MenuItem>
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="flat" Content="{DynamicResource effects.save}" Click="Save"/>
+          <Button Classes="flat" Content="{DynamicResource effects.import_report}" IsVisible="{Binding HasReport}">
+            <Button.Flyout>
+              <Flyout Placement="Bottom">
+                <StackPanel Width="460" Spacing="12">
+                  <TextBlock Classes="heading" Text="{DynamicResource effects.aep_import_warnings}"/>
+                  <ScrollViewer MaxHeight="370">
+                    <SelectableTextBlock Text="{Binding ImportReport}" TextWrapping="Wrap"/>
+                  </ScrollViewer>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+
+
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="Medium" Foreground="#D0D0D4"
+                   VerticalAlignment="Center" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+          <Button Content="{DynamicResource mg.queue}" Click="ShowQueue"/>
+          <Button Classes="primary" Content="{DynamicResource effects.export_mp4}" Click="Export"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="218,*,330" ColumnSpacing="2">
+      <!-- Layer stack, topmost first -->
+      <Border Classes="panel">
+        <Grid RowDefinitions="34,Auto,*,Auto">
+          <Border Classes="bar">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="{DynamicResource effects.layers}" VerticalAlignment="Center"/>
+              <TextBlock Classes="quiet" Grid.Column="1" Text="{Binding LayerCount}" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+          <ComboBox Grid.Row="1" Margin="12,10,12,0" HorizontalAlignment="Stretch"
+                    IsVisible="{Binding MultipleScenes}" ItemsSource="{Binding SceneNames}"
+                    SelectedIndex="{Binding SceneIndex, Mode=TwoWay}"/>
+          <ListBox Grid.Row="2" Margin="3,4" Background="Transparent" ItemsSource="{Binding Rows}"
+                   SelectedIndex="{Binding Selection, Mode=TwoWay}">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="CornerRadius" Value="5"/>
+                <Setter Property="Margin" Value="0,1"/>
+              </Style>
+              <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+                <Setter Property="Background" Value="#393550"/>
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:LayerRow">
+                <Grid ColumnDefinitions="4,*,Auto" ColumnSpacing="10">
+                  <Border Background="{Binding Color}" CornerRadius="2"/>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
+                    <TextBlock Text="{Binding Detail}" Classes="quiet" FontSize="11"/>
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="flat" Padding="5" Tag="{Binding}" Click="ToggleLayer"
+                          ToolTip.Tip="{DynamicResource effects.toggle_visibility}">
+                    <Path Stroke="{Binding Eye}" StrokeThickness="1.5" Width="17" Height="13" Stretch="Uniform"
+                          Data="M1,8 Q10,-4 19,8 Q10,20 1,8 Z M7,8 A3,3 0 1 0 13,8 A3,3 0 1 0 7,8"/>
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="3" Margin="9" Spacing="5">
+            <Button x:Name="GroupMenu" IsEnabled="{Binding HasLayer}" Content="{DynamicResource motion.precompose}" HorizontalAlignment="Stretch">
+              <Button.Flyout>
+                <Flyout>
+                  <StackPanel Width="225" Spacing="8">
+                    <TextBox x:Name="GroupName" Text="Precomp 01"/>
+                    <TextBlock Classes="quiet" Text="{DynamicResource motion.layers_below}"/>
+                    <NumericUpDown x:Name="GroupCount" Value="1" Minimum="1" FormatString="0" Increment="1"/>
+                    <Button Classes="primary" Content="{DynamicResource motion.precompose}" Tag="group" Click="Structure"/>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <TextBlock Text="{DynamicResource effects.add_layer}" Classes="section"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <Button x:Name="InsertText" Content="{DynamicResource effects.text}" HorizontalAlignment="Stretch" Click="AddText"/>
+              <Button Grid.Column="1" Content="{DynamicResource effects.vector}" HorizontalAlignment="Stretch" Click="AddVector"/>
+            </Grid>
+            <Button Content="{DynamicResource effects.more_layers}" HorizontalAlignment="Stretch">
+              <Button.Flyout>
+                <Flyout>
+                  <StackPanel Width="220" Spacing="8">
+                    <Button Content="{DynamicResource effects.solid}" Tag="solid" Click="LayerAction"/>
+                    <Button Content="{DynamicResource effects.ellipse}" Tag="ellipse" Click="LayerAction"/>
+                    <Button Content="{DynamicResource mg.adjust}" Tag="adjustment" Click="LayerAction"/>
+                    <Button Content="{DynamicResource effects.null}" Tag="null" Click="LayerAction"/>
+                    <ComboBox x:Name="NestChoice" ItemsSource="{Binding SceneNames}" SelectedIndex="0" HorizontalAlignment="Stretch"/>
+                    <Button Content="{DynamicResource effects.nest_composition_copy}" Tag="Nest" Click="ProjectAction"/>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Content="{DynamicResource effects.import_audio}" Click="AddAudio" HorizontalAlignment="Stretch"/>
+            <Button Content="{DynamicResource effects.import_media}" Click="AddMedia" HorizontalAlignment="Stretch"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Composition viewer -->
+      <Grid Grid.Column="1" RowDefinitions="34,*,40" Background="#101010">
+        <Border Classes="panel bar">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="flat" IsVisible="{Binding Inside}" Content="{DynamicResource motion.back}" Tag="back" Click="Structure"/>
+              <TextBlock Classes="heading" Text="{Binding Breadcrumb}" MaxWidth="255" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <ToggleButton Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="1" Margin="12">
+          <Image x:Name="Viewer" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+          <Grid x:Name="SurfaceHost" IsHitTestVisible="False" ClipToBounds="True"/>
+          <StackPanel IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+            <TextBlock Text="{DynamicResource editor.blank_composition}" Classes="heading" HorizontalAlignment="Center"/>
+            <TextBlock Text="{DynamicResource editor.add_a_title_or_import_media}" Classes="quiet" HorizontalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+              <Button Classes="primary" Content="{DynamicResource effects.text}" Click="AddText"/>
+              <Button Content="{DynamicResource effects.import_media}" Click="AddMedia"/>
+            </StackPanel>
+          </StackPanel>
+          <local:PathCanvas x:Name="Paths" IsVisible="False" ClipToBounds="True"/>
+          <Border IsVisible="{Binding HasError}" Background="#EE271F28" CornerRadius="8" Padding="16"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFAD9D"/>
+          </Border>
+        </Grid>
+        <Border Grid.Row="2" Classes="panel" Padding="14,0">
+          <Grid ColumnDefinitions="*,Auto,*">
+            <TextBlock Text="{Binding Timecode}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
+                       LetterSpacing="1.2" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <ToggleButton Classes="motion" x:Name="Mute" Content="{DynamicResource effects.mute}" Click="ToggleMute" ToolTip.Tip="{DynamicResource effects.mute_preview_only}"/>
+              <Button Classes="flat" Click="Start" ToolTip.Tip="{DynamicResource effects.start}">
+                <Path Fill="White" Data="M0,0 H2 V12 H0 Z M13,0 L4,6 13,12 Z"/>
+              </Button>
+              <Button Classes="flat" Click="Previous" ToolTip.Tip="{DynamicResource effects.previous_frame}">
+                <Path Fill="White" Data="M10,0 L1,6 10,12 Z"/>
+              </Button>
+              <Button Classes="primary" Click="Play" Width="44" ToolTip.Tip="{DynamicResource effects.play_pause_space}">
+                <Path Fill="White" Data="{Binding PlayIcon}"/>
+              </Button>
+              <Button Classes="flat" Click="Next" ToolTip.Tip="{DynamicResource effects.next_frame}">
+                <Path Fill="White" Data="M1,0 L10,6 1,12 Z"/>
+              </Button>
+            </StackPanel>
+            <ComboBox Grid.Column="2" HorizontalAlignment="Right" Width="105" VerticalAlignment="Center"
+                      SelectedIndex="{Binding Quality, Mode=TwoWay}" ItemsSource="{Binding Resolutions}"/>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Inspector -->
+      <Border Classes="panel" Grid.Column="2" x:Name="InspectorPane">
+        <Grid RowDefinitions="34,*">
+          <Border Classes="bar">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="{DynamicResource effects.inspector}" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsEnabled="{Binding HasLayer}">
+                <Button Classes="flat" ToolTip.Tip="{DynamicResource effects.up}" Tag="Up" Click="LayerAction">
+                  <Path Classes="tool" Data="M2,10 L8,4 14,10"/>
+                </Button>
+                <Button Classes="flat" ToolTip.Tip="{DynamicResource effects.down}" Tag="Down" Click="LayerAction">
+                  <Path Classes="tool" Data="M2,5 L8,11 14,5"/>
+                </Button>
+                <Button Classes="flat" ToolTip.Tip="{DynamicResource effects.duplicate}" Tag="Duplicate" Click="LayerAction">
+                  <Path Classes="tool" Data="M5,5 H15 V15 H5 Z M2,11 H1 V1 H11 V2"/>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1" x:Name="InspectorScroll">
+            <StackPanel Margin="10" Spacing="7" IsVisible="{Binding HasLayer}">
+              <StackPanel x:Name="LayerTools" Spacing="7">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                  <TextBox Text="{Binding LayerName,Mode=TwoWay}" PlaceholderText="{DynamicResource effects.layer_name}"/>
+                  <Button Grid.Column="1" Content="{DynamicResource effects.rename}" Click="ApplyText"/>
+                </Grid>
+                <Button IsVisible="{Binding IsComp}" Classes="primary" Content="{DynamicResource motion.enter}" Tag="enter" Click="Structure" HorizontalAlignment="Stretch"/>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <TextBlock Text="{DynamicResource effects.transform_parent}" Classes="quiet" VerticalAlignment="Center"/>
+                  <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Parents}" SelectedIndex="{Binding ParentChoice,Mode=TwoWay}"/>
+                  <Button Grid.Column="2" Content="{DynamicResource effects.apply}" Tag="parent" Click="Structure"/>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <Button Tag="rect" Click="Structure" HorizontalAlignment="Stretch">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path Classes="tool" Data="M1,3 H15 V13 H1 Z"/>
+                      <TextBlock Text="{DynamicResource motion.rect}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="OvalMask" Grid.Column="1" Tag="oval" Click="Structure" HorizontalAlignment="Stretch">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path Classes="tool" Data="M1,8 A7,5 0 1 0 15,8 A7,5 0 1 0 1,8 Z"/>
+                      <TextBlock Text="{DynamicResource motion.oval}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <StackPanel IsVisible="{Binding HasMask}" Spacing="5">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                    <ComboBox ItemsSource="{Binding MaskNames}" SelectedIndex="{Binding MaskIndex,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                    <Button Grid.Column="1" Content="{DynamicResource motion.toggle_path}" Tag="key" Click="Structure"/>
+                    <Button Grid.Column="2" ToolTip.Tip="{DynamicResource effects.remove}" Content="×" Tag="remove" Click="Structure"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{DynamicResource effects.feather_px}" Classes="quiet" VerticalAlignment="Center"/>
+                    <TextBox Grid.Column="1" Text="{Binding Feather,Mode=TwoWay}"/>
+                    <CheckBox Grid.Column="2" Content="{DynamicResource effects.invert}" IsChecked="{Binding Inverted,Mode=TwoWay}"/>
+                    <Button Grid.Column="3" Content="{DynamicResource effects.apply}" Tag="apply" Click="Structure"/>
+                  </Grid>
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding IsText}">
+                  <TextBlock Classes="section" Text="{DynamicResource effects.text_label}"/>
+                  <TextBox x:Name="TextContent" Text="{Binding Caption,Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="105"/>
+                  <AutoCompleteBox ItemsSource="{Binding Fonts}" Text="{Binding Family,Mode=TwoWay}" FilterMode="Contains" PlaceholderText="{DynamicResource effects.font_family}" MinimumPrefixLength="0"/>
+                  <Grid ColumnDefinitions="80,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
+                    <TextBlock Classes="quiet" Text="{DynamicResource effects.size_pt}"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource effects.color_rgba}"/>
+                    <TextBox Grid.Row="1" Text="{Binding FontSizeText,Mode=TwoWay}"/>
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Hex,Mode=TwoWay}"/>
+                  </Grid>
+                  <Button x:Name="TextApply" Content="{DynamicResource effects.apply_text}" Classes="primary" Click="ApplyText" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+                <Button Content="{DynamicResource effects.relink_media}" Click="Relink" IsVisible="{Binding IsMedia}"/>
+                <Expander Header="{DynamicResource effects.transform_time}" IsExpanded="True" HorizontalAlignment="Stretch">
+                  <ItemsControl ItemsSource="{Binding TransformRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                </Expander>
+              </StackPanel>
+              <WrapPanel x:Name="ColorTools" IsVisible="False">
+                <Button Content="{DynamicResource effects.whitebalance}" Tag="WhiteBalance" Click="Grade" Margin="2"/>
+                <Button Content="{DynamicResource effects.gamma}" Tag="Gamma" Click="Grade" Margin="2"/>
+                <Button Content="{DynamicResource motiontool.threewaycolor}" Tag="ThreeWayColor" Click="Grade" Margin="2"/>
+                <Button Content="{DynamicResource motiontool.colormatrix}" Tag="ColorMatrix" Click="Grade" Margin="2"/>
+              </WrapPanel>
+              <Expander Header="{DynamicResource effects.basic_effects}" IsExpanded="True" HorizontalAlignment="Stretch">
+                <ItemsControl ItemsSource="{Binding FilterRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+              </Expander>
+              <Border Height="1" Background="{StaticResource LineBrush}"/>
+              <TextBlock Classes="section" Text="{DynamicResource effects.effects}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding EffectNames}"
+                          SelectedIndex="{Binding EffectIndex,Mode=TwoWay}"/>
+                <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Stack}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:EffectRow">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,2">
+                      <Button Grid.Column="1" Content="↑" Click="EffectUp" Tag="{Binding}"/>
+                      <Button Grid.Column="2" Content="↓" Click="EffectDown" Tag="{Binding}"/>
+                      <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled,Mode=OneWay}" Click="ToggleEffect" Tag="{Binding}"/>
+                      <Button Classes="flat" Grid.Column="3" Content="×" Tag="{Binding}" Click="RemoveEffect" ToolTip.Tip="{DynamicResource effects.remove_effect}"/>
+                      <ItemsControl Grid.Row="1" Grid.ColumnSpan="4" ItemsSource="{Binding Inputs}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="local:EffectInput">
+                            <Grid ColumnDefinitions="*,84,Auto" ColumnSpacing="5" Margin="0,2">
+                              <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
+                              <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}"/>
+                              <Button Grid.Column="2" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Content="{DynamicResource effects.layer_properties_label}" Click="Properties" HorizontalAlignment="Stretch" ToolTip.Tip="{DynamicResource effects.timing_parent_matte_audio_paths_animation_and_expressions}"/>
+
+              <Button Content="{DynamicResource effects.edit_b_zier_vertices}" Click="Vertices" IsVisible="{Binding IsVector}" HorizontalAlignment="Stretch"/>
+              <Button Content="{DynamicResource effects.edit_layer_json}" Click="EditLayer" HorizontalAlignment="Stretch"/>
+              <Button Classes="flat" Content="{DynamicResource effects.delete_layer}" Click="Delete" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Timeline -->
+    <Border Classes="panel" Grid.Row="2">
+      <Grid RowDefinitions="40,*">
+        <Border Classes="bar">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasLayer}">
+              <TextBlock Classes="heading" Text="{DynamicResource effects.timeline}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <ComboBox Width="154" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex,Mode=TwoWay}"/>
+              <Button Content="‹" Click="PrevKey" ToolTip.Tip="{DynamicResource effects.previous_key}"/>
+              <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
+                       Tag="{Binding SelectedChannel}" KeyDown="ValueKey" x:Name="LaneValue"/>
+              <Button x:Name="LaneSet" Content="{DynamicResource effects.set}" Tag="{Binding SelectedChannel}" Click="SetLane"/>
+              <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
+              <Button Content="›" Click="NextKey" ToolTip.Tip="{DynamicResource effects.next_key}"/>
+              <Button Content="{Binding ModeName}" IsEnabled="{Binding OnKey}" Click="CycleMode" ToolTip.Tip="{DynamicResource effects.cycle_linear_hold_and_b_zier}"/>
+              <ToggleButton Classes="motion" x:Name="GraphToggle" IsChecked="{Binding Graph,Mode=TwoWay}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="tool" Data="M1,14 V2 M1,14 H15 M2,11 C11,11 6,4 15,3"/>
+                    <TextBlock Text="{DynamicResource motion.graph}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </ToggleButton>
+              <Button Content="{DynamicResource mg.motion}" ToolTip.Tip="{DynamicResource mg.hint}">
+                <Button.Flyout>
+                  <MenuFlyout>
+                    <MenuItem Header="{DynamicResource mg.speed}" Tag="speed" Click="MotionAction"/>
+                    <MenuItem Header="{DynamicResource mg.trajectory}" Tag="trajectory" Click="MotionAction"/>
+                    <MenuItem Header="{DynamicResource ws.keys}">
+                      <MenuItem Header="{DynamicResource mg.ease}" Tag="ease" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.in}" Tag="in" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.out}" Tag="out" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.double}" Tag="double" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.half}" Tag="half" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.all}" Tag="all" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.copy}" Tag="copy" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.paste}" Tag="paste" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.remove}" Tag="remove" Click="MotionAction"/>
+                    </MenuItem>
+                    <MenuItem Header="{DynamicResource ws.range}">
+                      <MenuItem Header="{DynamicResource mg.begin}" Tag="begin" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.end}" Tag="end" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.reset}" Tag="reset" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.mark}" Tag="mark" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.layerMark}" Tag="layerMark" Click="MotionAction"/>
+                    </MenuItem>
+                    <MenuItem Header="{DynamicResource mg.presets}">
+                      <MenuItem Header="{DynamicResource mg.saveMotion}" Tag="saveMotion" Click="MotionFile"/>
+                      <MenuItem Header="{DynamicResource mg.loadMotion}" Tag="loadMotion" Click="MotionFile"/>
+                      <MenuItem Header="{DynamicResource mg.fade}" Tag="fade" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.rise}" Tag="rise" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.pop}" Tag="pop" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource nodes.spin}" Tag="spin" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource mg.reveal}" Tag="reveal" Click="MotionAction"/>
+                    </MenuItem>
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button x:Name="NodesButton" Click="OpenNodes" Content="{DynamicResource nodes.editor}"/>
+              <CheckBox IsVisible="{Binding !Graph}" Content="{DynamicResource effects.animated_only}" IsChecked="{Binding AnimatedOnly,Mode=TwoWay}"/>
+            </StackPanel>
+            <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+        <local:CurveView Grid.Row="1" ClipToBounds="True" x:Name="Curves" IsVisible="{Binding Graph}"/>
+        <ScrollViewer IsVisible="{Binding !Graph}" x:Name="TrackScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <local:Timeline ToolTip.Tip="{DynamicResource effects.drag_a_diamond_to_retime_keys_a_bar_edge_to_trim_or_shift_drag_the_bar_to_move_a_layer}" x:Name="Tracks" ClipToBounds="True"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Border Grid.Row="3" Classes="panel" Padding="14,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="quiet" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Status}"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+          <Button Classes="flat" Content="{DynamicResource display.title}" Padding="6,0" MinHeight="20" FontSize="11">
+            <Button.Flyout>
+              <Flyout Placement="Top">
+                <StackPanel Width="240" Spacing="8">
+                  <TextBlock x:Name="Signal"/>
+                  <ComboBox x:Name="OutputChoice" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="{DynamicResource display.auto}"/>
+                    <ComboBoxItem Content="HDR10 · PQ"/>
+                    <ComboBoxItem Content="{DynamicResource display.compat}"/>
+                  </ComboBox>
+                  <Button x:Name="SystemColor" Content="{DynamicResource display.system}"/>
+                  <Button x:Name="LoadIcc" Content="{DynamicResource display.icc}"/>
+                  <TextBlock x:Name="ProfileName" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="flat" Content="{DynamicResource nodes.cache}" Padding="6,0" MinHeight="20" FontSize="11">
+            <Button.Flyout>
+              <Flyout Placement="Top">
+                <StackPanel Width="186" Spacing="8">
+                  <TextBlock Classes="heading" Text="{DynamicResource nodes.cache}"/>
+                  <ComboBox x:Name="CacheChoice" SelectedIndex="1" HorizontalAlignment="Stretch">
+                    <ComboBoxItem>0 MiB</ComboBoxItem><ComboBoxItem>128 MiB</ComboBoxItem>
+                    <ComboBoxItem>256 MiB</ComboBoxItem><ComboBoxItem>512 MiB</ComboBoxItem><ComboBoxItem>1024 MiB</ComboBoxItem>
+                  </ComboBox>
+                  <CheckBox x:Name="DiskCache" Content="{DynamicResource mg.disk}"/>
+                  <Button HorizontalAlignment="Stretch" Content="{DynamicResource nodes.clear}" Click="ResetPreview"/>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        <TextBlock Foreground="#94DBBB" VerticalAlignment="Center" Text="{Binding Backend}" FontSize="11"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

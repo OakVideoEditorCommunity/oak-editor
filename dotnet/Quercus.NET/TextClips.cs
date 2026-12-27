@@ -6,24 +6,28 @@ public sealed unsafe partial class EditorSession
 {
     internal const string TextType = "org.olivevideoeditor.Olive.text3";
 
+    /// <summary>Reject empty or unsupported text before native title creation.</summary>
     internal static void CheckTitle(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (value.Contains('\0')) throw new ArgumentException("NUL in title");
     }
 
+    /// <summary>Require a positive title interval with representable endpoints.</summary>
     internal static void CheckTitleRange(Rational rate, long start, long end)
     {
         if (start < 0 || end <= start || end > int.MaxValue || rate.Numerator <= 0 || rate.Denominator <= 0 ||
             (Int128)end * rate.Denominator * 48000 > (Int128)long.MaxValue * rate.Numerator)
             throw new ArgumentOutOfRangeException(nameof(end));
         // The native timeline stores reduced fractions with signed 32-bit components.
+        // Verify that this frame can be represented as a key time.
         void Exact(long frame) => KeyTime(new(checked(frame * rate.Denominator), rate.Numerator));
         Exact(start);
         Exact(end);
         Exact(end - start);
     }
 
+    /// <summary>Check that surrounding timeline gaps remain representable after placement.</summary>
     internal static void CheckTitleGaps(IEnumerable<ClipMove.Span> blocks, Rational rate, long start, long end)
     {
         long left = 0, right = long.MaxValue;
@@ -45,6 +49,7 @@ public sealed unsafe partial class EditorSession
         return PlaceGenerated(sequence, track, start, end, value, null, overwrite, parameters);
     }
 
+    /// <summary>Map a built-in generator choice to its registered node type.</summary>
     internal static string GeneratorType(VideoGenerator generator) => "org.olivevideoeditor.Olive." + (generator switch
     {
         VideoGenerator.Solid or VideoGenerator.Empty => "solidgenerator",
@@ -54,9 +59,11 @@ public sealed unsafe partial class EditorSession
         _ => throw new ArgumentOutOfRangeException(nameof(generator))
     });
 
+    /// <summary>Place generated content on a chosen or automatically resolved video track.</summary>
     public ulong PlaceGenerator(ulong sequence, ulong? track, long start, long end, VideoGenerator generator, bool overwrite = false) =>
         PlaceGenerated(sequence, track, start, end, GeneratorType(generator), generator, overwrite);
 
+    /// <summary>Share timeline placement and initial field application across generated sources.</summary>
     private ulong PlaceGenerated(ulong sequence, ulong? track, long start, long end, string value,
         VideoGenerator? generator, bool overwrite, IReadOnlyDictionary<string, string>? parameters = null)
     {
@@ -135,6 +142,7 @@ public sealed unsafe partial class EditorSession
         return clip;
     }
 
+    /// <summary>Measure rendered text at an exact animation time.</summary>
     public (int Width, int Height) TitleExtent(ulong node, Rational time)
     {
         CheckAccess();
@@ -144,6 +152,7 @@ public sealed unsafe partial class EditorSession
         return (width, height);
     }
 
+    /// <summary>Locate the editable text node and current value for this graph.</summary>
     public (ulong Node, string Text)? Title(EffectGraph graph)
     {
         CheckAccess();
@@ -156,6 +165,7 @@ public sealed unsafe partial class EditorSession
         return (node, field.Value);
     }
 
+    /// <summary>Check the original title before applying replacement text.</summary>
     public void ReviseTitle(EffectGraph graph, string original, string value)
     {
         CheckTitle(value);

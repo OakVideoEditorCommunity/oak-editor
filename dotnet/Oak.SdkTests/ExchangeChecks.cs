@@ -3,6 +3,7 @@ using Quercus;
 
 internal static class ExchangeChecks
 {
+    /// <summary>Check an interchange result against expectations.</summary>
     private static void Expect<T>(Action call) where T : Exception
     {
         try { call(); }
@@ -10,13 +11,14 @@ internal static class ExchangeChecks
         throw new Exception($"Expected {typeof(T).Name}");
     }
 
+    /// <summary>Exercise timeline exchange through the SDK.</summary>
     internal static void Run(string source, string destination)
     {
         try
         {
             using var session = EditorSession.Create();
             Expect<InvalidOperationException>(() => session.ExportTimelineAsync(destination + ".otio"));
-            Expect<ArgumentException>(() => EditorSession.ImportTimelineAsync(destination + ".ove"));
+            Expect<ArgumentException>(() => EditorSession.ImportTimelineAsync(destination + ".xml"));
             Expect<ArgumentException>(() => session.ExportTimelineAsync(destination + ".xml"));
             Expect<OperationCanceledException>(() => session.ExportTimelineAsync(destination + ".otio", new(true)));
             Expect<OperationCanceledException>(() => EditorSession.ImportTimelineAsync(destination + ".otio", new(true)).GetAwaiter().GetResult());
@@ -73,6 +75,85 @@ internal static class ExchangeChecks
                     doc.MixAsync(seq.Id, 24000, 4800).Result.Max() < .01)
                     throw new Exception($"Missing picture, sound or silence {ext}");
                 doc.ExportAsync(seq.Id, path + ".mp4", ExportPreset.H264, false).GetAwaiter().GetResult();
+            }
+            session.CreateSequence("Another sequence", 640, 360, new(30, 1));
+            session.SelectSequence(sequence);
+            session.Save(destination + ".ove");
+            string emptyPath = destination + ".empty.ove";
+            using (var empty = EditorSession.Create()) empty.Save(emptyPath);
+            var before = session.BinEntries().ToArray();
+            using (var empty = EditorSession.ImportTimelineAsync(emptyPath).GetAwaiter().GetResult())
+                Expect<InvalidDataException>(() => session.ImportSequences(empty, "Empty"));
+            using (var invalid = EditorSession.ImportTimelineAsync(destination + ".ove").GetAwaiter().GetResult())
+                Expect<InvalidDataException>(() => session.ImportSequences(invalid, "Invalid", sequence));
+            if (!before.SequenceEqual(session.BinEntries()) || session.CurrentSequence != sequence)
+                throw new Exception("Rejected import changed the project");
+            foreach (var ext in new[] { ".ove", ".otio", ".fcpxml" })
+            {
+                int count = ext == ".ove" ? 4 : 3;
+                ulong parent = session.CreateFolder("Destination");
+                using var input = EditorSession.ImportTimelineAsync(destination + ext).GetAwaiter().GetResult();
+                ulong bin = session.ImportSequences(input, "Imported", parent);
+                var copy = session.VideoSequences().Single(s => s.Id != sequence && s.Name == "剪辑");
+                if (session.CurrentSequence != sequence || session.VideoSequences().Count != count ||
+                    !session.BinEntries().Any(b => b.Id == bin && b.Parent == parent) ||
+                    !session.BinEntries().Any(b => b.Id == copy.Id && b.Parent == bin))
+                    throw new Exception($"Wrong imported hierarchy or active sequence {ext}");
+                EditHistory.Undo();
+                if (session.VideoSequences().Count != 2 || session.MediaItems().Count != 1 ||
+                    session.BinEntries().Any(b => b.Id == bin))
+                    throw new Exception($"Incomplete import undo {ext}");
+                EditHistory.Redo();
+                var lane = session.Tracks(sequence).First(t => t.Media == TrackMedia.Video);
+                session.PlaceSequence(sequence, copy.Id, lane.Id, 30, 30);
+                var nested = session.Tracks(sequence).Single(t => t.Id == lane.Id).Blocks.Last();
+                if (session.NestedSequence(nested.Id) != copy.Id)
+                    throw new Exception($"Nested sequence missing {ext}");
+                session.PlanTrim(sequence, nested.Id, false).Apply(session, 55);
+                if (FrameTime.Count(session.SequenceLength(sequence), copy.FrameRate) != 55 ||
+                    FrameTime.Count(session.SequenceLength(copy.Id), copy.FrameRate) != 30)
+                    throw new Exception($"Trim changed source {ext}");
+                var outer = session.RenderAsync(sequence, new(3, 2), 64, 32).GetAwaiter().GetResult();
+                if (!outer.Pixels.Span.SequenceEqual(original.Pixels.Span))
+                    throw new Exception($"Missing nested picture {ext}");
+                if (session.MixAsync(sequence, 72000, 4800).Result.Max() < .01 ||
+                    session.MixAsync(sequence, 90000, 2000).Result.Any(x => x != 0))
+                    throw new Exception($"Missing or untrimmed nested audio {ext}");
+                var inner = session.Tracks(copy.Id).First(t => t.Media == TrackMedia.Video).Blocks.Single();
+                session.EditClips(copy.Id, [inner.Id], ClipAction.ToggleEnabled);
+                var changed = session.RenderAsync(sequence, new(3, 2), 64, 32).GetAwaiter().GetResult();
+                if (changed.Pixels.Span[0] > .01) throw new Exception($"Stale nested output {ext}");
+                EditHistory.Undo();
+                session.SelectSequence(sequence);
+                session.Save(destination + ext + ".nested.ove");
+                using (var saved = EditorSession.Open(destination + ext + ".nested.ove"))
+                {
+                    var host = saved.VideoSequences().Single(s => s.Name == "剪辑" &&
+                        FrameTime.Count(saved.SequenceLength(s.Id), s.FrameRate) == 55);
+                    var block = saved.Tracks(host.Id).First(t => t.Media == TrackMedia.Video).Blocks.Last();
+                    if (saved.NestedSequence(block.Id) == null ||
+                        saved.RenderAsync(host.Id, new(3, 2), 64, 32).Result.Pixels.Span[0] < .8 ||
+                        saved.MixAsync(host.Id, 72000, 4800).Result.Max() < .01)
+                        throw new Exception($"Nested sequence lost on reopen {ext}");
+                }
+                EditHistory.Undo();
+                EditHistory.Undo();
+                string merged = destination + ext + ".merged.ove";
+                session.Save(merged);
+                using var reopened = EditorSession.Open(merged);
+                foreach (var seq in reopened.VideoSequences().Where(s => s.Name == "剪辑"))
+                {
+                    var frame = reopened.RenderAsync(seq.Id, new(1, 2), 64, 32).GetAwaiter().GetResult();
+                    if (!frame.Pixels.Span.SequenceEqual(original.Pixels.Span) ||
+                        reopened.MixAsync(seq.Id, 24000, 4800).Result.Max() < .01)
+                        throw new Exception($"Broken graph after import {ext}");
+                }
+                if (reopened.VideoSequences().Count != count || reopened.MediaItems().Count != 2)
+                    throw new Exception($"Incomplete import redo {ext}");
+                EditHistory.Undo();
+                EditHistory.Undo();
+                if (session.BinEntries().Any(b => b.Id == parent))
+                    throw new Exception($"Lost prior history {ext}");
             }
             Console.WriteLine("EXCHANGE_OK");
         }

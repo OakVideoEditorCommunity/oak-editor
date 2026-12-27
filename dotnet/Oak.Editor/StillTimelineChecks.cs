@@ -8,6 +8,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Exercise placement and trimming of still images.</summary>
     internal async Task VerifyStillTimeline()
     {
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
@@ -39,6 +40,7 @@ internal sealed partial class Workspace
 
         using var mouse = new Pointer(73, PointerType.Mouse, true);
         var lanes = timeline.DropSurface;
+        // Simulate changing the still duration.
         void Trim(bool head, double pixels)
         {
             UpdateLayout();
@@ -52,6 +54,7 @@ internal sealed partial class Workspace
             lanes.RaiseEvent(new PointerReleasedEventArgs(lanes, mouse, this, end, 2,
                 new(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
         }
+        // Locate a trim edge on the clip control.
         long Edge(bool head)
         {
             var clip = document.Tracks(drop.Id).SelectMany(t => t.Blocks).Single(b => b.IsClip);

@@ -10,11 +10,13 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Path.GetTempPath(),
         "ProjectFileIdentityEdgeTests-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Create an isolated filesystem for identity checks.</summary>
     public ProjectFileIdentityEdgeTests()
     {
         Directory.CreateDirectory(_root);
     }
 
+    /// <summary>Remove fixture files and links.</summary>
     public void Dispose()
     {
         try
@@ -29,8 +31,10 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         }
     }
 
+    /// <summary>Construct a fixture-relative path.</summary>
     private string PathIn(string name) => Path.Combine(_root, name);
 
+    /// <summary>Write a file whose identity can be pinned.</summary>
     private string CreateFile(string name, string contents)
     {
         string path = PathIn(name);
@@ -39,18 +43,21 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
     }
 
 #pragma warning disable SYSLIB1054
+    /// <summary>Invoke the native hard-link operation.</summary>
     [DllImport("libc", EntryPoint = "link", SetLastError = true)]
     private static extern int LinkNative(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string existingPath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string newPath);
 #pragma warning restore SYSLIB1054
 
+    /// <summary>Create a second name for the same file.</summary>
     private static void CreateHardLink(string existingPath, string newPath)
     {
         if (LinkNative(existingPath, newPath) != 0)
             throw new IOException($"Cannot create hard link ({Marshal.GetLastPInvokeError()})");
     }
 
+    /// <summary>Resolve relative symlinks through the opened file.</summary>
     [Fact]
     public void Pin_FileThroughRelativeSymlink_MatchesTargetIdentity()
     {
@@ -67,6 +74,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.Equal(ProjectFileIdentity.Id(targetHandle), ProjectFileIdentity.Id(linkHandle));
     }
 
+    /// <summary>Follow directory links when comparing file identities.</summary>
     [Fact]
     public void Pin_FileThroughSymlinkedDirectory_MatchesCanonicalIdentity()
     {
@@ -85,6 +93,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.True(ProjectFileIdentity.Same(directHandle, aliasHandle));
     }
 
+    /// <summary>Recognize multiple directory entries for one file.</summary>
     [Fact]
     public void Pin_HardLink_MatchesOriginalIdentity()
     {
@@ -101,6 +110,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.Equal(ProjectFileIdentity.Id(originalHandle), ProjectFileIdentity.Id(aliasHandle));
     }
 
+    /// <summary>Distinguish identical contents in separate files.</summary>
     [Fact]
     public void Pin_DifferentFilesWithSameContents_HaveDifferentIdentity()
     {
@@ -114,6 +124,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.NotEqual(ProjectFileIdentity.Id(firstHandle), ProjectFileIdentity.Id(secondHandle));
     }
 
+    /// <summary>Keep the opened identity stable across link changes.</summary>
     [Fact]
     public void Pin_AfterSymlinkRetarget_KeepsPreviouslyOpenedTargetIdentity()
     {
@@ -138,6 +149,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.False(ProjectFileIdentity.Same(pinnedFirst, pinnedSecond));
     }
 
+    /// <summary>Distinguish a replacement from the still-open original.</summary>
     [Fact]
     public void Pin_DeletedAndRecreatedPath_HasDifferentIdentityFromPinnedHandle()
     {
@@ -158,6 +170,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.Equal(originalId, ProjectFileIdentity.Id(original));
     }
 
+    /// <summary>Require an existing target when pinning.</summary>
     [Fact]
     public void Pin_DanglingSymlink_ThrowsIOException()
     {
@@ -172,6 +185,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         });
     }
 
+    /// <summary>Allow identity queries without write access.</summary>
     [Fact]
     public void Pin_ReadOnlyFile_Succeeds()
     {
@@ -185,6 +199,7 @@ public sealed class ProjectFileIdentityEdgeTests : IDisposable
         Assert.NotEqual(0UL, ProjectFileIdentity.Id(handle).File);
     }
 
+    /// <summary>Translate invalid native handles to I/O errors.</summary>
     [Fact]
     public void Id_InvalidHandle_ThrowsIOException()
     {

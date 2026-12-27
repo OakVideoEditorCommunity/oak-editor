@@ -11,6 +11,7 @@ public sealed class CameraGrid
     public int FrameWidth { get; }
     public int FrameHeight { get; }
 
+    /// <summary>Validate the mosaic and store the raster dimensions used for each angle.</summary>
     public CameraGrid(int rows, int columns, int count, int width, int height)
     {
         if (rows < 1 || rows > Height / 4 || columns < 1 || columns > Width / 4 ||
@@ -24,6 +25,8 @@ public sealed class CameraGrid
         FrameHeight = Math.Max(1, (int)Math.Round(height * scale));
     }
 
+    /// <summary>Map a point in the composite raster to an angle, returning −1 for unused cells or points
+    /// outside.</summary>
     public int Hit(double x, double y)
     {
         if (!(x >= 0 && x < Width && y >= 0 && y < Height)) return -1;
@@ -33,6 +36,7 @@ public sealed class CameraGrid
         return index < count ? index : -1;
     }
 
+    /// <summary>Pack the camera previews into one display frame and mark the active cell.</summary>
     public DisplayFrame Compose(IReadOnlyList<DisplayFrame> images, int active)
     {
         if (images.Count != count || (uint)active >= count) throw new ArgumentException("Missing angle");

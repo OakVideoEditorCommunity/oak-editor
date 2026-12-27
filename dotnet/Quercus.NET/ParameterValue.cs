@@ -9,6 +9,7 @@ internal static unsafe class ParameterValue
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    /// <summary>Determine the numeric arity of a native parameter kind.</summary>
     private static int Length(ParameterKind kind) => kind switch
     {
         ParameterKind.Float => 1,
@@ -18,6 +19,7 @@ internal static unsafe class ParameterValue
         _ => throw new ArgumentException("Unsupported parameter type")
     };
 
+    /// <summary>Produce editable text from the tagged native value.</summary>
     internal static string Format(NodeValue value)
     {
         var kind = (ParameterKind)value.kind;
@@ -29,6 +31,7 @@ internal static unsafe class ParameterValue
         return string.Join(" ", parts);
     }
 
+    /// <summary>Extract only the numeric slots belonging to the declared kind.</summary>
     internal static double[] Components(NodeValue value)
     {
         var kind = (ParameterKind)value.kind;
@@ -39,6 +42,7 @@ internal static unsafe class ParameterValue
         return parts;
     }
 
+    /// <summary>Check components against the corresponding per-channel limits.</summary>
     internal static void Validate(NodeValue value, double[]? minimum, double[]? maximum)
     {
         var numbers = Components(value);
@@ -53,6 +57,7 @@ internal static unsafe class ParameterValue
         }
     }
 
+    /// <summary>Construct a tagged native value from editor text using the requested kind.</summary>
     internal static NodeValue Parse(ParameterKind kind, string text)
     {
         NodeValue value = new() { kind = (int)kind };

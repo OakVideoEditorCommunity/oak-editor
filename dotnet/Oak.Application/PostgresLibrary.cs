@@ -7,6 +7,7 @@ namespace Oak.Application;
 public sealed class PostgresLibrary
 {
     internal string EngineUri { get; }
+    /// <summary>Keep the parsed connection string separate from its display representation.</summary>
     private PostgresLibrary(string address) => EngineUri = address;
     /// <summary>Show the actual destination without userinfo or query
     /// parameters. Use the same normalized host as the native connection.</summary>
@@ -19,6 +20,7 @@ public sealed class PostgresLibrary
         }
     }
 
+    /// <summary>Normalize IPv4-mapped addresses before testing network scope.</summary>
     internal static bool IsLocal(IPAddress ip)
     {
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
@@ -29,9 +31,12 @@ public sealed class PostgresLibrary
             || bytes[0] == 192 && bytes[1] == 168 || bytes[0] == 169 && bytes[1] == 254;
     }
 
+    /// <summary>Resolve the host before deciding whether to warn.</summary>
     public Task<bool> NeedsWarningAsync(CancellationToken token) =>
         NeedsWarningAsync(Dns.GetHostAddressesAsync, token);
 
+    /// <summary>Evaluate transport exposure across resolved addresses using an injectable
+    /// resolver.</summary>
     internal async Task<bool> NeedsWarningAsync(
         Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken token)
     {
@@ -42,10 +47,12 @@ public sealed class PostgresLibrary
         return addresses.Any(a => !IsLocal(a));
     }
 
+    /// <summary>Keep credentials out of diagnostic output.</summary>
     public override string ToString() => "PostgreSQL";
 
     // Only the dedicated preferences field can opt in to remembering a
     // server. Do not infer a safe address by stripping parts of a secret.
+    /// <summary>Reject passwords embedded in a persistent bookmark.</summary>
     public static void ValidateBookmark(string address)
     {
         var parsed = Parse(address);
@@ -55,6 +62,7 @@ public sealed class PostgresLibrary
             throw new ArgumentException("Do not save passwords in the library address", nameof(address));
     }
 
+    /// <summary>Separate the secret from the displayable address.</summary>
     public static (string Address, string? Password) SplitPassword(string address)
     {
         int start = address.IndexOf("://", StringComparison.Ordinal) + 3;
@@ -66,6 +74,7 @@ public sealed class PostgresLibrary
         return (address.Remove(colon, at - colon), Uri.UnescapeDataString(address[(colon + 1)..at]));
     }
 
+    /// <summary>Recombine a validated bookmark and its separately stored password.</summary>
     public static PostgresLibrary WithPassword(string address, string password)
     {
         ValidateBookmark(address);
@@ -76,8 +85,10 @@ public sealed class PostgresLibrary
         return Parse(address.Insert(at, ":" + Uri.EscapeDataString(password)));
     }
 
+    /// <summary>Parse TLS policy independently of the database name.</summary>
     private static string TlsMode(string policy)
     {
+        // Report malformed TLS options without echoing credentials.
         static ArgumentException Invalid() => new("Invalid PostgreSQL TLS options", "address");
         if (string.IsNullOrEmpty(policy)) return "prefer";
         string mode = "prefer";
@@ -113,12 +124,15 @@ public sealed class PostgresLibrary
         return mode;
     }
 
+    /// <summary>Check a supplied certificate path for invalid characters.</summary>
     private static bool ValidCertificatePath(string value) =>
         value.Length > 0 && !value.Any(char.IsControl) &&
         (value[0] == '/' || value.Length > 2 && char.IsLetter(value[0]) && value[1] == ':' && value[2] == '/');
 
+    /// <summary>Validate the URI before handing it to the engine.</summary>
     public static PostgresLibrary Parse(string address)
     {
+        // Keep malformed connection details out of errors.
         static ArgumentException Invalid() => new("Invalid PostgreSQL library address", "address");
         if (string.IsNullOrWhiteSpace(address) || address.Length > 8192 || address.Any(char.IsWhiteSpace)
             || address.Any(char.IsControl) || address.Contains('#') || address.Contains('\\')) throw Invalid();

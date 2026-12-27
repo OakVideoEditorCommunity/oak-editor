@@ -3,6 +3,7 @@ using Quercus;
 
 internal static class StillChecks
 {
+    /// <summary>Exercise still image placement, duration and rendering.</summary>
     internal static void Run(string file)
     {
         if (Path.GetFileName(file) == "size.png")
@@ -21,6 +22,7 @@ internal static class StillChecks
         if (FrameTime.Count(image.Length, fps) != 125 || FrameTime.Count(clip.End, fps) != 125)
             throw new Exception("Expected five seconds at the fixture's nominal 25 fps");
         bool alpha = Path.GetFileName(file) == "alpha.png";
+        // Measure the red signal in the still.
         void Red(ulong id, int frame)
         {
             var rgb = session.RenderAsync(id, new(frame, 25), 128, 72).GetAwaiter().GetResult().Pixels.Span;
@@ -46,6 +48,7 @@ internal static class StillChecks
         Console.WriteLine("STILL_OK " + Path.GetExtension(file));
     }
 
+    /// <summary>Check inserted image timing and geometry.</summary>
     private static void CheckPlacement(string path, int width, int height)
     {
         using var original = EditorSession.Create();
@@ -56,6 +59,7 @@ internal static class StillChecks
         var seq = copy.VideoSequences().Single().Id;
         var clip = copy.Tracks(seq).SelectMany(t => t.Blocks).Single(b => b.IsClip).Id;
         if (copy.StillExtent(clip) != (128, 72) || copy.StillExtent(seq) != null) throw new Exception("Still extent round-trip");
+        // Measure the visible image bounds.
         void Bounds(int w, int h, int divider = 1)
         {
             int x = width / divider, y = height / divider;
@@ -71,6 +75,7 @@ internal static class StillChecks
         }
         Bounds(128, 72);
         Bounds(128, 72, 2);
+        // Inspect the still clip's effect graph.
         EffectGraph Graph() => copy.Graph(seq, clip);
         var node = copy.InsertEffect(Graph(), "org.olivevideoeditor.Olive.transform");
         copy.SetParameter(Graph(), node, "scale_in", -1, "0.25 0.5");

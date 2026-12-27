@@ -18,6 +18,7 @@ internal sealed partial class Viewer
     internal ulong? OverlayEffect { get; private set; }
     internal event Action? OverlayIdle;
 
+    /// <summary>Check that a CPU image can back the interactive overlay.</summary>
     private bool ValidOverlayCpuFrame(Picture picture)
     {
         var frame = picture.Frame;
@@ -25,17 +26,20 @@ internal sealed partial class Viewer
             frame.Pixels.Length % 4 == 0 && (long)frame.Width * frame.Height == frame.Pixels.Length / 4;
     }
 
+    /// <summary>Determine whether the displayed frame has usable CPU pixels.</summary>
     private bool HasOverlayCpuFrame()
     {
         var picture = Volatile.Read(ref image);
         return picture != null && picture.Tag == tag && ValidOverlayCpuFrame(picture);
     }
 
+    /// <summary>Check prerequisites for entering interactive editing.</summary>
     internal bool CanBeginOverlay(Sequence target) =>
         HasOverlayCpuFrame() && plane.IsVisible && target.Id == Id && views.SelectedIndex == 0;
 
     internal bool OverlayFrameMissing => !HasOverlayCpuFrame();
 
+    /// <summary>Acquire the overlay session for the displayed clip.</summary>
     internal void BeginOverlay(EditorSession.Overlay control, Sequence target, Action done, Action onEdit, ulong effect)
     {
         overlay = control;
@@ -57,6 +61,7 @@ internal sealed partial class Viewer
         catch { EndOverlay(); throw; }
     }
 
+    /// <summary>Finish input before releasing the overlay session.</summary>
     internal void EndOverlay()
     {
         if (!EditingOverlay) return;
@@ -82,6 +87,7 @@ internal sealed partial class Viewer
     }
 
     private Cursor? cross;
+    /// <summary>Deliver the final pen event at the last known position.</summary>
     private void ReleasePen(EditorSession.Overlay control)
     {
         if (pen != null)
@@ -95,6 +101,7 @@ internal sealed partial class Viewer
         }
     }
 
+    /// <summary>Forward idle updates while interaction is active.</summary>
     internal void IdleOverlay()
     {
         if (transport.Active == this || !HasOverlayCpuFrame()) EndOverlay();
@@ -102,12 +109,14 @@ internal sealed partial class Viewer
         OverlayIdle?.Invoke();
     }
 
+    /// <summary>Request a fresh overlay presentation.</summary>
     private void RedrawOverlay()
     {
         try { DrawOverlay(); }
         catch (Exception error) { EndOverlay(); report(error.Message); }
     }
 
+    /// <summary>Composite the interactive layer over the displayed image.</summary>
     private void DrawOverlay()
     {
         if (overlay == null || background == null) return;
@@ -118,12 +127,14 @@ internal sealed partial class Viewer
         plane.RequestFrame();
     }
 
+    /// <summary>Map pointer coordinates from the scaled plane to image pixels.</summary>
     private Point Local(PointerEventArgs e)
     {
         var p = e.GetPosition(plane);
         return new(p.X * width / plane.Width, p.Y * height / plane.Height);
     }
 
+    /// <summary>Forward viewer gestures to the active overlay.</summary>
     private void AttachOverlayInput(Border screen)
     {
         surface = screen;
@@ -196,6 +207,7 @@ internal sealed partial class Viewer
         screen.KeyUp += (_, e) => OverlayKey(e, false);
     }
 
+    /// <summary>Translate keyboard input for the overlay session.</summary>
     private void OverlayKey(KeyEventArgs e, bool down)
     {
         if (overlay == null || !HasOverlayCpuFrame() || e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;

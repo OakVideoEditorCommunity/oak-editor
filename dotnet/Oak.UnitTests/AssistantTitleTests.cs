@@ -4,6 +4,7 @@ using Xunit;
 
 public sealed class AssistantTitleTests
 {
+    /// <summary>Preserve named works and requested outputs in Chinese titles.</summary>
     [Fact]
     public void KeepsChineseWorkTitleAndEveryRequestedTarget()
     {
@@ -12,6 +13,7 @@ public sealed class AssistantTitleTests
         Assert.Equal("《大学生挑战使用openKylin一周》采访快剪·预告片·片头", AssistantTitle.Summarize(prompt));
     }
 
+    /// <summary>Remove conversational framing from English requests.</summary>
     [Fact]
     public void SupportsEnglishTargetsWithoutCourtesies()
     {
@@ -20,12 +22,14 @@ public sealed class AssistantTitleTests
         Assert.Equal("《Open Source Week》interview quick cut·trailer·intro", AssistantTitle.Summarize(prompt));
     }
 
+    /// <summary>Avoid duplicate subjects from overlapping matches.</summary>
     [Fact]
     public void DoesNotRepeatOverlappingTargets()
     {
         Assert.Equal("采访快剪·预告片", AssistantTitle.Summarize("麻烦做一个采访快剪和预告片，谢谢"));
     }
 
+    /// <summary>Prefer descriptive subjects over local paths.</summary>
     [Fact]
     public void OmitsPathsWhenTargetsAreAvailable()
     {
@@ -36,6 +40,7 @@ public sealed class AssistantTitleTests
         Assert.DoesNotContain("secret", title, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Exclude filesystem details even without a subject.</summary>
     [Fact]
     public void OmitsPathsFromFallbackText()
     {
@@ -47,12 +52,14 @@ public sealed class AssistantTitleTests
             AssistantTitle.Summarize("Please color grade C:\\Users\\Alice\\private.mov and balance audio, thank you!"));
     }
 
+    /// <summary>Distinguish filenames from quoted works.</summary>
     [Fact]
     public void DoesNotTreatAPathAsAWorkTitle()
     {
         Assert.Equal("预告片", AssistantTitle.Summarize("请做成《/home/alice/private》的预告片"));
     }
 
+    /// <summary>Truncate only at text element boundaries.</summary>
     [Fact]
     public void TruncatesWithoutSplittingUnicodeTextElements()
     {
@@ -65,6 +72,7 @@ public sealed class AssistantTitleTests
         Assert.DoesNotContain('\uFFFD', title);
     }
 
+    /// <summary>Keep an unrecognized request usable as a short title.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

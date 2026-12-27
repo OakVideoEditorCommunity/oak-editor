@@ -31,6 +31,7 @@ public sealed unsafe partial class EditorSession
         ProbeWriterLease(() => ReadLibraryRevision(path, uuid),
             (revision, session, operation) => WriterLease(path, revision, session, "Oak", operation));
 
+    /// <summary>Probe writer ownership before starting a conflicting library operation.</summary>
     internal static WriterLeasePresence ProbeWriterLease(Func<LibraryRevision> readHead,
         Func<LibraryRevision, Guid, WriterOperation, BusyWriter?> lease)
     {

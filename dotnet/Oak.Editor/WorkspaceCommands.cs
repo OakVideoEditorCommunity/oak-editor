@@ -10,6 +10,7 @@ internal sealed partial class Workspace
     private double graphScale = 1;
     private WindowState beforeFullScreen;
 
+    /// <summary>Toggle the workspace window between fullscreen and normal display.</summary>
     private void ToggleFullScreen()
     {
         if (WindowState == WindowState.FullScreen) WindowState = beforeFullScreen;
@@ -20,6 +21,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Assemble the graph controls and editing surface.</summary>
     private Control GraphPanel()
     {
         var tools = Row(ActionButton("−", () => ZoomGraph(.8), Labels.GraphOut),
@@ -29,6 +31,7 @@ internal sealed partial class Workspace
         return new DockPanel { Children = { tools, graphScroll } };
     }
 
+    /// <summary>Adjust the graph scale around its current view.</summary>
     private void ZoomGraph(double factor)
     {
         center.Select(1);
@@ -40,8 +43,10 @@ internal sealed partial class Workspace
         if (factor == 0) graphScroll.Offset = default;
     }
 
+    /// <summary>Find commands in the active menu hierarchy.</summary>
     private IEnumerable<(string Name, MenuItem Command)> SearchCommands()
     {
+        // Traverse nested menu items and collect matching commands.
         IEnumerable<(string Name, MenuItem Command)> Walk(MenuItem group, string prefix)
         {
             foreach (var command in group.Items.OfType<MenuItem>())
@@ -64,17 +69,19 @@ internal sealed partial class Workspace
         foreach (var item in Walk(group, $"{group.Header}")) yield return item;
     }
 
+    /// <summary>Open command search from the workspace.</summary>
     private void ShowCommands() => ShowCommands(null);
 
+    /// <summary>Present command search with the supplied initial state.</summary>
     private void ShowCommands(MenuItem? only)
     {
         var search = new TextBox { PlaceholderText = Labels.ActionSearch };
         var list = new StackPanel { Spacing = 2 };
-        var dialog = new Window { Title = Labels.ActionSearch, Width = 440, Height = 420,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Oak.Views.CommandPaletteView { DataContext = new Oak.Views.DialogHeading(Labels.ActionSearch) };
         DockPanel.SetDock(search, Dock.Top);
-        dialog.Content = new DockPanel { Margin = new Thickness(10), Children =
-            { search, new ScrollViewer { Content = list } } };
+        dialog.LayoutRoot.Children.Insert(0, search);
+        dialog.Scroller.Content = list;
+        // Update matches after the query changes.
         void Filter()
         {
             list.Children.Clear();

@@ -18,6 +18,7 @@ internal sealed class WaveLayer(ScrollViewer scroll) : Control
     internal int Columns { get; private set; }
     internal int Extractions => cache.Extractions;
 
+    /// <summary>Drop waveform entries from the previous timeline.</summary>
     internal void Reset(double pixelsPerSecond)
     {
         scale = pixelsPerSecond;
@@ -26,18 +27,22 @@ internal sealed class WaveLayer(ScrollViewer scroll) : Control
         Columns = 0;
     }
 
+    /// <summary>Register audio for waveform display.</summary>
     internal void Add(WaveClip clip) => clips.Add(clip);
     private Task worker = Task.CompletedTask;
+    /// <summary>Cancel pending peak requests.</summary>
     internal void Stop()
     {
         closing.Cancel();
         worker.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();
     }
 
+    /// <summary>Check peak coverage against the visible timeline.</summary>
     private bool Visible(WaveClip clip) => clip.X < scroll.Offset.X + scroll.Viewport.Width &&
         clip.X + clip.Width > scroll.Offset.X && clip.Y + 50 > scroll.Offset.Y &&
         clip.Y < scroll.Offset.Y + scroll.Viewport.Height;
 
+    /// <summary>Schedule missing waveform data.</summary>
     internal void Refresh()
     {
         revision++;
@@ -45,6 +50,7 @@ internal sealed class WaveLayer(ScrollViewer scroll) : Control
         if (!running && !closing.IsCancellationRequested) _ = RefreshAsync();
     }
 
+    /// <summary>Load peaks without publishing results for stale entries.</summary>
     private async Task RefreshAsync()
     {
         running = true;
@@ -79,6 +85,7 @@ internal sealed class WaveLayer(ScrollViewer scroll) : Control
         finally { running = false; }
     }
 
+    /// <summary>Draw waveforms clipped to their lanes.</summary>
     public override void Render(DrawingContext context)
     {
         Columns = 0;
@@ -110,11 +117,13 @@ internal sealed class WaveCache
     private readonly Dictionary<Key, int> deferred = [];
     internal int Extractions { get; private set; }
 
+    /// <summary>Read peak data for the requested interval.</summary>
     internal Waveform? Read(string path, CancellationToken token, int budget = Limit)
     {
         try
         {
             var file = new FileInfo(path);
+            // Identify the source version used by the cache.
             Key Stamp() => new(path, file.Length, file.LastWriteTimeUtc);
             var key = Stamp();
             if (data.TryGetValue(key, out var hit)) return hit?.Count > budget ? null : hit;

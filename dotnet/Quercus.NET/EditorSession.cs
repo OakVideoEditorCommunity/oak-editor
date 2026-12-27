@@ -5,7 +5,9 @@ namespace Quercus;
 
 internal sealed class SessionHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Own the native editing session through a safe handle.</summary>
     internal SessionHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Release the session through its matching native destructor.</summary>
     protected override bool ReleaseHandle()
     {
         Native.editor_release(handle);
@@ -15,7 +17,9 @@ internal sealed class SessionHandle : SafeHandleZeroOrMinusOneIsInvalid
 
 internal sealed class ProjectHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Retain a project independently of a managed session wrapper.</summary>
     internal ProjectHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Release the retained native project reference.</summary>
     protected override bool ReleaseHandle()
     {
         Native.project_release(handle);
@@ -34,6 +38,7 @@ public sealed unsafe partial class EditorSession : IDisposable
     private static readonly UTF8Encoding Utf8 = new(false, true);
     public int VersionInfo { get; }
 
+    /// <summary>Bind project access and session lifetime to the creating thread.</summary>
     private EditorSession(nint address, int versionInfo)
     {
         if (address == 0) throw new InvalidDataException($"Cannot open project ({versionInfo})");
@@ -64,6 +69,7 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Normalize the working space used by imported projects.</summary>
     private void NormalizeWorkingColorSpace()
     {
         string working = Utf8.GetString(ColorSetting("workingcolorspace"u8, "acescg"u8)).ToLowerInvariant();
@@ -76,8 +82,10 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Create an editor for a fresh project.</summary>
     public static EditorSession Create() => new(Native.editor_new(), 0);
 
+    /// <summary>Open the supplied project under an editor session.</summary>
     public static EditorSession Open(string path)
     {
         var bytes = Utf8.GetBytes(Path.GetFullPath(path));
@@ -89,18 +97,21 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Require the thread that created the session.</summary>
     private void CheckThread()
     {
         if (owner != Environment.CurrentManagedThreadId)
             throw new InvalidOperationException("Access from another thread");
     }
 
+    /// <summary>Reject cross-thread access and use after disposal.</summary>
     private void CheckAccess()
     {
         CheckThread();
         ObjectDisposedException.ThrowIf(session.IsClosed, this);
     }
 
+    /// <summary>Close the session and its associated native resources on the owning thread.</summary>
     public void Dispose()
     {
         CheckThread();
@@ -109,6 +120,7 @@ public sealed unsafe partial class EditorSession : IDisposable
         session.Dispose();
     }
 
+    /// <summary>Persist the current native project to the requested path.</summary>
     public void Save(string path)
     {
         CheckAccess();
@@ -120,9 +132,11 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Create a sequence using the engine defaults.</summary>
     public ulong CreateSequence(string name) =>
         RunEdit(EditOperation.CreateSequence, default, name).primary;
 
+    /// <summary>Set the destination for commands that act on the active sequence.</summary>
     public void SelectSequence(ulong id)
     {
         CheckAccess();
@@ -140,6 +154,7 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Apply video format settings to the selected sequence.</summary>
     public void SetVideoFormat(ulong id, int width, int height, int numerator, int denominator)
     {
         CheckAccess();
@@ -151,6 +166,7 @@ public sealed unsafe partial class EditorSession : IDisposable
             new Rational(numerator, denominator), hasVideo && IsInterlaced(id)));
     }
 
+    /// <summary>Read the field mode for the requested sequence.</summary>
     private bool IsInterlaced(ulong id) => Native.sequence_interlaced(project, id) switch
     {
         0 => false,
@@ -158,6 +174,7 @@ public sealed unsafe partial class EditorSession : IDisposable
         _ => throw new InvalidDataException("Missing scan mode")
     };
 
+    /// <summary>Decode a node’s display label from native text.</summary>
     private string NodeLabel(ulong id)
     {
         int length = Native.node_label(project, id, null, 0);
@@ -172,14 +189,17 @@ public sealed unsafe partial class EditorSession : IDisposable
     // Undo detaches an item from its folder but leaves the node alive for redo.
     public sealed record BinEntry(ulong Id, ulong? Parent, string? Folder);
 
+    /// <summary>List project entries with their bin membership.</summary>
     public IReadOnlyList<BinEntry> BinEntries()
     {
         CheckAccess();
         return WalkBin().ToList();
     }
 
+    /// <summary>Enumerate item IDs independently of display names.</summary>
     private IEnumerable<ulong> BinItems() => WalkBin().Select(item => item.Id);
 
+    /// <summary>Traverse nested folders while retaining the enclosing bin.</summary>
     private IEnumerable<BinEntry> WalkBin()
     {
         ulong root = Native.project_root(project);
@@ -198,6 +218,7 @@ public sealed unsafe partial class EditorSession : IDisposable
         }
     }
 
+    /// <summary>Supply workstation-specific path mappings to the native project.</summary>
     public static void SetPathMappings(string json)
     {
         var bytes = Utf8.GetBytes(json);
@@ -206,6 +227,7 @@ public sealed unsafe partial class EditorSession : IDisposable
                 throw new ArgumentException("Invalid path mappings", nameof(json));
     }
 
+    /// <summary>Rewrite a common source root while preserving relative media names.</summary>
     public void RelocatePathPrefix(string source, string target)
     {
         CheckAccess();
@@ -216,6 +238,7 @@ public sealed unsafe partial class EditorSession : IDisposable
                 throw new IOException("No media paths matched the selected prefix");
     }
 
+    /// <summary>Collect source paths for relocation or missing-media checks.</summary>
     public IReadOnlyList<string> FootagePaths()
     {
         CheckAccess();
@@ -228,6 +251,7 @@ public sealed unsafe partial class EditorSession : IDisposable
     }
 
     // Legacy projects may contain sequences not mounted under the root folder.
+    /// <summary>Enumerate video sequences and their format metadata.</summary>
     public IReadOnlyList<Sequence> VideoSequences()
     {
         CheckAccess();

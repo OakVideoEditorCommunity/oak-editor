@@ -6,7 +6,9 @@ namespace Quercus;
 
 internal sealed class DecoderHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Adopt the decoder pointer returned by Quercus.</summary>
     internal DecoderHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Close the native decoder once.</summary>
     protected override bool ReleaseHandle()
     {
         Native.codec_decoder_release(handle);
@@ -16,7 +18,9 @@ internal sealed class DecoderHandle : SafeHandleZeroOrMinusOneIsInvalid
 
 internal sealed class OptionsHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Own the frame retrieval options independently of the decoder.</summary>
     internal OptionsHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Release the native retrieval parameters.</summary>
     protected override bool ReleaseHandle()
     {
         Native.codec_retrieve_params_release(handle);
@@ -26,7 +30,9 @@ internal sealed class OptionsHandle : SafeHandleZeroOrMinusOneIsInvalid
 
 internal sealed class FrameHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Take ownership of a decoded frame reference.</summary>
     internal FrameHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Return the frame to the native codec.</summary>
     protected override bool ReleaseHandle()
     {
         Native.codec_frame_release(handle);
@@ -41,6 +47,7 @@ public sealed unsafe class VideoDecoder : IDisposable
     private readonly OptionsHandle options;
     private readonly object gate = new();
 
+    /// <summary>Open the selected stream and prepare reusable retrieval options.</summary>
     public VideoDecoder(string path, int streamIndex = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(streamIndex);
@@ -58,6 +65,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         }
     }
 
+    /// <summary>Serialize decoder access and return an independently owned floating-point frame.</summary>
     public VideoFrame DecodeRgbaFloat(Rational time)
     {
         lock (gate)
@@ -69,6 +77,7 @@ public sealed unsafe class VideoDecoder : IDisposable
         }
     }
 
+    /// <summary>Release retrieval options and decoder under the decode lock.</summary>
     public void Dispose()
     {
         lock (gate)
@@ -88,6 +97,7 @@ public sealed unsafe class VideoFrame : IDisposable
     public int Height { get; }
     public int StrideBytes { get; }
 
+    /// <summary>Validate the decoded frame layout before exposing any pixels.</summary>
     internal VideoFrame(nint address)
     {
         frame = new(address);
@@ -107,6 +117,8 @@ public sealed unsafe class VideoFrame : IDisposable
         catch { frame.Dispose(); throw; }
     }
 
+    /// <summary>Borrow pixel storage only for the duration of the callback and supply the row
+    /// stride.</summary>
     public void ReadPixels(ReadOnlySpanAction<float, int> read)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -119,5 +131,6 @@ public sealed unsafe class VideoFrame : IDisposable
         finally { if (added) frame.DangerousRelease(); }
     }
 
+    /// <summary>Release the decoded frame after the final pixel reader.</summary>
     public void Dispose() => frame.Dispose();
 }

@@ -3,6 +3,7 @@ using Xunit;
 
 public class AudioControlTests
 {
+    /// <summary>Check the audio controls exposed by the catalog.</summary>
     [Fact]
     public void AudioCatalog()
     {

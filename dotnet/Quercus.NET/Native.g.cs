@@ -62,6 +62,7 @@ public enum EditOperation : uint
     SetClipsLinked = 33,
     MoveClipWithLinks = 32,
     TrimClip = 25,
+    DeleteProxy = 69,
     SetProxyEnabled = 70,
     EffectInsert = 54,
     EffectMove = 56,
@@ -757,6 +758,8 @@ internal static unsafe partial class Native
     internal static partial void editor_release(nint session);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_project")]
     internal static partial nint editor_project(SessionHandle session);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_import_sequences")]
+    internal static partial ulong editor_import_sequences(SessionHandle session, SessionHandle source, ulong parent, byte* name, nuint name_len);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_save_to_bytes")]
     internal static partial int editor_save_to_bytes(SessionHandle session, byte* buf, nuint cap);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_project_load_from_bytes")]
@@ -779,6 +782,8 @@ internal static unsafe partial class Native
     internal static partial ulong editor_current_sequence(SessionHandle session);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_set_current_sequence")]
     internal static partial byte editor_set_current_sequence(SessionHandle session, ulong id);
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_multicam_connected_sequence")]
+    internal static partial ulong editor_multicam_connected_sequence(SessionHandle session, ulong clip);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_captions_v1")]
     internal static partial int editor_captions_v1(SessionHandle session, ulong sequence, byte* buf, nuint buf_len);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_editor_replace_captions_v1")]

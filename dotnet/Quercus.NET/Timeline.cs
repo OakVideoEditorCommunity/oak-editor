@@ -14,6 +14,7 @@ public sealed record TimelineBlock(ulong Id, string Name, Rational Start, Ration
     public bool Enabled { get; init; }
     public VideoSource? Video { get; init; }
     public AudioSource? Audio { get; init; }
+    /// <summary>Test strict interior membership so a cut at an existing edge does nothing.</summary>
     internal bool Spans(Rational point) => IsClip &&
         (Int128)Start.Numerator * point.Denominator < (Int128)point.Numerator * Start.Denominator &&
         (Int128)End.Numerator * point.Denominator > (Int128)point.Numerator * End.Denominator;
@@ -23,6 +24,7 @@ public sealed record TimelineTrack(ulong Id, TrackMedia Media, int Index, IReadO
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Validate project name text before passing it to native storage.</summary>
     public void SetProjectName(string name)
     {
         CheckAccess();
@@ -39,6 +41,7 @@ public sealed unsafe partial class EditorSession
         get
         {
             CheckAccess();
+            // Read the project name using the native two-pass buffer convention.
             int Read(byte* p, nuint n)
             {
                 fixed (byte* key = "projectname"u8)
@@ -91,6 +94,7 @@ public sealed unsafe partial class EditorSession
                         if (picture) video = new(footage, path, Native.block_media_in(project, block), shape.width, shape.height);
                         if (sound)
                         {
+                            // Convert rational timeline positions to seconds for display.
                             static double Seconds(Rational t) => (double)t.Numerator / t.Denominator;
                             audio = new(path, Seconds(Native.block_media_in(project, block)), Seconds(end) - Seconds(start),
                                 Native.block_speed(project, block), Native.block_reversed(project, block) != 0);
@@ -135,6 +139,7 @@ public sealed unsafe partial class EditorSession
         return tracks;
     }
 
+    /// <summary>Add a media track to the active sequence and return its ID.</summary>
     public ulong AddTrack(TrackMedia media)
     {
         if (media is not (TrackMedia.Video or TrackMedia.Audio))
@@ -142,6 +147,7 @@ public sealed unsafe partial class EditorSession
         return RunEdit(EditOperation.AddTrack, new() { kind = (int)media }, "").primary;
     }
 
+    /// <summary>Map the requested track switch to the corresponding native command.</summary>
     public void SetTrack(ulong track, TrackSwitch control, bool value)
     {
         var op = control switch
@@ -154,6 +160,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(op, new() { a = track, enabled = value ? (byte)1 : (byte)0 }, "");
     }
 
+    /// <summary>Resolve and validate selected clips before applying the shared action.</summary>
     public void EditClips(ulong sequence, ulong[] selected, ClipAction action)
     {
         var available = AvailableClips(sequence);
@@ -191,11 +198,13 @@ public sealed unsafe partial class EditorSession
         return ResolveClipLinks(AvailableClips(sequence), selected.Distinct().ToArray());
     }
 
+    /// <summary>Index clip identity together with its enclosing track lock.</summary>
     private Dictionary<ulong, (TimelineBlock Block, bool Locked)> AvailableClips(ulong sequence) =>
         Tracks(sequence).Where(t => t.Media != TrackMedia.Subtitle)
             .SelectMany(t => t.Blocks.Where(b => b.IsClip).Select(b => (Block: b, Locked: t.Locked)))
             .ToDictionary(x => x.Block.Id);
 
+    /// <summary>Determine whether the selected blocks support linking or unlinking.</summary>
     private ClipLinkSelection ResolveClipLinks(
         IReadOnlyDictionary<ulong, (TimelineBlock Block, bool Locked)> available, ulong[] requested)
     {
@@ -226,6 +235,7 @@ public sealed unsafe partial class EditorSession
         return new(ClipLinkAction.Link, false, requested, "Selection mixes linked and unlinked clips");
     }
 
+    /// <summary>Enumerate linked block IDs while the session owns project access.</summary>
     public IReadOnlyList<ulong> LinkedBlocks(ulong block)
     {
         CheckAccess();
@@ -262,6 +272,7 @@ public sealed unsafe partial class EditorSession
         return clips.Length + after.Tracks.Sum(t => t.Cues.Count) - before.Tracks.Sum(t => t.Cues.Count);
     }
 
+    /// <summary>Split a pinned set of clip IDs at one common frame.</summary>
     private int SplitSelected(ulong[] clips, long frame)
     {
         if (clips.Length == 0) return 0;
@@ -273,6 +284,7 @@ public sealed unsafe partial class EditorSession
         return clips.Length;
     }
 
+    /// <summary>Collect clips from eligible target tracks for a playhead operation.</summary>
     public static ulong[] TargetClips(IEnumerable<TimelineTrack> tracks, IReadOnlySet<ulong> targets, Rational point) =>
         tracks.Where(t => t.Media != TrackMedia.Subtitle && !t.Locked && targets.Contains(t.Id))
             .SelectMany(t => t.Blocks).Where(b => b.Spans(point)).Select(b => b.Id).ToArray();

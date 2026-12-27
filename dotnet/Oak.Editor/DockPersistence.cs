@@ -5,8 +5,10 @@ internal sealed partial class Panels
 {
     private int[] Counts => targets.Select(group => group.original.Count).ToArray();
 
+    /// <summary>Serialize panel membership and layout for the next workspace.</summary>
     internal void SaveGroups(string file)
     {
+        // Capture one group without retaining its controls.
         DockTab[] Snapshot(Panels group)
         {
             return group.order.Select(tab =>
@@ -23,9 +25,11 @@ internal sealed partial class Panels
 
     // Reparent tabs only after validating the whole snapshot. Open new windows
     // last, once the owner is visible, so native previews have a live surface.
+    /// <summary>Restore known panels from saved groups.</summary>
     internal void LoadGroups(string file)
     {
         var layout = DockLayout.Load(file, Counts);
+        // Map stored panel identities back to live controls.
         Tab Resolve(DockTab entry) => targets[entry.Home].original[entry.Panel];
         ResetGroups();
         try
@@ -57,6 +61,7 @@ internal sealed partial class Panels
 
 internal sealed partial class Workspace
 {
+    /// <summary>Locate persisted dock state and keep smoke runs independent of user preferences.</summary>
     private static void DockState(Action<string> action, bool load)
     {
         if (App.Smoke) return;

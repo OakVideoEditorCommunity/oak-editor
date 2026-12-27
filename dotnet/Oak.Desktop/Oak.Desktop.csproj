@@ -9,6 +9,8 @@
     <OutputType>Exe</OutputType>
     <DefineConstants>$(DefineConstants);OAK_DESKTOP</DefineConstants>
     <PublishAot>true</PublishAot>
+    <!-- Keep ordinary desktop builds RID-neutral. Publish supplies the target RID explicitly. -->
+    <UseDefaultPublishRuntimeIdentifier Condition="'$(_IsPublishing)' != 'true'">false</UseDefaultPublishRuntimeIdentifier>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -26,9 +28,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <AvaloniaXaml Include="../Oak.Editor/Views/*.axaml" Link="Views/%(Filename)%(Extension)" />
     <Compile Include="../Oak.Editor/*.cs" Exclude="../Oak.Editor/Wayland.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64'">
     <LinkerArg Include="-Wl,-sectcreate,__TEXT,__info_plist,$(MSBuildProjectDirectory)/Info.plist" />
   </ItemGroup>
+  <Import Project="../Oak.Effects/Workspace.props" />
 </Project>

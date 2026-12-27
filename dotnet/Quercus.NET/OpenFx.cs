@@ -18,6 +18,7 @@ public sealed unsafe partial class EditorSession
     /// can terminate the editor. This uses the same render/decode threads as the worker mode.</summary>
     public static int EnableOpenFxInProcess() => StartOpenFx(null);
 
+    /// <summary>Start the selected OpenFX host once and report the discovery result.</summary>
     private static int StartOpenFx(string? worker)
     {
         if (OpenFxEnabled)
@@ -54,6 +55,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Append discovered plug-in descriptors only while OpenFX is enabled.</summary>
     private static void AddOpenFx(List<EffectType> types)
     {
         if (!OpenFxEnabled) return;
@@ -72,6 +74,8 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Publish sequence properties so plug-ins see the active project’s geometry and
+    /// timing.</summary>
     public double PublishOpenFxProject(ulong? sequence)
     {
         CheckAccess();
@@ -88,11 +92,14 @@ public sealed unsafe partial class EditorSession
         return m.effect_duration;
     }
 
+    /// <summary>Expose the playhead and duration to time-aware plug-ins in seconds.</summary>
     public static void PublishOpenFxTime(double seconds, double duration)
     {
         if (OpenFxEnabled) Native.ofx_set_viewer_time(seconds, 0, duration);
     }
 
+    /// <summary>Consume a pending plug-in seek once, distinguishing no request from a seek to
+    /// zero.</summary>
     public static double? TakeOpenFxSeek()
     {
         double time;
@@ -110,12 +117,15 @@ public sealed unsafe class OpenFxRender
         private static readonly SemaphoreSlim slot = new(1, 1);
         private readonly bool held;
 
+        /// <summary>Serialize plug-in work through a cancellable slot only when the host is
+        /// active.</summary>
         internal Lease(CancellationToken cancel)
         {
             held = EditorSession.OpenFxEnabled;
             if (held) slot.Wait(cancel);
         }
 
+        /// <summary>Return the shared slot only if this lease acquired it.</summary>
         public void Dispose()
         {
             if (held) slot.Release();
@@ -129,18 +139,23 @@ public sealed unsafe class OpenFxRender
     public long ElapsedMilliseconds => Environment.TickCount64 - started;
     private volatile bool cancelled;
 
+    /// <summary>Create render state privately so a scope controls when it becomes cancellable.</summary>
     private OpenFxRender() { }
 
     internal readonly struct Scope
     {
         private readonly OpenFxRender? render;
 
+        /// <summary>Publish an active render for progress and cancellation when OpenFX
+        /// participates.</summary>
         internal Scope(bool enabled)
         {
             render = enabled ? new OpenFxRender() : null;
             if (enabled) Volatile.Write(ref current, render);
         }
 
+        /// <summary>Detach under the cancellation lock before interpreting the render’s final
+        /// status.</summary>
         internal void Finish()
         {
             // Detach under the same lock as Cancel before deciding whether to deliver the frame.
@@ -150,10 +165,12 @@ public sealed unsafe class OpenFxRender
         }
     }
 
+    /// <summary>Install the managed progress callback at the native ABI boundary.</summary>
     internal static void Register() => Native.ofx_set_progress_handler(&Update, null, 0);
 
     // The worker sends updates without an end event. Viewer owns the lifetime under renderLock.
     // Avoid allocation, blocking, plugin string lifetimes and UI access on the IPC reader.
+    /// <summary>Report native progress and return the current cancellation decision.</summary>
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     private static byte Update(byte* label, byte* message, double value, nint data)
     {
@@ -165,6 +182,7 @@ public sealed unsafe class OpenFxRender
 
     public static OpenFxRender? Active => Volatile.Read(ref current) is { Fraction: >= 0 } render ? render : null;
     public double Fraction => Volatile.Read(ref fraction);
+    /// <summary>Reject late cancellation after a different render has taken ownership.</summary>
     public bool Cancel()
     {
         lock (gate)

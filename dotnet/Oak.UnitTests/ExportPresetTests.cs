@@ -3,6 +3,7 @@ using Xunit;
 
 public class ExportPresetTests
 {
+    /// <summary>Match the container to the export preset.</summary>
     [Theory]
     [InlineData(ExportPreset.H264, ".mp4")]
     [InlineData(ExportPreset.Wave, ".wav")]
@@ -14,6 +15,7 @@ public class ExportPresetTests
     public void UsesMatchingContainer(ExportPreset preset, string extension) =>
         Assert.Equal(extension, EditorSession.ExportExtension(preset));
 
+    /// <summary>Check numeric IDs against the native encoder contract.</summary>
     [Theory]
     [InlineData(ExportPreset.H264, 2, 1, 12)]
     [InlineData(ExportPreset.Wave, 7, 1, 13)]
@@ -25,6 +27,7 @@ public class ExportPresetTests
     public void UsesQuercusFormatAndCodecIds(ExportPreset preset, int format, int videoCodec, int audioCodec) =>
         Assert.Equal((format, videoCodec, audioCodec), EditorSession.ExportCodecs(preset));
 
+    /// <summary>Keep stored preset indexes stable.</summary>
     [Fact]
     public void EnumerationPreservesExistingPresetIndexes()
     {
@@ -36,6 +39,7 @@ public class ExportPresetTests
         Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6 }, Enum.GetValues<ExportPreset>().Select(preset => (int)preset));
     }
 
+    /// <summary>Include the trailing NUL in native path capacity.</summary>
     [Fact]
     public void PathLimitCountsEncodedBytesAndReservesTheTerminator()
     {
@@ -47,6 +51,7 @@ public class ExportPresetTests
         Assert.Throws<ArgumentException>(() => EditorSession.ExportPath(""));
     }
 
+    /// <summary>Reject undefined presets.</summary>
     [Fact]
     public void RejectsUnknownPreset() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => EditorSession.ExportExtension((ExportPreset)99));

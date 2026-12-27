@@ -6,8 +6,10 @@ using Quercus;
 
 internal sealed partial class TimelineView
 {
+    /// <summary>Exercise selection across targeted tracks.</summary>
     internal static void VerifyTargetSelection()
     {
+        // Build a track for the selection fixture.
         static TimelineTrack Track(ulong id, TrackMedia media, bool locked = false) =>
             new(id, media, (int)id, [new TimelineBlock(100 + id, $"target-{id}", new(0, 1), new(10, 1), true)],
                 locked, false, false);
@@ -46,6 +48,7 @@ internal sealed partial class TimelineView
         Console.WriteLine("TIMELINE_TARGET_UNIT_OK");
     }
 
+    /// <summary>Check header alignment after deleting a lane.</summary>
     internal void VerifyTrackAlignmentAfterRemoval()
     {
         var view = new TimelineView(project, _ => { }, new(), new(), new(), new(), new());
@@ -66,9 +69,11 @@ internal sealed partial class TimelineView
             }).ToArray();
             var remaining = tracks.Take(3).ToArray();
 
+            // Read the vertical coordinate in a common space.
             static double Y(Control control, Visual relative) => control.TranslatePoint(default, relative)?.Y
                 ?? throw new Exception("Timeline layout coordinate unavailable");
             double bodyTop = 0;
+            // Compare lane and header positions.
             void Check(string stage, IReadOnlyList<TimelineTrack> rows)
             {
                 host.UpdateLayout();
@@ -94,6 +99,7 @@ internal sealed partial class TimelineView
                         throw new Exception($"Timeline row alignment {stage}, track={track.Id}: header={headerTop}, clip={clipTop}");
                 }
             }
+            // Scroll both views through the timeline handler.
             void Scroll(double requested, string stage, IReadOnlyList<TimelineTrack> rows)
             {
                 double maximum = Math.Max(0, view.scroll.Extent.Height - view.scroll.Viewport.Height);

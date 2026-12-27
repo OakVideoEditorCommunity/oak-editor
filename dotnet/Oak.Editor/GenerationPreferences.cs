@@ -28,6 +28,7 @@ internal sealed partial class Workspace
         public Button Browse { get; }
         public TextBox Workflow => workflow;
 
+        /// <summary>Build controls for a single media generation profile.</summary>
         public GenerationProfileForm(GenerationProfile? initial, bool video,
             Func<string, string, string, string> text, string prefix, string title)
         {
@@ -148,6 +149,7 @@ internal sealed partial class Workspace
             enabled.IsCheckedChanged += (_, _) => fields.IsEnabled = enabled.IsChecked == true;
             fields.IsEnabled = enabled.IsChecked == true;
             UpdateProvider();
+            // Refresh provider-specific fields when the adapter changes.
             void UpdateProvider()
             {
                 string selected = provider.SelectedItem as string ?? "openai";
@@ -184,6 +186,7 @@ internal sealed partial class Workspace
 
         public Control Content { get; }
 
+        /// <summary>Read pending changes without saving credentials.</summary>
         public GenerationProfile? Draft()
         {
             if (enabled.IsChecked != true) return null;
@@ -199,6 +202,7 @@ internal sealed partial class Workspace
 
         // Defaults use native roots for both media types; saved profiles keep their stored URLs,
         // including legacy OpenAI-compatible roots.
+        /// <summary>Suggest the service root for the selected adapter.</summary>
         private static string DefaultGenerationBaseUrl(string provider, bool video) => provider switch
         {
             "openai" => "https://api.openai.com/v1",
@@ -213,6 +217,7 @@ internal sealed partial class Workspace
             _ => ""
         };
 
+        /// <summary>Suggest a model for the provider and media kind.</summary>
         private static string DefaultGenerationModel(string provider, bool video) => provider switch
         {
             "runway" => video ? "gen4.5" : "gen4_image",
@@ -223,8 +228,10 @@ internal sealed partial class Workspace
         };
     }
 
+    /// <summary>Create separate image and video profile editors.</summary>
     private (GenerationProfileForm Image, GenerationProfileForm Video, GenerationSettings Initial) CreateGenerationForms()
     {
+        // Resolve labels from the active language.
         string T(string key, string zh, string en) => Labels.Translate(key, Local(zh, en));
         var initial = App.Smoke ? new GenerationSettings(null, null) : GenerationStore.Load(OakPaths.Current);
         var image = new GenerationProfileForm(initial.Image, false, T,
@@ -234,6 +241,7 @@ internal sealed partial class Workspace
         return (image, video, initial);
     }
 
+    /// <summary>Let the user select a local generation workflow.</summary>
     private void GenerationWorkflowPicker(Window dialog, GenerationProfileForm form, TextBlock error)
     {
         form.Browse.Click += async (_, _) =>

@@ -9,6 +9,7 @@ namespace Oak.Application;
 public readonly record struct AssistantPreview(ulong Viewer, long Index, Rational Rate, int Width, int Height)
 {
     public int BatchSize { get; init; } = 1;
+    public int? RequestBudgetMiB { get; init; }
 }
 
 /// <summary>A short-lived capability for one prompt, bound to one live sequence.
@@ -24,11 +25,14 @@ public sealed partial class AutonomousTools
     private sealed record Tool(string Description, JsonObject Schema, bool Writes, Func<JsonObject, JsonObject> Run);
     private long revision;
     private readonly Stack<long> undoable = new();
+    /// <summary>Reuse this registry only while its media and effect visibility match the current
+    /// grants.</summary>
     internal bool Matches(bool shareMedia, bool shareNodes) => media == shareMedia && nodes == shareNodes;
     public int Applied { get; private set; }
     internal ulong SequenceId => sequence.Id;
     public event Action<string>? Edited;
 
+    /// <summary>Bind editing tools to the current document and sequence.</summary>
     public AutonomousTools(ProjectDocument document, Sequence sequence, bool media, bool nodes,
         Func<bool>? current = null, Action<Action>? apply = null)
     {
@@ -41,15 +45,19 @@ public sealed partial class AutonomousTools
         revision = document.Revision;
         previous = Snapshot();
         RegisterTimeline();
+        RegisterBin();
         RegisterClips();
         RegisterTitles();
         RegisterEffects();
+        RegisterCompositions();
         RegisterSound();
     }
 
+    /// <summary>Associate one advertised tool with its execution callback.</summary>
     private void Register(string name, string description, string schema, bool writes, Func<JsonObject, JsonObject> run) =>
         tools.Add(name, new(description, JsonNode.Parse(schema)!.AsObject(), writes, run));
 
+    /// <summary>Return the function descriptions for the current tool registry.</summary>
     public JsonArray OpenAITools()
     {
         var result = new JsonArray();
@@ -61,12 +69,14 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Verify the edit target still belongs to the active document.</summary>
     public void CheckCurrent()
     {
         if (!LiveSequence().Equals(sequence) || revision != document.Revision || uncertainWrite)
             throw new InvalidOperationException("Sequence changed during editing");
     }
 
+    /// <summary>Dispatch a named call using its declared argument contract.</summary>
     public JsonObject Call(string name, JsonObject args)
     {
         CheckCurrent();
@@ -76,6 +86,8 @@ public sealed partial class AutonomousTools
         return Write(name, () => tool.Run(args));
     }
 
+    /// <summary>Check the revision inside the edit callback and retain undo ownership only for a single new
+    /// history entry.</summary>
     private JsonObject Write(string name, Func<JsonObject> edit)
     {
         JsonObject? result = null;
@@ -86,6 +98,8 @@ public sealed partial class AutonomousTools
             try { result = edit(); }
             catch
             {
+                // A tool can throw after committing a change. Retrying it against the old snapshot
+                // could repeat the edit, so check the document and undo cursor before unwinding.
                 uncertainWrite = document.Revision != revision || EditHistory.Position != before;
                 throw;
             }
@@ -107,8 +121,10 @@ public sealed partial class AutonomousTools
 
     // Validate the wire representation before looking up native objects. In
     // particular, optional fields sent with an explicit null are not defaults.
+    /// <summary>Validate arguments before invoking the registered operation.</summary>
     private static void Validate(JsonObject schema, JsonObject args)
     {
+        // Use a consistent invalid-argument failure across tool handlers.
         static JsonException Invalid() => new("Invalid tool arguments");
         if (schema["required"] is JsonArray required && required.Any(k => !args.ContainsKey(k!.GetValue<string>())))
             throw Invalid();
@@ -139,13 +155,16 @@ public sealed partial class AutonomousTools
         }
     }
 
+    /// <summary>Read a numeric tool argument under its field constraints.</summary>
     private static double Number(JsonNode value) => value.GetValueKind() == JsonValueKind.Number &&
         double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) &&
         double.IsFinite(n) ? n : throw new JsonException("Invalid number");
 
+    /// <summary>Resolve a project identifier without rounding it through a floating-point value.</summary>
     private static ulong Id(JsonObject args, string key) =>
         ulong.Parse(args[key]!.GetValue<string>(), NumberStyles.None, CultureInfo.InvariantCulture);
 
+    /// <summary>Convert tool time in seconds to a frame on the bound sequence.</summary>
     private long Frame(JsonObject args, string key)
     {
         var seconds = Number(args[key]!);
@@ -154,6 +173,7 @@ public sealed partial class AutonomousTools
             sequence.FrameRate.Denominator, MidpointRounding.AwayFromZero));
     }
 
+    /// <summary>Resolve the preview target against the media or sequence requested by the model.</summary>
     internal AssistantPreview ResolvePreview(JsonObject args)
     {
         CheckCurrent();
@@ -195,6 +215,7 @@ public sealed partial class AutonomousTools
         return target with { Index = index };
     }
 
+    /// <summary>Register operations that inspect or change the live timeline.</summary>
     private void RegisterTimeline()
     {
         Register("undo", "Undo only the last edit made by this prompt. Never undoes previous user work.",

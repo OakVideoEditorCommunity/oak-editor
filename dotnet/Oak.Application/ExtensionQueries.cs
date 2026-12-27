@@ -8,13 +8,16 @@ namespace Oak.Application;
 // before forwarding a request. Do not put source paths into timeline responses.
 public sealed partial class ProjectDocument
 {
+    /// <summary>Serialize native identifiers losslessly for extension clients.</summary>
     private static string Key(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Retain exact numerator and denominator across the JSON boundary.</summary>
     private static JsonObject Time(Rational time) => new()
     {
         ["num"] = time.Denominator > 0 ? time.Numerator : 0, ["den"] = Math.Max(1, time.Denominator)
     };
 
+    /// <summary>Describe sequence identity and format without enumerating timeline blocks.</summary>
     private JsonObject Describe(Sequence seq) => new()
     {
         ["id"] = Key(seq.Id), ["name"] = seq.Name,
@@ -22,6 +25,7 @@ public sealed partial class ProjectDocument
         ["width"] = seq.Width, ["height"] = seq.Height
     };
 
+    /// <summary>Enumerate project sequences for the extension handshake.</summary>
     private JsonObject ProjectInfo()
     {
         var sequences = new JsonArray();
@@ -33,6 +37,7 @@ public sealed partial class ProjectDocument
         };
     }
 
+    /// <summary>Return the source inventory used to resolve later extension requests.</summary>
     private JsonObject MediaList()
     {
         var items = new JsonArray();
@@ -45,6 +50,7 @@ public sealed partial class ProjectDocument
         return new JsonObject { ["footage"] = items };
     }
 
+    /// <summary>Expand the selected sequence with its timeline structure.</summary>
     private JsonObject Structure(Sequence seq)
     {
         var description = Describe(seq);
@@ -72,11 +78,13 @@ public sealed partial class ProjectDocument
         return new JsonObject { ["sequence"] = description };
     }
 
+    /// <summary>Answer one extension protocol line in the context of the open document.</summary>
     public string AnswerExtension(string line)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var request = JsonNode.Parse(line)!.AsObject();
         var result = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = request["id"]!.DeepClone() };
+        // Keep error code and optional entity identity in the protocol response.
         string Error(int code, string message, string? entity = null)
         {
             result.Remove("result");

@@ -7,6 +7,7 @@ public sealed unsafe partial class EditorSession
     public static string CreateLibraryEntry(string path, string name, Action? verify = null) =>
         AddLibraryEntry(path, name, Native.storage_library_create, verify);
 
+    /// <summary>Create a separate library entry from an existing project.</summary>
     public static string DuplicateLibraryEntry(string path, string uuid, Action? verify = null)
     {
         if (uuid.IndexOfAny(['?', '&', '#']) >= 0) throw new ArgumentException("Invalid project identifier");
@@ -15,6 +16,7 @@ public sealed unsafe partial class EditorSession
 
     // Stage a detached copy so assigning its name never modifies the open
     // project, the active undo stack or the user's original save target.
+    /// <summary>Copy a project into the destination library.</summary>
     public static string CopyToLibrary(string path, byte[] snapshot, string name, Action? verify = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -38,6 +40,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Import a project file as a library entry.</summary>
     public static string ImportLibraryEntry(string path, string source, Action? verify = null)
     {
         source = Path.GetFullPath(source);
@@ -49,6 +52,7 @@ public sealed unsafe partial class EditorSession
 
     private delegate int AddRow(byte* uri, nuint length, byte* value, nuint size, byte* uuid, nuint capacity);
 
+    /// <summary>Share verification and result decoding among entry creation operations.</summary>
     private static string AddLibraryEntry(string path, string value, AddRow add, Action? verify)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);

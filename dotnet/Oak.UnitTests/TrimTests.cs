@@ -6,6 +6,7 @@ public class TrimTests
 {
     private static readonly Block[] Pair = [new(1, 10, 10, 20, false, true), new(2, 11, 10, 20, false, true)];
 
+    /// <summary>Compute a proposed trim for the fixture.</summary>
     private static ClipTrim Trim(bool head, long room, params Block[] rest)
     {
         Block[] blocks = [..Pair, ..rest];
@@ -13,6 +14,7 @@ public class TrimTests
         return new(group, blocks, head, room);
     }
 
+    /// <summary>Create source media with a fractional boundary.</summary>
     [Theory]
     [InlineData(1, 1, 29, 30)]
     [InlineData(1001, 1000, 30, 30)]
@@ -23,6 +25,7 @@ public class TrimTests
         Assert.Equal(ceil, EditorSession.SourceFrames(new(n, d), new(30000, 1001), new Rational(0, 1)));
     }
 
+    /// <summary>Subtract consumed media from tail availability.</summary>
     [Theory]
     [InlineData(1, 30)]
     [InlineData(2, 29)]
@@ -31,6 +34,7 @@ public class TrimTests
     public void TailCountsOnlyRemainingMedia(long ticks, long expected) =>
         Assert.Equal(expected, EditorSession.SourceFrames(new(1, 1), new(30, 1), new Rational(ticks, 60)));
 
+    /// <summary>Respect shared headroom and source start.</summary>
     [Fact]
     public void HeadBoundedByBothTracksAndMedia()
     {
@@ -43,6 +47,7 @@ public class TrimTests
         Assert.Equal(0, Trim(true, 15).Earliest);
     }
 
+    /// <summary>Respect shared tailroom and source end.</summary>
     [Fact]
     public void TailBoundedByBothTracksAndMedia()
     {
@@ -57,6 +62,7 @@ public class TrimTests
         Assert.Throws<InvalidOperationException>(() => Trim(false, 1, new Block(4, 11, 17, 21, false, false)));
     }
 
+    /// <summary>Check trim eligibility for offset linked edges.</summary>
     [Fact]
     public void MisalignedLinkedEdgeCannotTrim()
     {
@@ -66,6 +72,7 @@ public class TrimTests
         Assert.Equal(20, new ClipTrim(group, blocks, false, 2).Original);
     }
 
+    /// <summary>Use the correct source endpoint for reverse playback.</summary>
     [Theory]
     [InlineData(2, false, true, 5)]
     [InlineData(2, false, false, 15)]

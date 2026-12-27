@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class TrackMixerChecks
 {
+    /// <summary>Exercise track gain and routing through the mix.</summary>
     internal static void Run(string file)
     {
         using var editor = EditorSession.Create();
@@ -9,15 +10,20 @@ internal static class TrackMixerChecks
         var seq = editor.CreateSequence("Track mixer", 64, 32, new(30, 1));
         editor.SelectSequence(seq);
         editor.PlaceLinked(source, 0, 29);
+        // Resolve the fixture audio lane.
         TimelineTrack Audio(int index) => editor.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Index == index);
         var track = Audio(0).Id;
         var trigger = Audio(1).Id;
         var clip = Audio(0).Blocks.Single().Id;
+        // Inspect the track effect chain after each mixer change.
         TrackAudioChain Read() => editor.TrackAudioEffects(seq, track);
+        // Commit pending mixer edits.
         void Commit(params TrackAudioEdit[] edits) => editor.CommitTrackAudioEffects([new TrackAudioChanges(Read(), edits)]);
+        // Measure maximum signal amplitude.
         float Peak() => editor.MixAsync(seq, 0, 4800).GetAwaiter().GetResult().Max();
         var dry = Peak();
         if (!float.IsFinite(dry) || dry < .01f) throw new Exception("Missing test tone");
+        // Compare the measured level against the expected gain.
         void ExpectGain(double expected)
         {
             double actual = Peak() / dry;
@@ -68,6 +74,7 @@ internal static class TrackMixerChecks
         editor.SetClipPan(editor.AudioEffects(seq, Audio(1).Blocks.Single().Id), 1);
         Commit(new TrackAudioEdit.Add(AudioEffect.Ducking),
             new TrackAudioEdit.SetParameter(0, "threshold_db", -60));
+        // Measure left-channel peak independently.
         float LeftPeak() => editor.MixAsync(seq, 0, 24000).GetAwaiter().GetResult()
             .Skip(38400).Where((_, i) => i % 2 == 0).Max();
         float baseline = LeftPeak();

@@ -16,11 +16,21 @@ internal sealed partial class Workspace
         ["shadows_color_in", "midtones_color_in", "highlights_color_in"];
     private readonly Dictionary<ulong, Control> parameterTargets = [];
 
+    /// <summary>Recognize fields whose values are measured in image pixels.</summary>
+    private readonly Oak.Views.ParameterTemplates parameterTemplates = new();
+    private Grid ParameterRow(string key,string template)
+    {
+        var model=new Oak.Views.ParameterModel(key);
+        var grid=(Grid)((Avalonia.Controls.Templates.IDataTemplate)parameterTemplates[template]!).Build(model)!;
+        grid.DataContext=model;
+        return grid;
+    }
     private static bool IsPixelParameter(string nodeType, string fieldId) =>
         nodeType == "org.olivevideoeditor.Olive.text3" &&
         fieldId is "outline_width_in" or "glow_radius_in" or "size_in" or "pos_in" or "position_in" ||
         nodeType == "org.olivevideoeditor.Olive.blur" && fieldId == "radius_in";
 
+    /// <summary>Reveal the inspector at the requested parameter group.</summary>
     private void JumpToParameters(ulong node)
     {
         if (!parameterTargets.TryGetValue(node, out var target)) return;
@@ -34,6 +44,7 @@ internal sealed partial class Workspace
         }, DispatcherPriority.Loaded);
     }
 
+    /// <summary>Choose editors from parameter metadata and component semantics.</summary>
     private void AddParameters(EffectGraph view, GraphNode node, StackPanel? group = null)
     {
         group ??= effectStack;
@@ -130,24 +141,17 @@ internal sealed partial class Workspace
                 };
                 if (range is { } sliderRange)
                 {
-                    slider = new Slider
-                    {
-                        Minimum = sliderRange.Minimum, Maximum = sliderRange.Maximum,
-                        Value = Math.Clamp(value, sliderRange.Minimum, sliderRange.Maximum),
-                        SmallChange = sliderRange.Step, LargeChange = sliderRange.Step * 10,
-                        TickFrequency = sliderRange.Step, IsSnapToTickEnabled = integer || fineRotation,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                        VerticalAlignment = VerticalAlignment.Center, MinWidth = 0, MinHeight = 32,
-                        IsEnabled = !view.Locked, Tag = field.Id
-                    };
+                    var numericRow = ParameterRow(field.Id,"Scalar");
+                    slider = (Slider)numericRow.Children[0];
+                    slider.Minimum = sliderRange.Minimum;
+                    slider.Maximum = sliderRange.Maximum;
+                    slider.Value = Math.Clamp(value,sliderRange.Minimum,sliderRange.Maximum);
+                    slider.SmallChange = slider.TickFrequency = sliderRange.Step;
+                    slider.LargeChange = sliderRange.Step * 10;
+                    slider.IsSnapToTickEnabled = integer || fineRotation;
+                    slider.IsEnabled = !view.Locked;
                     hint = $"{label} [{CompactNumber(sliderRange.Minimum)}, {CompactNumber(sliderRange.Maximum)}]";
-                    var numericRow = new Grid
-                    {
-                        ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, MinWidth = 0, MinHeight = 32,
-                        HorizontalAlignment = HorizontalAlignment.Stretch
-                    };
                     Grid.SetColumn(box, 1);
-                    numericRow.Children.Add(slider);
                     numericRow.Children.Add(box);
                     editor = numericRow;
                 }
@@ -194,11 +198,7 @@ internal sealed partial class Workspace
                         ToolTip.SetTip(componentBox, componentHint);
                         componentSliders.Add(componentSlider);
                         componentBoxes.Add(componentBox);
-                        var componentRow = new Grid
-                        {
-                            ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, MinWidth = 0,
-                            HorizontalAlignment = HorizontalAlignment.Stretch
-                        };
+                        var componentRow = ParameterRow(field.Id,"Component");
                         Grid.SetColumn(componentBox, 1);
                         componentRow.Children.Add(componentSlider);
                         componentRow.Children.Add(componentBox);
@@ -363,8 +363,10 @@ internal sealed partial class Workspace
             string current = field.Value;
             string committed = field.Value;
             bool syncing = false, gesturing = false, writing = false;
+            // Read the field value for this editor.
             string Value() => current;
 
+            // Synchronize visual controls without feeding changes back.
             void SyncVisual(string text)
             {
                 if (check != null) check.IsChecked = text == "1";
@@ -401,6 +403,7 @@ internal sealed partial class Workspace
                     wheel.Value = InspectorColorMath.Clamp(turned);
             }
 
+            // Update displayed text under the synchronization guard.
             void SetText(string text)
             {
                 current = text;
@@ -424,8 +427,10 @@ internal sealed partial class Workspace
 
             // A footage parameter may change the actual media binding.
             var refresh = node.Role == GraphRole.Effect ? RefreshScope.VideoEffect : RefreshScope.Project;
+            // Route field edits through the active effect session.
             void EditParameter(Action edit) => Change(edit, scope: refresh);
 
+            // Submit the current editor value.
             bool Commit(bool allowKeyframes = false)
             {
                 string text = Value();
@@ -473,6 +478,7 @@ internal sealed partial class Workspace
             }
 
             ParameterPreview? previews = null;
+            // Start a continuous change for one undo gesture.
             void BeginGesture()
             {
                 if (syncing || gesturing || view.Locked || field.Keys.Count != 0) return;
@@ -486,12 +492,14 @@ internal sealed partial class Workspace
                 });
             }
 
+            // Handle changes from the active value control.
             void ValueChanged()
             {
                 if (!gesturing) { Commit(); return; }
                 previews!.Update(Value());
             }
 
+            // Show an intermediate value while dragging.
             void PreviewValue(string value)
             {
                 Try(() =>
@@ -505,6 +513,7 @@ internal sealed partial class Workspace
                 });
             }
 
+            // Finish the continuous edit.
             void EndGesture(bool commit)
             {
                 if (!gesturing) return;
@@ -512,6 +521,7 @@ internal sealed partial class Workspace
                 Try(() => Finish(commit));
             }
 
+            // Finalize the pending parameter change.
             void Finish(bool commit)
             {
                 var final = previews!.Close(commit);
@@ -540,6 +550,7 @@ internal sealed partial class Workspace
                 }
             }
 
+            // Apply a color selection to the bound field.
             void SetColor(RgbaColor color, bool allowKeyframes = false)
             {
                 if (syncing || view.Locked) return;
@@ -548,6 +559,7 @@ internal sealed partial class Workspace
                 else ValueChanged();
             }
 
+            // Connect text entry and commit events.
             void WireTextEditor(TextBox edit, bool numericEdit, int component)
             {
                 // Capture the exact edit synchronously. A deferred TextChanged would also
@@ -660,6 +672,7 @@ internal sealed partial class Workspace
                     Commit(true);
                 };
             }
+            // Group slider movement into a single editing gesture.
             void WireSliderGesture(Slider target)
             {
                 IPointer? pointer = null;
@@ -774,10 +787,8 @@ internal sealed partial class Workspace
                     time => EditParameter(() => document.RemoveKey(view, node.Id, field, time)), linkedScaleColumn, collapseEmpty: true);
                 continue;
             }
-            var editorColumn = new StackPanel
-            {
-                Spacing = 4, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch
-            };
+            var row = ParameterRow(label, "Property");
+            var editorColumn = row.Children.OfType<StackPanel>().Single();
             editorColumn.Children.Add(editor);
             if (components is { Length: 2 } && HasPositionAxes(node.Type, field.Id))
             {
@@ -792,20 +803,6 @@ internal sealed partial class Workspace
                 }));
             }
             if (matrix && field.Id == "scale_in" && components is { Length: 2 }) linkedScaleColumn = editorColumn;
-            var caption = new TextBlock
-            {
-                Text = label, Width = 100, TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Left, HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top
-            };
-            var row = new Grid
-            {
-                ColumnDefinitions = new("100,*"), ColumnSpacing = 8, MinWidth = 0,
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            Grid.SetColumn(editorColumn, 1);
-            row.Children.Add(caption);
-            row.Children.Add(editorColumn);
             group.Children.Add(row);
 
             if (!field.Animatable) continue;
@@ -821,6 +818,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Derive a useful drag interval for one component.</summary>
     private static NumericSliderRange ComponentSliderRange(string nodeType, EffectParameter field, int index, double value)
     {
         double? boundLow = BoundAt(field.Minimum, index);
@@ -843,6 +841,7 @@ internal sealed partial class Workspace
         return InspectorNumericMath.Range(double.IsFinite(value) ? value : 0, boundLow, boundHigh, false);
     }
 
+    /// <summary>Determine the allowed range for typed values.</summary>
     private static (double Low, double High) ManualRange(string nodeType, EffectParameter field, int count)
     {
         var policy = ParameterLimits.For(nodeType, field.Id);
@@ -855,9 +854,11 @@ internal sealed partial class Workspace
         return (low, high);
     }
 
+    /// <summary>Read a component limit with scalar fallback.</summary>
     private static double? BoundAt(IReadOnlyList<double>? bounds, int index) =>
         bounds is { Count: > 0 } ? bounds[Math.Min(index, bounds.Count - 1)] : null;
 
+    /// <summary>Separate numeric components for independent editing.</summary>
     private static string[] SplitComponents(string text, int count)
     {
         string[] source = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -866,19 +867,25 @@ internal sealed partial class Workspace
         return result;
     }
 
+    /// <summary>Parse a numeric parameter using the editor format.</summary>
     private static bool TryNumber(string text, out double value) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
+    /// <summary>Format a compact number for the inspector.</summary>
     private static string CompactNumber(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
 
+    /// <summary>Display a value outside an active text edit.</summary>
     private static string PassiveNumber(string text) =>
         TryNumber(text, out double value) ? CompactNumber(value) : text;
 
+    /// <summary>Parse a numeric field or retain the supplied fallback.</summary>
     private static double Number(string text, double fallback) => TryNumber(text, out double value) ? value : fallback;
 
+    /// <summary>Decode the parameter as a color value.</summary>
     private static RgbaColor ColorValue(string text, RgbaColor fallback) =>
         InspectorColorMath.TryParseColor(text, out var color) ? InspectorColorMath.Clamp(color) : fallback;
 
+    /// <summary>Present keyframe controls for the current field.</summary>
     private void AddKeys(KeyField target, IReadOnlyList<EffectKey> keys, bool locked, string hint, Action<EffectKey> select,
         Action<Rational, CurveMode> set, Action<Rational> remove, StackPanel? container = null,
         bool collapseEmpty = false)
@@ -889,42 +896,21 @@ internal sealed partial class Workspace
             Labels.Translate("avalonia.KeyMediaSeconds", Labels.Chinese ? "素材时间（秒）" : "Media time (seconds)");
         string interpolationLabel = Labels.Translate("avalonia.KeyInterpolation", Labels.Chinese ? "插值方式" : "Interpolation");
         string timeHint = Labels.Translate("avalonia.KeyTimeHint", Labels.Chinese ? "秒，例如 0.5 或 1/2" : "Seconds, e.g. 0.5 or 1/2");
-        var timeCaption = new TextBlock { Text = timeLabel, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var curveCaption = new TextBlock { Text = interpolationLabel, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var time = new TextBox
-        {
-            Text = "0", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !locked
-        };
+        var editor = ParameterRow(timeLabel, "Keyframe");
+        editor.Children.OfType<TextBlock>().Last().Text = interpolationLabel;
+        var time = editor.Children.OfType<TextBox>().Single();
+        var curve = editor.Children.OfType<ComboBox>().Single();
+        var write = editor.Children.OfType<Button>().Single();
+        time.IsEnabled = curve.IsEnabled = write.IsEnabled = !locked;
         ToolTip.SetTip(time, $"{timeLabel} · {timeHint}");
         AutomationProperties.SetName(time, timeLabel);
-        var curve = new ComboBox
-        {
-            ItemsSource = Labels.Curves, SelectedIndex = 1, MinWidth = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !locked
-        };
+        curve.ItemsSource = Labels.Curves;
+        curve.SelectedIndex = 1;
         ToolTip.SetTip(curve, interpolationLabel);
         AutomationProperties.SetName(curve, interpolationLabel);
-        var write = ActionButton("◆", () =>
-        {
-            set(Oak.Application.KeyTime.Parse(time.Text), (CurveMode)curve.SelectedIndex);
-        }, Labels.SetKey);
-        write.IsEnabled = !locked;
-        var editor = new Grid
-        {
-            ColumnDefinitions = new("*,*,Auto"), RowDefinitions = new("Auto,Auto"),
-            ColumnSpacing = 6, RowSpacing = 4
-        };
-        void Place(Control control, int row, int column)
-        {
-            Grid.SetRow(control, row);
-            Grid.SetColumn(control, column);
-            editor.Children.Add(control);
-        }
-        Place(timeCaption, 0, 0);
-        Place(curveCaption, 0, 1);
-        Place(time, 1, 0);
-        Place(curve, 1, 1);
-        Place(write, 1, 2);
+        ToolTip.SetTip(write, Labels.SetKey);
+        write.Click += (_, _) => Try(() =>
+            set(Oak.Application.KeyTime.Parse(time.Text), (CurveMode)curve.SelectedIndex));
         var actions = new WrapPanel { Children = { RegisterKeyField(target, locked, keys, set) } };
         container.Children.Add(actions);
         if (collapseEmpty && keys.Count == 0)
@@ -938,6 +924,7 @@ internal sealed partial class Workspace
             var caption = Labels.Translate("avalonia.Keyframes", Local("关键帧", "Keyframes"));
             AutomationProperties.SetName(reveal, caption);
             ToolTip.SetTip(reveal, caption);
+            // Keep the disclosure arrow and editor visibility in sync.
             void ShowEditor(bool show)
             {
                 reveal.Content = (show ? "▾ " : "▸ ") + caption;
@@ -964,7 +951,7 @@ internal sealed partial class Workspace
             ToolTip.SetTip(read, $"{at}   {key.Value}");
             var delete = ActionButton("×", () => remove(key.Time), Labels.DeleteKey);
             delete.IsEnabled = !locked;
-            var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6 };
+            var row = ParameterRow(timeLabel, "SavedKey");
             Grid.SetColumn(delete, 1);
             row.Children.Add(read);
             row.Children.Add(delete);

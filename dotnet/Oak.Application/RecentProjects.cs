@@ -11,6 +11,7 @@ public sealed class RecentProjects(string directory)
     private static readonly StringComparer Paths = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
+    /// <summary>Restore local project history.</summary>
     public IReadOnlyList<string> Read()
     {
         try
@@ -24,11 +25,14 @@ public sealed class RecentProjects(string directory)
         { return []; }
     }
 
+    /// <summary>Check an entry before offering it for reopening.</summary>
     private static bool Valid(string path) => !path.Contains('\0') && Path.IsPathFullyQualified(path) &&
         string.Equals(Path.GetExtension(path), ".ove", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Remove the history list without deleting projects.</summary>
     public void Clear() { if (File.Exists(file)) File.Delete(file); }
 
+    /// <summary>Promote the opened project without duplicating its entry.</summary>
     public void Remember(string path)
     {
         if (!Valid(path)) return;

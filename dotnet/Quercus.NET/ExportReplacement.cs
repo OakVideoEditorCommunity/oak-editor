@@ -7,12 +7,14 @@ public sealed class ExportReplacement
     private readonly string path;
     private readonly (long Bytes, DateTime Created, DateTime Modified) stamp;
 
+    /// <summary>Record the destination identity at the time overwrite is approved.</summary>
     public ExportReplacement(string destination)
     {
         path = Path.GetFullPath(destination);
         stamp = Stamp(path);
     }
 
+    /// <summary>Capture file length and timestamps for a later replacement check.</summary>
     private static (long, DateTime, DateTime) Stamp(string path)
     {
         var file = new FileInfo(path);
@@ -21,6 +23,7 @@ public sealed class ExportReplacement
         return (file.Length, file.CreationTimeUtc, file.LastWriteTimeUtc);
     }
 
+    /// <summary>Refuse replacement if the selected file no longer matches the approved target.</summary>
     internal static void Validate(string path, ExportReplacement? replacement)
     {
         if (replacement == null)

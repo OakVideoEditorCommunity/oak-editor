@@ -4,6 +4,8 @@
 
 Oak Video Editor is based on Olive, aiming to deliver a more complete and user-friendly editing experience.
 
+[Read the source](docs/internals/README.md) · [源码阅读手册](docs/zh/internals/README.md)
+
 ## Note: For Chinese docs
 
 Some of the docs are written in Chinese.You can translate them by this tool:

@@ -15,6 +15,7 @@ public sealed class EditorLog : IDisposable
     private bool closed;
     public int Minimum { get; }
 
+    /// <summary>Bind log retention and rotation to the supplied clock and minimum severity.</summary>
     public EditorLog(string directory, string? level = null, Func<DateTime>? utcNow = null)
     {
         this.directory = directory;
@@ -23,6 +24,7 @@ public sealed class EditorLog : IDisposable
         Minimum = index < 0 ? 1 : index;
     }
 
+    /// <summary>Filter by severity before serializing output to the current log file.</summary>
     public void Write(int level, string message)
     {
         if (level < Minimum || level >= Levels.Length) return;
@@ -40,6 +42,7 @@ public sealed class EditorLog : IDisposable
     }
 
     // Called even when filtering suppresses all output or the application is idle.
+    /// <summary>Run rotation and cleanup even when no new messages are arriving.</summary>
     public void Maintain()
     {
         lock (gate)
@@ -50,6 +53,8 @@ public sealed class EditorLog : IDisposable
         }
     }
 
+    /// <summary>Switch the writer at a day boundary while keeping the active file open between
+    /// messages.</summary>
     private void Rotate(DateTime today)
     {
         if (today == day && writer != null) return;
@@ -74,6 +79,7 @@ public sealed class EditorLog : IDisposable
         }
     }
 
+    /// <summary>Release the writer without turning a logging I/O failure into an editor failure.</summary>
     private void CloseFile()
     {
         try { writer?.Dispose(); }
@@ -81,6 +87,7 @@ public sealed class EditorLog : IDisposable
         writer = null;
     }
 
+    /// <summary>Exclude concurrent writes while permanently closing the logger.</summary>
     public void Dispose()
     {
         lock (gate) { closed = true; CloseFile(); }

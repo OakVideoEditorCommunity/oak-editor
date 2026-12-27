@@ -4,7 +4,9 @@ namespace Quercus;
 
 internal sealed class GraphHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Adopt a native graph snapshot.</summary>
     internal GraphHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Release the native snapshot when its managed owner is done.</summary>
     protected override bool ReleaseHandle()
     {
         Native.editor_graph_release(handle);
@@ -38,12 +40,14 @@ public sealed class EffectGraph
     public IReadOnlyList<ulong> Effects { get; }
     // Disconnected nodes and side branches remain editable, but have no stack index.
     public IReadOnlyList<ulong> OffStack { get; }
+    /// <summary>Check whether the graph reports a connection for the requested node.</summary>
     public bool IsConnected(ulong id) =>
         Nodes.Any(n => n.Id == id && (n.OutputConnected || n.Inputs.Any(i => i.Connected))) ||
         Edges.Any(e => !e.Synthetic && (e.From == id || e.To == id));
 
     internal int SourceOffset { get; }
 
+    /// <summary>Associate graph topology with its clip, session and edit revision.</summary>
     internal EffectGraph(EditorSession owner, ulong sequence, ulong clip, long revision, bool locked,
         GraphNode[] nodes, GraphEdge[] edges, ulong[] chain)
     {
@@ -68,6 +72,7 @@ public sealed class EffectGraph
             (!connected.Contains(n.Id) || !n.CanStack) && !generators.Contains(n.Id)).Select(n => n.Id).ToArray());
     }
 
+    /// <summary>Reject edits through a stale, locked or foreign graph.</summary>
     internal void Validate(EditorSession editor)
     {
         if (Owner != editor || Locked) throw new InvalidOperationException("Different or locked graph");
@@ -83,6 +88,7 @@ public sealed class EffectGraph
 public sealed unsafe partial class EditorSession
 {
     private delegate int GraphString(byte* buffer, nuint capacity);
+    /// <summary>Size the UTF-8 buffer through the native getter before decoding.</summary>
     private static string GraphText(GraphString read)
     {
         int count = read(null, 0);
@@ -119,8 +125,10 @@ public sealed unsafe partial class EditorSession
 
     private static Lazy<IReadOnlyList<EffectType>> videoEffects = new(ReadVideoEffects);
 
+    /// <summary>List effects available to the current editor backend.</summary>
     public static IReadOnlyList<EffectType> VideoEffects() => videoEffects.Value;
 
+    /// <summary>Build the effect catalog from native type descriptors.</summary>
     private static IReadOnlyList<EffectType> ReadVideoEffects()
     {
         const ulong video = 2, hidden = 8;
@@ -147,6 +155,7 @@ public sealed unsafe partial class EditorSession
         return types.AsReadOnly();
     }
 
+    /// <summary>Capture node and edge state for the specified clip.</summary>
     public EffectGraph Graph(ulong sequence, ulong clip)
     {
         CheckAccess();
@@ -188,6 +197,7 @@ public sealed unsafe partial class EditorSession
 
     // A shared effect can feed clips outside the current canvas, even in a
     // different sequence. Traverse real edges only, never synthetic output links.
+    /// <summary>Check downstream consumers before modifying a shared effect.</summary>
     private bool HasLockedConsumer(ulong sequence, GraphNode[] nodes)
     {
         var shared = nodes.Where(n => n.Role == GraphRole.Effect).Select(n => n.Id).ToHashSet();
@@ -217,6 +227,7 @@ public sealed unsafe partial class EditorSession
         return false;
     }
 
+    /// <summary>Remove the selected edge from a validated graph.</summary>
     public void Disconnect(EffectGraph graph, GraphEdge edge)
     {
         graph.Validate(this);
@@ -225,6 +236,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(EditOperation.Disconnect, new() { a = edge.To }, edge.Input);
     }
 
+    /// <summary>Connect an output to the destination’s named input.</summary>
     public void Connect(EffectGraph graph, ulong from, ulong to, string input)
     {
         graph.Validate(this);
@@ -238,12 +250,14 @@ public sealed unsafe partial class EditorSession
         ConnectNodes(from, to, input);
     }
 
+    /// <summary>Translate node IDs and a socket name into a native graph edit.</summary>
     internal void ConnectNodes(ulong from, ulong to, string input) =>
         RunEdit(EditOperation.Connect, new() { a = from, b = to }, input);
 
     public const string Dissolve = "org.olivevideoeditor.Olive.dissolve";
     public const string KeyMix = "org.olivevideoeditor.Olive.keymix";
 
+    /// <summary>Create a mixer node outside the linear stack.</summary>
     public ulong AddMixNode(EffectGraph graph, string type)
     {
         graph.Validate(this);
@@ -251,6 +265,7 @@ public sealed unsafe partial class EditorSession
         return RunEdit(EditOperation.CreateNode, new() { a = graph.Clip, x = 310 * graph.Nodes.Count, y = 58 }, type).primary;
     }
 
+    /// <summary>Remove a mixer from the validated topology.</summary>
     public void RemoveMixNode(EffectGraph graph, ulong id)
     {
         graph.Validate(this);
@@ -260,6 +275,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(EditOperation.RemoveNode, new() { a = id }, "");
     }
 
+    /// <summary>Add an effect by its registered type identifier.</summary>
     public ulong InsertEffect(EffectGraph graph, string type)
     {
         graph.Validate(this);
@@ -268,6 +284,7 @@ public sealed unsafe partial class EditorSession
         return RunEdit(EditOperation.EffectInsert, new() { a = graph.Clip, track_index = (nuint)(graph.SourceOffset + graph.Effects.Count) }, type).primary;
     }
 
+    /// <summary>Dispatch a stack change against the current graph revision.</summary>
     public void ChangeEffect(EffectGraph graph, ulong id, EditOperation op, int index = 0, bool enabled = true)
     {
         graph.Validate(this);

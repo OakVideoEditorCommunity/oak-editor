@@ -303,7 +303,7 @@ def parse_trigger(
         links = run.get("pull_requests") or []
         if (run.get("event") != "pull_request" or run.get("conclusion") != "success"
                 or run.get("path") != ".github/workflows/pr-preflight.yml"
-                or (run.get("head_repository") or {}).get("full_name") != repo
+                or str((run.get("head_repository") or {}).get("full_name") or "").lower() != repo.lower()
                 or len(links) != 1 or not isinstance(links[0].get("number"), int)):
             return None, False, "Expected one same-repository PR with a successful preflight."
         sender = run.get("actor") or {}
@@ -313,7 +313,7 @@ def parse_trigger(
         pr = fetch_pr_state(repo, links[0]["number"], gh_token)
         head, base = pr.get("head") or {}, pr.get("base") or {}
         if (pr.get("number") != links[0]["number"] or base.get("ref") != "main"
-                or (base.get("repo") or {}).get("full_name") != repo
+                or str((base.get("repo") or {}).get("full_name") or "").lower() != repo.lower()
                 or not run.get("head_sha") or head.get("sha") != run["head_sha"]):
             return None, False, "Stale preflight or unexpected PR target."
         if pr.get("state") != "open":
@@ -1019,7 +1019,9 @@ def run_review(args: argparse.Namespace) -> int:
 
     head_sha = str((pr.get("head") or {}).get("sha") or "")
     if event_name == "workflow_run" and head_sha != event["workflow_run"]["head_sha"]:
-        print("Skipping superseded preflight.")
+        msg = "Skipping superseded preflight."
+        print(msg)
+        append_summary("AI PR Review Skipped", [msg])
         return 0
     base_sha = str((pr.get("base") or {}).get("sha") or "")
     base_ref = str((pr.get("base") or {}).get("ref") or "main")

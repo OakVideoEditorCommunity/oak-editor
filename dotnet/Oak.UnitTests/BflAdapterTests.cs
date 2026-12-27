@@ -16,6 +16,7 @@ public sealed class BflAdapterTests
     {
         public List<Captured> Requests { get; } = [];
 
+        /// <summary>Capture BFL submission and polling requests.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -31,16 +32,19 @@ public sealed class BflAdapterTests
         }
     }
 
+    /// <summary>Return a simulated job response.</summary>
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    /// <summary>Serve downloaded image bytes.</summary>
     private static HttpResponseMessage BytesResponse(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes)
     };
 
+    /// <summary>Check the default model and separate polling from anonymous downloads.</summary>
     [Fact]
     public async Task DefaultsToFlux2ProPollsTrustedBflHostAndDownloadsAnonymously()
     {
@@ -79,6 +83,7 @@ public sealed class BflAdapterTests
         Assert.Null(handler.Requests[2].Authorization);
     }
 
+    /// <summary>Allow polling under a configured service prefix.</summary>
     [Fact]
     public async Task AcceptsPollingWithinConfiguredApiRoot()
     {
@@ -106,6 +111,7 @@ public sealed class BflAdapterTests
         Assert.False(JsonNode.Parse(handler.Requests[0].Text)!.AsObject().ContainsKey("input_image"));
     }
 
+    /// <summary>Prevent job URLs from redirecting authenticated calls outside the service.</summary>
     [Theory]
     [InlineData("https://api.bfl.ai/v1", "https://evil.example/v1/get_result?id=job")]
     [InlineData("https://api.bfl.ai/v1", "https://api.us.bfl.ai/v1/other?id=job")]
@@ -128,6 +134,7 @@ public sealed class BflAdapterTests
         Assert.DoesNotContain("private prompt", error.Message);
     }
 
+    /// <summary>Reject unsupported video work locally.</summary>
     [Fact]
     public async Task RejectsVideoWithoutSubmitting()
     {

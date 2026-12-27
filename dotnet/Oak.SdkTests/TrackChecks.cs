@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class TrackChecks
 {
+    /// <summary>Identify rendered media by its color.</summary>
     public static void Color(string file, string hdr, string whitePq, string whiteHlg)
     {
         using var session = EditorSession.Create();
@@ -51,6 +52,7 @@ internal static class TrackChecks
         Console.WriteLine("SDR_COLOR_CUTS_OK");
     }
 
+    /// <summary>Measure audio peaks for track comparisons.</summary>
     public static void Peaks(string file)
     {
         var wave = Waveform.Extract(file);
@@ -60,6 +62,7 @@ internal static class TrackChecks
         catch (IOException) { }
     }
 
+    /// <summary>Exercise sequence in and out markers.</summary>
     private static void SequenceMarks()
     {
         byte[] saved;
@@ -94,12 +97,14 @@ internal static class TrackChecks
         Console.WriteLine("SEQUENCE_MARKS_OK");
     }
 
+    /// <summary>Check how paste chooses target tracks.</summary>
     public static void PasteTargets(string path)
     {
         using var session = EditorSession.Create();
         ulong source = session.Import(path);
         ulong seq = session.CreateSequence("Paste targets", 64, 32, new(30, 1));
         session.PlaceLinked(source, 0, 10);
+        // Resolve a destination lane.
         TimelineTrack Track(TrackMedia media, int index) =>
             session.Tracks(seq).Single(t => t.Media == media && t.Index == index);
         ulong original = Track(TrackMedia.Video, 0).Blocks.Single().Id;
@@ -137,6 +142,7 @@ internal static class TrackChecks
         ulong a4 = session.AddTrack(TrackMedia.Audio);
         session.CopyTimeline(seq, [a1Clip, a2Clip], followLinks: false);
 
+        // Verify that a refused command leaves the timeline unchanged.
         void CheckUnchanged(IReadOnlyList<TimelineTrack> before, long position)
         {
             var after = session.Tracks(seq);
@@ -146,6 +152,7 @@ internal static class TrackChecks
                 throw new Exception("Multi-track paste left changes after rejection or undo");
         }
 
+        // Require rejection of an unsupported operation.
         void Refuses(ulong target, bool insert)
         {
             var before = session.Tracks(seq);
@@ -180,6 +187,7 @@ internal static class TrackChecks
         Console.WriteLine("PASTE_TARGET_TRACK_OK");
     }
 
+    /// <summary>Exercise timeline track editing through the SDK.</summary>
     public static void Run(string path)
     {
         SequenceMarks();
@@ -196,6 +204,7 @@ internal static class TrackChecks
         try { session.ThumbnailAsync(source, new(0, 1), 513, 1); throw new Exception("Oversized thumbnail"); }
         catch (ArgumentOutOfRangeException) { }
         var seq = session.CreateSequence("Linked", 64, 32, new(30000, 1001));
+        // Resolve the current test track.
         TimelineTrack Track(TrackMedia kind) => session.Tracks(seq).Single(t => t.Media == kind && t.Index == 0);
         foreach (var media in new[] { TrackMedia.Audio, TrackMedia.Video })
         {
@@ -212,6 +221,7 @@ internal static class TrackChecks
         session.PlaceLinked(source, 0, 29);
         ulong audio = Track(TrackMedia.Audio).Id, video = Track(TrackMedia.Video).Id;
         var targets = new HashSet<ulong> { audio, video };
+        // Verify that the expected source signal survives editing.
         void CheckSignal(string step) { if (session.MixAsync(seq, 0, 4800).Result.Max() < .01) throw new Exception(step + " silent"); }
         CheckSignal("before");
         var originalClip = Track(TrackMedia.Video).Blocks.Single().Id;
@@ -275,6 +285,7 @@ internal static class TrackChecks
         EditHistory.Undo();
         if (Track(TrackMedia.Audio).Muted || session.MixAsync(seq, 0, 4800).Result.Max() < .01)
             throw new Exception("Mute undo");
+        // Sample the video signal's red channel.
         float Red() => session.RenderAsync(seq, new(0, 1), 64, 32).GetAwaiter().GetResult().Pixels.Span[0];
         float visible = Red();
         session.SetTrack(video, TrackSwitch.Muted, true);
@@ -304,6 +315,7 @@ internal static class TrackChecks
         if (session.SplitTargets(seq, new HashSet<ulong>(), 14) != 0 ||
             session.SplitTargets(seq, targets, 0) != 0 || session.SplitTargets(seq, targets, 29) != 0 ||
             EditHistory.Position != before) throw new Exception("No-op split history");
+        // Check related video and audio clips together.
         void CheckPair(int count)
         {
             var v = Track(TrackMedia.Video).Blocks;
@@ -399,6 +411,7 @@ internal static class TrackChecks
         if (!Track(TrackMedia.Video).Blocks.SequenceEqual(initial) || !Track(TrackMedia.Audio).Blocks.SequenceEqual(sounds))
             throw new Exception("Sync rollback");
         Console.WriteLine("SYNC_OK");
+        // Verify edit rejection for the current fixture.
         void Refuses(Action action)
         {
             long position = EditHistory.Position;
@@ -472,6 +485,7 @@ internal static class TrackChecks
         var plan = session.PlanMove(seq, ids);
         long position = EditHistory.Position;
         if (plan.Moving.Count != 4) throw new Exception("Missing linked group");
+        // Validate track structure after an edit.
         void Validate(long delta)
         {
             var v = Track(TrackMedia.Video).Blocks;
@@ -514,6 +528,7 @@ internal static class TrackChecks
         EditHistory.Undo();
         Validate(0);
         session.DeleteClips(seq, ids);
+        // Require a single history step to clear all remaining clips.
         void Empty()
         {
             if (EditHistory.Position != position + 1 || session.Tracks(seq).Any(t => t.Blocks.Any(b => b.IsClip)))
@@ -537,6 +552,7 @@ internal static class TrackChecks
         Validate(5);
         session.PlanMove(seq, ids).Apply(session, -5);
         Validate(0);
+        // Compare precise edit boundaries and source offsets.
         void Precision(PrecisionTool tool, bool head, long delta, int split, int end, int media)
         {
             long history = EditHistory.Position;
@@ -545,6 +561,7 @@ internal static class TrackChecks
             foreach (var kind in new[] { TrackMedia.Video, TrackMedia.Audio })
             {
                 var clips = Track(kind).Blocks;
+                // Test exact membership on the 30000/1001 frame grid.
                 bool At(Rational t, int n) => t.Numerator * 30000 == n * 1001 * t.Denominator;
                 if (!At(clips[0].End, split) || !At(clips[1].Start, split) ||
                     !At(clips[1].End, end) || !At(clips[0].MediaIn, media))
@@ -568,7 +585,9 @@ internal static class TrackChecks
             var drag = session.PlanMove(seq, [ids[1]]);
             if (drag.Moving.Count != 2) throw new Exception("Overwrite move lost linked pair");
             long beforeOverwrite = EditHistory.Position;
+            // Convert fixture time to a frame number.
             long Frame(Rational time) => time.Numerator * 30000 / (time.Denominator * 1001);
+            // Check which portions survived an overwrite.
             void CheckOverwrite(long[] starts, long[] ends)
             {
                 var videos = Track(TrackMedia.Video).Blocks;
@@ -660,6 +679,7 @@ internal static class TrackChecks
         EditHistory.Undo();
         head.Apply(session, 4);
         if (EditHistory.Position != beforeTrim + 1) throw new Exception("Trim history");
+        // Verify the leading clip boundary.
         void CheckHead()
         {
             var video = Track(TrackMedia.Video).Blocks.First();

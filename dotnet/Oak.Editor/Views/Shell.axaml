@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.Shell" Width="1600" Height="900" MinWidth="880" MinHeight="480" FontSize="12">
+  <DockPanel Margin="4">
+    <DockPanel.Resources>
+      <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+          <ResourceInclude Source="avares://oak-editor/Views/WorkspaceTheme.axaml"/>
+        </ResourceDictionary.MergedDictionaries>
+      </ResourceDictionary>
+    </DockPanel.Resources>
+    <DockPanel.Styles>
+      <Style Selector="ToggleButton.page">
+        <Setter Property="Width" Value="74"/>
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0,0,0,2"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      </Style>
+      <Style Selector="ToggleButton.page:checked /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource PageAccent}"/>
+        <Setter Property="Background" Value="{StaticResource PageSelected}"/>
+      </Style>
+    </DockPanel.Styles>
+    <Menu x:Name="Commands" DockPanel.Dock="Top"/>
+    <StackPanel x:Name="Pages" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="False" Spacing="4">
+      <ToggleButton Classes="page" Tag="media"/>
+      <ToggleButton Classes="page" Tag="edit"/>
+      <ToggleButton Classes="page" Tag="effects"/>
+      <ToggleButton Classes="page" Tag="color"/>
+      <ToggleButton Classes="page" Tag="deliver"/>
+    </StackPanel>
+    <TextBlock x:Name="Status" DockPanel.Dock="Bottom" TextWrapping="Wrap"/>
+    <StackPanel x:Name="Operations" DockPanel.Dock="Bottom"/>
+    <Grid>
+      <Grid x:Name="Body"/>
+      <ContentControl x:Name="Compositor" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                      IsVisible="False" IsEnabled="{Binding #Body.IsEnabled}"/>
+    </Grid>
+  </DockPanel>
+</Window>

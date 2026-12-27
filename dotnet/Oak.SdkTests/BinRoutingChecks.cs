@@ -1,7 +1,98 @@
+using System.Text.Json.Nodes;
+using System.Globalization;
+using Oak.Application;
 using Quercus;
 
 internal static class BinRoutingChecks
 {
+    internal static void CheckBinTools(string path)
+    {
+        var root = Directory.CreateTempSubdirectory("oak-bin-test-");
+        try
+        {
+            using var doc = new ProjectDocument(EditorSession.Create(), root.FullName);
+            doc.Create(new Sequence(0, "Bin test", 64, 32, new Rational(30, 1)));
+            doc.Import(path);
+            var tools = new AutonomousTools(doc, doc.Sequences.Single(), false, false);
+            var original = doc.Sources.Single().Id;
+            var folder = tools.Call("bin_create_folder", new() { ["name"] = "Footage" })["id"]!.GetValue<string>();
+            var items = tools.Call("bin_list", new())["items"]!.AsArray();
+            if (items.Count != 3 || items.ToJsonString().Contains(Path.GetDirectoryName(path)!))
+                throw new Exception("Unexpected bin listing");
+            var ids = new JsonArray(original.ToString(CultureInfo.InvariantCulture));
+            tools.Call("bin_move", new() { ["ids"] = ids, ["folder"] = folder });
+            var args = new JsonObject { ["ids"] = new JsonArray(folder) };
+            tools.Call("bin_copy", args);
+            var copy = doc.Sources.Single(s => s.Id != original);
+            foreach (var source in doc.Sources)
+                tools.Call("clip_place_linked", new() { ["footage"] = source.Id.ToString(CultureInfo.InvariantCulture),
+                    ["start"] = source.Id == original ? 0 : .5, ["end"] = source.Id == original ? .5 : 1 });
+            var scope = tools.Call("bin_remove_preview", args);
+            if (scope["clips"]!.GetValue<int>() != 2 || doc.Sources.Count != 2)
+                throw new Exception("Unexpected scope for preview");
+            tools.Call("bin_remove", args);
+            if (doc.Sources.Single().Id != copy.Id || !File.Exists(path)) throw new Exception("Lost other copy");
+            tools.Call("undo", new());
+            if (doc.Sources.Count != 2) throw new Exception("Agent removal undo failed");
+            Console.WriteLine("Agent bin tools passed");
+        }
+        finally { root.Delete(true); }
+    }
+
+    internal static void CheckRecursiveRemoval(string path)
+    {
+        using var session = EditorSession.Create();
+        var folder = session.AddFolder("A", null);
+        var child = session.AddFolder("sub", folder);
+        var empty = session.AddFolder("B", null);
+        ulong first = session.Import(path), second = session.Import(path);
+        if (first == second) throw new Exception("Duplicate imports shared an ID");
+        session.EditBin([first], child, false);
+        var seq = session.CreateSequence("Test", 128, 72, new(30, 1));
+        session.PlaceLinked(first, 0, 30);
+        session.PlaceLinked(second, 30, 60);
+        ulong[] Clips() => session.Tracks(seq).SelectMany(t => t.Blocks).Where(b => b.IsClip)
+            .Select(b => b.Id).Order().ToArray();
+        var original = Clips();
+        var kept = session.Tracks(seq).SelectMany(t => t.Blocks).Where(b => b.IsClip && b.FootageId == second)
+            .Select(b => b.Id).Order().ToArray();
+        if (kept.Length != 2 || original.Length != 4) throw new Exception("Missing linked clips");
+        foreach (ulong[] roots in new ulong[][] { [first], [folder, child, empty] })
+        {
+            var plan = session.BinRemoval(roots);
+            if (plan.ClipCount != 2 || plan.ItemNames.Length != (roots.Length == 1 ? 1 : 4))
+                throw new Exception("Unexpected removal scope");
+            session.RemoveFromBin(roots, plan);
+            void Verify()
+            {
+                if (!Clips().SequenceEqual(kept) || session.MediaItems().Single().Id != second ||
+                    !File.Exists(path) || session.BinEntries().Any(b => roots.Contains(b.Id)))
+                    throw new Exception("Removal affected the wrong references");
+            }
+            Verify();
+            EditHistory.Undo();
+            if (!Clips().SequenceEqual(original) || session.BinEntries().Single(b => b.Id == first).Parent != child)
+                throw new Exception("Incomplete undo");
+            EditHistory.Redo();
+            Verify();
+            EditHistory.Undo();
+        }
+        var inside = session.CreateSequence("Contained", 128, 72, new(30, 1));
+        session.PlaceLinked(second, 0, 30);
+        session.EditBin([inside], child, false);
+        session.RemoveFromBin([folder], session.BinRemoval([folder]));
+        if (!Clips().SequenceEqual(kept) || session.VideoSequences().Any(s => s.Id == inside))
+            throw new Exception("Unexpected sequence removal");
+        session.RemoveFromBin([second], session.BinRemoval([second]));
+        EditHistory.Undo();
+        EditHistory.Undo();
+        if (session.Tracks(inside).SelectMany(t => t.Blocks).Count(b => b.IsClip) != 2)
+            throw new Exception("Lost contained clips");
+        EditHistory.Clear();
+        Console.WriteLine("Recursive bin removal passed");
+    }
+
+    /// <summary>Verify project bin operations and source routing.</summary>
     internal static void Run(string mono, string stereo, string output)
     {
         CheckGrading(Path.GetDirectoryName(mono)!, false);
@@ -35,6 +126,7 @@ internal static class BinRoutingChecks
         catch (EditException) { }
         if (session.AudioRouting(a).Inputs != 1 || session.AudioRouting(b).Inputs != 2) throw new Exception("Channel probe");
         session.SetAudioRouting(a, new(1, 2, [1, 1], false));
+        // Check the expected bin state.
         void Check(ulong id, double ratio)
         {
             var pcm = session.MixAsync(id, 0, 4800).GetAwaiter().GetResult();
@@ -206,18 +298,21 @@ internal static class BinRoutingChecks
     }
 
     // Run in a fresh process before changing any project color settings.
+    /// <summary>Verify that grading survives project operations.</summary>
     private static void CheckGrading(string folder, bool log)
     {
         using var session = EditorSession.Create();
         var source = session.Import(Path.Combine(folder, "sync0.mov"));
         var seq = session.CreateSequence("Grading", 96, 64, new(30, 1));
         var clip = session.PlaceVideo(source, 0, 0, 3);
+        // Measure the rendered green channel.
         float Green() => session.RenderAsync(seq, new(0, 1), 96, 64).GetAwaiter().GetResult().Pixels.Span[501];
         var before = Green();
         var type = log ? "OCIO_NAMESPACEgradingtransformlog" : "ociogradingtransformlinear";
         var node = session.InsertEffect(session.Graph(seq, clip), "org.olivevideoeditor.Olive." + type);
         if (Math.Abs(Green() - before) > .001) throw new Exception("Non-neutral default " + type);
         string prefix = log ? "OCIO_NAMESPACE_grading_primary_" : "ocio_grading_primary_";
+        // Update the test effect parameter.
         void Set(string input, string value) =>
             session.SetParameter(session.Graph(seq, clip), node, input, -1, value);
         // Exercise every primary control, including dependent ones. A pivot
@@ -251,12 +346,14 @@ internal static class BinRoutingChecks
         Console.WriteLine($"GRADE_PREVIEW {type} {before} {after}");
     }
 
+    /// <summary>Check rendered brightness.</summary>
     private static void CheckLight(string folder)
     {
         using var session = EditorSession.Create();
         var source = session.Import(Path.Combine(folder, "sync0.mov"));
         var seq = session.CreateSequence("Light", 96, 64, new(30,1));
         var clip = session.PlaceVideo(source, 0, 0, 3);
+        // Render an export for comparison.
         void Export(EditorSession owner, ulong id, string name) =>
             owner.ExportAsync(id, Path.Combine(folder, name + ".mp4"), ExportPreset.H264, false).GetAwaiter().GetResult();
         Export(session, seq, "before-light");

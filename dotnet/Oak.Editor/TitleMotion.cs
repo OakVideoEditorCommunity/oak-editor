@@ -13,6 +13,7 @@ internal sealed partial class Workspace
 
     // The text generator owns motion. Editing this input keeps the title
     // editable without creating or targeting a separate subtitle track.
+    /// <summary>Apply the chosen motion preset to a title.</summary>
     private void ApplyTitleMotion(CaptionMotion motion)
     {
         if (!CanApplyTitleMotion || graph is not { } view || titleMotion is not { } input) return;
@@ -21,6 +22,7 @@ internal sealed partial class Workspace
         ChangeVideoEffect(() => document.SetParameter(view, input.Node, input.Field, value));
     }
 
+    /// <summary>Offer the available title motion presets.</summary>
     private Grid TitleMotionPicker(EffectGraph view, double width)
     {
         var field = titleMotion!.Value.Field;

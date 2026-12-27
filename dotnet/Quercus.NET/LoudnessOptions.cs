@@ -35,6 +35,7 @@ public sealed class LoudnessOptions
         LoudnessPreset.Custom
     });
 
+    /// <summary>Initialize loudness settings for the available editing scope.</summary>
     public LoudnessOptions(bool hasSelectedClip) => HasSelectedClip = hasSelectedClip;
 
     public bool HasSelectedClip { get; }
@@ -45,6 +46,7 @@ public sealed class LoudnessOptions
     public double MaxTruePeakDbfs { get; private set; } = -1;
     public double? PeakCeiling => TruePeakEnabled ? MaxTruePeakDbfs : null;
 
+    /// <summary>Choose clip or sequence normalization.</summary>
     public void SelectScope(LoudnessScope scope)
     {
         if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
@@ -53,6 +55,7 @@ public sealed class LoudnessOptions
         Scope = scope;
     }
 
+    /// <summary>Apply the preset’s target and peak settings together.</summary>
     public void SelectPreset(LoudnessPreset preset)
     {
         if (!Enum.IsDefined(preset)) throw new ArgumentOutOfRangeException(nameof(preset));
@@ -69,6 +72,7 @@ public sealed class LoudnessOptions
         TruePeakEnabled = true;
     }
 
+    /// <summary>Set the desired integrated loudness in LUFS.</summary>
     public void SetTargetLufs(double value)
     {
         ValidateTarget(value, nameof(value));
@@ -76,12 +80,14 @@ public sealed class LoudnessOptions
         Preset = LoudnessPreset.Custom;
     }
 
+    /// <summary>Enable or disable the optional peak constraint.</summary>
     public void SetTruePeakEnabled(bool enabled)
     {
         TruePeakEnabled = enabled;
         Preset = LoudnessPreset.Custom;
     }
 
+    /// <summary>Set the true-peak ceiling in dBFS.</summary>
     public void SetMaxTruePeakDbfs(double value)
     {
         ValidatePeak(value, nameof(value));
@@ -89,18 +95,21 @@ public sealed class LoudnessOptions
         Preset = LoudnessPreset.Custom;
     }
 
+    /// <summary>Validate loudness and any active peak limit together.</summary>
     public static void ValidateTargets(double targetLufs, double? maxTruePeakDbfs)
     {
         ValidateTarget(targetLufs, nameof(targetLufs));
         if (maxTruePeakDbfs is { } ceiling) ValidatePeak(ceiling, nameof(maxTruePeakDbfs));
     }
 
+    /// <summary>Check the supported integrated loudness range.</summary>
     private static void ValidateTarget(double value, string name)
     {
         if (!double.IsFinite(value) || value < MinimumTargetLufs || value > MaximumTargetLufs)
             throw new ArgumentOutOfRangeException(name, $"Target loudness must be [{MinimumTargetLufs}, {MaximumTargetLufs}] LUFS");
     }
 
+    /// <summary>Check the supported true-peak range.</summary>
     private static void ValidatePeak(double value, string name)
     {
         if (!double.IsFinite(value) || value < MinimumTruePeakDbfs || value > MaximumTruePeakDbfs)

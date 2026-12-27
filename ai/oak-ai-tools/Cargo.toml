@@ -33,6 +33,11 @@ oak-engine-rust-sdk = { package = "quercus-engine-rs", version = "=0.7.2", optio
 default = []
 sdk = ["dep:oak-engine-rust-sdk"]
 
+# Unix-only: non-blocking pipe reads give the capture reader threads a
+# deadline (a descendant holding the pipe open must not pin them forever).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # ocio-rs: no patch. Quercus 0.7.2 requires ocio-rs 0.3, whose crates.io
 # release carries the GCC >= 16 (yaml-cpp <cstdint>), zlib-ng and aarch64
 # `c_char` fixes that the old 0.2.1 fork used to backport; see the root

@@ -10,6 +10,7 @@ public static class LibrarySchemaFeedback
     // this exit code so the main window can recognize the exact failure.
     public const int SchemaExitCode = 4;
 
+    /// <summary>Distinguish an incompatible library schema from an ordinary operation failure.</summary>
     public static bool IsSchemaFailure(LibraryOperationException error)
     {
         ArgumentNullException.ThrowIfNull(error);

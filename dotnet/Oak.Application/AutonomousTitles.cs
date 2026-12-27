@@ -28,8 +28,10 @@ public sealed partial class AutonomousTools
         ,"caption_duration_in":{"type":"string","maxLength":160}
         """;
 
+    /// <summary>Register title creation and editing operations for the active timeline.</summary>
     private void RegisterTitles()
     {
+        // Describe the input contract of a title tool.
         void ToolForTitle(string name, string description, string fields, string required, bool writes,
             Func<EffectGraph, ulong, JsonObject, JsonObject> run)
         {
@@ -80,10 +82,12 @@ public sealed partial class AutonomousTools
         });
     }
 
+    /// <summary>Expose the title parameters available to the assistant.</summary>
     private IEnumerable<EffectParameter> TitleFields(EffectGraph graph, ulong node) =>
         document.Parameters(graph, node).Where(p => PublicTitleInputs.Contains(p.Id) &&
             p.Kind is not ParameterKind.None);
 
+    /// <summary>Collect the initial field values used when placing a new title.</summary>
     private Dictionary<string, string> TitleCreationParameters(JsonObject args)
     {
         var parameters = new Dictionary<string, string>();

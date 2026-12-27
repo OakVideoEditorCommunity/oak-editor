@@ -4,6 +4,7 @@ public sealed unsafe partial class EditorSession
 {
     private bool editGroupOpen;
 
+    /// <summary>Start a labelled history group for dependent edits.</summary>
     public void BeginEditGroup(string label)
     {
         CheckAccess();
@@ -15,6 +16,7 @@ public sealed unsafe partial class EditorSession
         editGroupOpen = true;
     }
 
+    /// <summary>Close the current history group with an explicit commit or rollback decision.</summary>
     public void FinishEditGroup(bool commit)
     {
         CheckAccess();

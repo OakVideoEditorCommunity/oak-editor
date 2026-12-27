@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OakEffects.DiscardDialog" Title="{DynamicResource effects.unsaved_compositions}"
+        SizeToContent="Height" Width="440" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <StackPanel Spacing="16" Margin="24">
+    <TextBlock Classes="heading" Text="{DynamicResource effects.discard_unsaved_changes}"/>
+    <TextBlock TextWrapping="Wrap" Text="{DynamicResource effects.one_or_more_compositions_have_unsaved_edits_choose_keep_editing_to_save_the_entire_project_with_save}"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="{DynamicResource effects.discard_changes}" Click="Discard"/>
+      <Button Content="{DynamicResource effects.keep_editing}" IsCancel="True" Classes="primary" Click="Keep"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

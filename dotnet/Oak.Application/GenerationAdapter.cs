@@ -7,6 +7,7 @@ namespace Oak.Application;
 /// Routes and header names are fixed by the user before the assistant runs.</summary>
 public sealed partial class GenerationAdapter
 {
+    /// <summary>Supply editable examples for immediate image results and asynchronous video jobs.</summary>
     public static string Example(bool video) => video ? """
         {
           "auth": "bearer",
@@ -35,8 +36,10 @@ public sealed partial class GenerationAdapter
     internal readonly Polling? Poll;
     internal readonly Dictionary<string,string> Headers = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Keep malformed template content out of errors.</summary>
     private static ArgumentException Invalid() => new("Invalid generation adapter template");
 
+    /// <summary>Parse a bounded JSON template before contacting the provider.</summary>
     internal static GenerationAdapter Parse(string text)
     {
         if (text.Length > 32768) throw Invalid();
@@ -48,12 +51,15 @@ public sealed partial class GenerationAdapter
         { throw Invalid(); }
     }
 
+    /// <summary>Validate submission, polling and result selection as a unit.</summary>
     private GenerationAdapter(JsonObject spec)
     {
+        // Reject unknown fields so misspelled options cannot silently disappear.
         static void Fields(JsonObject obj, params string[] allowed)
         {
             if (obj.Any(e => !allowed.Contains(e.Key) || e.Value == null)) throw Invalid();
         }
+        // Restrict routes to the service and allow job substitution only when polling.
         static string SafePath(string? path, bool poll = false)
         {
             if (string.IsNullOrEmpty(path)) throw Invalid();
@@ -63,17 +69,20 @@ public sealed partial class GenerationAdapter
                 check.Split('/').Any(s => s is "." or "..")) throw Invalid();
             return path;
         }
+        // Validate a provider response field path.
         static string Selector(JsonNode? node)
         {
             string value = (string?)node ?? throw Invalid();
             if (value.Split('.').Any(string.IsNullOrWhiteSpace) || value.Contains("{{")) throw Invalid();
             return value;
         }
+        // Require a nonempty set of polling states.
         static HashSet<string> States(JsonNode? node)
         {
             if (node is not JsonArray { Count: > 0 } list) throw Invalid();
             return list.Select(Selector).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
+        // Check custom header syntax before sending requests.
         static void Header(string name, string value)
         {
             if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') ||
@@ -114,6 +123,7 @@ public sealed partial class GenerationAdapter
         if (Poll?.Body != null) ValidateBody(Poll.Body, true);
     }
 
+    /// <summary>Dry-run substitutions to detect unsupported placeholders.</summary>
     private static void ValidateBody(JsonNode body, bool poll)
     {
         int references = 0;
@@ -130,6 +140,8 @@ public sealed partial class GenerationAdapter
         });
     }
 
+    /// <summary>Substitute typed JSON values so prompt content cannot alter the request
+    /// structure.</summary>
     internal static JsonNode? Expand(JsonNode? node, Func<string,JsonNode?> resolve)
     {
         if (node is JsonObject obj)

@@ -11,10 +11,12 @@ internal sealed partial class Workspace
 {
     private const ulong ClipMixTarget = ulong.MaxValue;
 
+    /// <summary>Edit clip-wide gain, pan and fades separately from processor parameters.</summary>
     private StackPanel ClipMixPanel(AudioChain chain)
     {
         var panel = new StackPanel { Spacing = 4, IsEnabled = !chain.Locked };
         panel.Children.Add(new TextBlock { Text = Labels.ClipMix, FontWeight = FontWeight.Bold });
+        // Pair a bounded numeric input with its label.
         (TextBox Box, Control Row) Number(string label, double value, AudioControl range, Action<double> write, bool enabled)
         {
             var box = new TextBox { Width = 120, Text = value.ToString("R", CultureInfo.InvariantCulture) };
@@ -49,6 +51,7 @@ internal sealed partial class Workspace
             }, time => ChangeAudio(() => document.ClipGainKey(chain, time, null)), panel);
         Number(Labels.ClipPan, chain.Pan, AudioChain.ClipPan, v => document.SetClipPan(chain, v), true);
 
+        // Format a rational fade duration for editing.
         TextBox Fade(string label, Rational value)
         {
             var box = new TextBox { Width = 120, Text = FormattableString.Invariant($"{value.Numerator}/{value.Denominator}") };
@@ -68,6 +71,7 @@ internal sealed partial class Workspace
         return panel;
     }
 
+    /// <summary>Populate clip controls followed by the ordered processor chain.</summary>
     private void DrawAudio(AudioChain chain)
     {
         effectStack.Children.Add(ClipMixPanel(chain));
@@ -78,12 +82,14 @@ internal sealed partial class Workspace
             int index = i;
             var effect = chain.Effects[i];
             string title = Labels.AudioName(effect.Type);
+            // Offer commands for the current processor index.
             StackPanel Actions()
             {
                 var toggle = ActionButton(effect.Enabled ? "●" : "○",
                     () => ChangeAudio(() => document.EnableAudio(chain, index, !effect.Enabled)),
                     effect.Enabled ? Labels.Bypass : Labels.Activate);
                 var delete = ActionButton("×", () => ChangeAudio(() => document.RemoveAudio(chain, index)), Labels.DeleteEffect);
+                // Reorder the selected processor within the captured chain.
                 Button Move(string text, int to, string hint)
                 {
                     var button = ActionButton(text, () => ChangeAudio(() => document.MoveAudio(chain, index, to)), hint);
@@ -113,6 +119,7 @@ internal sealed partial class Workspace
                 ToolTip.SetTip(slider, range);
                 AutomationProperties.SetName(slider, label);
                 parameterTargets.TryAdd((ulong)i, box);
+                // Build an editable processor parameter control.
                 double Value()
                 {
                     double value = double.Parse(box.Text ?? "", NumberStyles.Float, CultureInfo.InvariantCulture);
@@ -120,6 +127,7 @@ internal sealed partial class Workspace
                     return value;
                 }
                 bool committing = false;
+                // Submit the current control value through the audio edit boundary.
                 void Commit(double value)
                 {
                     if (committing || audioChain != chain || chain.Locked || effect.Keys.Count > 0 ||
@@ -128,6 +136,7 @@ internal sealed partial class Workspace
                     try { ChangeAudio(() => document.SetAudioValue(chain, index, control.Id, value)); }
                     finally { committing = false; }
                 }
+                // Parse typed changes before committing them to the selected processor.
                 void CommitText()
                 {
                     if (audioChain == chain && !chain.Locked && effect.Keys.Count == 0) Commit(Value());

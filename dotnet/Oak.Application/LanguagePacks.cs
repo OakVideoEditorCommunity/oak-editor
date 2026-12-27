@@ -13,9 +13,12 @@ public sealed class LanguagePacks
 {
     private const string English = "en-US";
     private readonly Dictionary<string, Dictionary<string, string>> packs = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string,string> EnglishEntries => packs[English];
     public string Active { get; private set; } = English;
     public IEnumerable<string> Codes => packs.Keys.Order(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Display each language in its own words, falling back to its code.</summary>
     public string Name(string code) => packs[code].GetValueOrDefault("language.name", code);
+    /// <summary>Resolve the active translation, then English, then the caller’s built-in wording.</summary>
     public string Get(string key, string fallback) =>
         packs[Active].GetValueOrDefault(key) ?? packs[English].GetValueOrDefault(key) ?? fallback;
 
@@ -43,15 +46,18 @@ public sealed class LanguagePacks
     }
 
     // XDG lists the highest-priority directory first. Load it last so it wins.
+    /// <summary>Enumerate absolute XDG data roots in lookup order, using system defaults for an empty
+    /// setting.</summary>
     public static IEnumerable<string> SystemDataDirectories(string? dirs) =>
         (string.IsNullOrEmpty(dirs) ? "/usr/local/share:/usr/share" : dirs)
             .Split(':', StringSplitOptions.RemoveEmptyEntries).Where(Path.IsPathFullyQualified)
             .Reverse().Select(path => Path.Combine(path, "oak", "i18n"));
 
-    public LanguagePacks(IEnumerable<string> paths, string requested)
+    /// <summary>Load bundled language data and external overrides before resolving the requested
+    /// locale.</summary>
+    public LanguagePacks(IEnumerable<string> paths, string requested, string prefix = "Oak.i18n.")
     {
         var assembly = typeof(LanguagePacks).Assembly;
-        const string prefix = "Oak.i18n.";
         foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
@@ -81,9 +87,11 @@ public sealed class LanguagePacks
         Select(requested);
     }
 
+    /// <summary>Restrict language codes to short filename-safe identifiers.</summary>
     public static bool ValidCode(string code) => code.Length is > 0 and <= 64 &&
         code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
+    /// <summary>Resolve an explicit locale or the UI culture against the available packs.</summary>
     public void Select(string requested)
     {
         string code = requested.Length == 0 ? CultureInfo.CurrentUICulture.Name : requested;
@@ -92,6 +100,7 @@ public sealed class LanguagePacks
             language.Equals("zh", StringComparison.OrdinalIgnoreCase) ? "zh-CN" : English;
     }
 
+    /// <summary>Merge YAML entries under one language code while retaining the other packs.</summary>
     private void Merge(string code, TextReader input)
     {
         var parser = new Parser(input);

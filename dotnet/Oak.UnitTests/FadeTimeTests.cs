@@ -4,6 +4,7 @@ using Xunit;
 
 public class FadeTimeTests
 {
+    /// <summary>Preserve exact fade durations.</summary>
     [Theory]
     [InlineData("0", 0, 1)]
     [InlineData(" 12 ", 12, 1)]
@@ -14,6 +15,7 @@ public class FadeTimeTests
     public void ExactSeconds(string text, int n, int d) =>
         Assert.Equal(new Rational(n, d), FadeTime.Parse(text));
 
+    /// <summary>Reject invalid and overflowing time values.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -30,6 +32,7 @@ public class FadeTimeTests
     public void RejectsMalformedOrUnrepresentableTimes(string? text) =>
         Assert.Throws<FormatException>(() => FadeTime.Parse(text));
 
+    /// <summary>Keep clip controls within native duration limits.</summary>
     [Fact]
     public void ClipControlsFollowEngineLimits()
     {

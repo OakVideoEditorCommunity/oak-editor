@@ -10,6 +10,7 @@ internal sealed partial class Workspace
         Rational Rate, long? MediaStart, long? MediaEnd);
     private CaptionCopy? captionClipboard;
 
+    /// <summary>Capture captions with the media clipboard selection.</summary>
     private void CopyWithCaptions(bool cut)
     {
         var seq = ActiveSequence;
@@ -31,6 +32,7 @@ internal sealed partial class Workspace
         if (cut) Change(() => document.DeleteSelection(seq.Id, ids, cues.ToArray(), false));
     }
 
+    /// <summary>Paste copied cues into the selected subtitle destination.</summary>
     private void PasteCaption(bool originalTime = false, bool insert = false)
     {
         if (captionClipboard is not { } clip) return;
@@ -39,6 +41,7 @@ internal sealed partial class Workspace
         // media clip, not absolute source timestamps independently.
         long anchor = clip.MediaStart ?? clip.Items.Min(item => item.Cue.Start);
         long targetAnchor = Captions.ConvertFrame(anchor, clip.Rate, seq.FrameRate);
+        // Convert selected title clips to timed captions.
         long Convert(long frame) => checked(targetAnchor + Math.Sign(frame - anchor) *
             Captions.ConvertFrame(Math.Abs(frame - anchor), clip.Rate, seq.FrameRate));
         var before = document.ReadCaptions(seq.Id);
@@ -74,6 +77,7 @@ internal sealed partial class Workspace
         else Change(() => document.ReplaceCaptions(seq.Id, before, after));
     }
 
+    /// <summary>Navigate to the adjacent caption boundary.</summary>
     private void JumpCaption(bool next)
     {
         var cues = document.ReadCaptions(ActiveSequence.Id).Tracks.ElementAtOrDefault(captionTrack.SelectedIndex)?.Cues;
@@ -82,6 +86,7 @@ internal sealed partial class Workspace
         if (cue != null) sequenceViewer.Seek(cue.Start);
     }
 
+    /// <summary>Offer actions for the current cue selection.</summary>
     private ContextMenu CueMenu(Guid id) => new() { Items =
     {
         Item(Labels.Translate("ui.CaptionCommands.edit_caption", "Edit caption"), () => OpenCaption(id), "Enter"),
@@ -92,6 +97,7 @@ internal sealed partial class Workspace
         Item(Labels.DeleteCaption, () => timeline.DeleteSelection(false), "Delete")
     } };
 
+    /// <summary>Handle caption editing shortcuts in the subtitle context.</summary>
     private bool CaptionKey(KeyEventArgs e)
     {
         const KeyModifiers ctrl = KeyModifiers.Control;

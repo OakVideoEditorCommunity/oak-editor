@@ -8,6 +8,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Configure camera sources and synchronization before creating a multicam sequence.</summary>
     private async Task<(string Name, double[] Offsets)?> CameraWizard(Footage[] items, string suggested)
     {
         var name = new TextBox { Text = suggested };
@@ -77,36 +78,14 @@ internal sealed partial class Workspace
         var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
         var create = new Button { Content = Labels.Translate("ui.CameraWizard.create", "Create"), IsDefault = true, IsEnabled = false };
         var cancel = new Button { Content = Labels.Translate("ui.CameraWizard.cancel", "Cancel"), IsCancel = true };
-        var dialog = new Window
-        {
-            Title = Labels.CreateCameras,
-            Width = 520,
-            SizeToContent = SizeToContent.Height,
-            MinWidth = 360,
-            MinHeight = 320,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(16),
-                Spacing = 12,
-                Children =
-                {
-                    Field(Labels.Translate("ui.CameraWizard.name", "Name"), name),
-                    Field(Labels.Translate("ui.CameraWizard.sync_method", "Sync method"), sync),
-                    new TextBlock { Text = Labels.Translate("ui.CameraWizard.files_and_offsets_seconds", "Files and offsets (seconds)") },
-                    new ScrollViewer
-                    {
-                        MaxHeight = 205,
-                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                        Content = files
-                    },
-                    progressPanel,
-                    error,
-                    Row(create, cancel)
-                }
-            }
-        };
+        var dialog = new Oak.Views.CameraWizardView { DataContext = new Oak.Views.DialogHeading(Labels.CreateCameras) };
+        dialog.Fields.Children.Insert(0, Field(Labels.Translate("ui.CameraWizard.name", "Name"), name));
+        dialog.Fields.Children.Insert(1, Field(Labels.Translate("ui.CameraWizard.sync_method", "Sync method"), sync));
+        dialog.Message2.Text = Labels.Translate("ui.CameraWizard.files_and_offsets_seconds", "Files and offsets (seconds)");
+        dialog.Fields.Children.Insert(3, new ScrollViewer { MaxHeight = 205, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = files });
+        dialog.Fields.Children.Insert(4, progressPanel);
+        dialog.Fields.Children.Insert(5, error);
+        dialog.Fields.Children.Insert(6, Row(create, cancel));
 
         var lifetime = new CancellationTokenSource();
         CancellationTokenSource? pending = null;
@@ -115,24 +94,29 @@ internal sealed partial class Workspace
         bool closed = false;
         (string Name, double[] Offsets)? result = null;
 
+        // Format camera offsets for comparison in seconds.
         string Seconds(double value) =>
             value.ToString("+0.000;-0.000;0.000", CultureInfo.InvariantCulture) + Labels.Translate("ui.CameraWizard.s", " s");
 
+        // Describe synchronization while analysis is pending.
         string RunningText(int mode, int done) =>
             mode == 1
                 ? Labels.Format("ui.CameraWizard.analyzing_audio_waveform_0_1", "Analyzing audio waveform: {0}/{1}", done, items.Length)
                 : Labels.Format("ui.CameraWizard.syncing_0_1", "Syncing: {0}/{1}", done, items.Length);
 
+        // Describe completed analysis for the selected sources.
         string DoneText(int mode) =>
             mode == 1
                 ? Labels.Translate("ui.CameraWizard.audio_waveform_analysis_complete", "Audio waveform analysis complete")
                 : Labels.Translate("ui.CameraWizard.sync_complete", "Sync complete");
 
+        // Provide the cancellation label for the current wizard state.
         string CancelText(int mode) =>
             mode == 1
                 ? Labels.Translate("ui.CameraWizard.analysis_may_take_a_while_click", "Analysis may take a while. Click Cancel or close the window to stop.")
                 : Labels.Translate("ui.CameraWizard.click_cancel_or_close_the_window", "Click Cancel or close the window to stop.");
 
+        // Recompute offsets after a synchronization mode change.
         async void Recalculate()
         {
             if (closed) return;
@@ -170,6 +154,7 @@ internal sealed partial class Workspace
             cancelHint.IsVisible = true;
             progressPanel.IsVisible = true;
 
+            // Publish analysis progress to the wizard controls.
             void ApplyProgress((int Index, bool Done) update)
             {
                 if (!active || closed || requestVersion != version || token.IsCancellationRequested) return;

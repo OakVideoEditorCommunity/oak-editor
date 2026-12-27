@@ -5,6 +5,7 @@ namespace Oak.Application.Tests;
 
 public class PostgresLibraryTests
 {
+    /// <summary>Limit warnings to external destinations without verification.</summary>
     [Theory]
     [InlineData("127.0.0.1", false)]
     [InlineData("10.10.0.1", false)]
@@ -28,6 +29,7 @@ public class PostgresLibraryTests
             Assert.False(await PostgresLibrary.Parse($"postgres://{host}/db?sslmode={mode}").NeedsWarningAsync(default));
     }
 
+    /// <summary>Check every IP returned for a host.</summary>
     [Fact]
     public async Task ChecksAllResolvedAddresses()
     {
@@ -37,12 +39,14 @@ public class PostgresLibraryTests
         Assert.True(await db.NeedsWarningAsync((_, _) => Task.FromResult(new[] { local, System.Net.IPAddress.Parse("2001:db8::1") }), default));
     }
 
+    /// <summary>Accept supported certificate file parameters.</summary>
     [Theory]
     [InlineData("postgres://user@localhost/db?sslmode=verify-full&sslrootcert=%2Ftls%2Fca.crt&sslcert=%2Ftls%2Fclient.crt&sslkey=%2Ftls%2Fclient.key")]
     [InlineData("postgres://user@localhost/db?sslrootcert=C%3A%2Ftls%2Fca.crt&sslcert=C%3A%2Ftls%2Fclient.crt&sslkey=C%3A%2Ftls%2Fclient.key&sslmode=verify-ca")]
     public void AcceptsTLSCertificatePaths(string address) =>
         Assert.NotNull(PostgresLibrary.Parse(address));
 
+    /// <summary>Avoid redundant warnings on verified connections.</summary>
     [Fact]
     public async Task VerifiedTLSWithCertificatePathsNeedsNoWarning()
     {
@@ -50,6 +54,7 @@ public class PostgresLibraryTests
         Assert.False(await library.NeedsWarningAsync(default));
     }
 
+    /// <summary>Validate certificate paths before use.</summary>
     [Theory]
     [InlineData("postgres://localhost/db?sslrootcert=relative.crt")]
     [InlineData("postgres://localhost/db?sslrootcert=%2Ftls%2Fca.crt&sslrootcert=%2Ftls%2Fother.crt")]
@@ -59,6 +64,7 @@ public class PostgresLibraryTests
     public void RejectsInvalidTLSCertificatePaths(string address) =>
         Assert.Throws<ArgumentException>(() => PostgresLibrary.Parse(address));
 
+    /// <summary>Translate accepted connection forms to database targets.</summary>
     [Theory]
     [InlineData("postgres://u:p%40ss@[2001:db8::1]/db?sslmode=verify-full", "quercusdb+pg://u:p%40ss@[2001:db8::1]:5432/db?sslmode=verify-full")]
     [InlineData("postgresql://u:p@localhost:6543/db", "quercusdb+pg://u:p@localhost:6543/db?sslmode=prefer")]
@@ -82,6 +88,7 @@ public class PostgresLibraryTests
         Assert.Equal("PostgreSQL", result.ToString());
     }
 
+    /// <summary>Reject malformed database destinations.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("postgres://localhost?host=other/db")]
@@ -123,6 +130,7 @@ public class PostgresLibraryTests
         Assert.Equal("address", ex.ParamName);
     }
 
+    /// <summary>Keep secrets out of saved addresses.</summary>
     [Theory]
     [InlineData("postgres://u:secret@host/db")]
     [InlineData("postgres://u%3Asecret@host/db")]
@@ -143,6 +151,7 @@ public class PostgresLibraryTests
         finally { directory.Delete(true); }
     }
 
+    /// <summary>Scope the separately stored password to one destination.</summary>
     [Fact]
     public void PasswordIsSeparateAndBoundToDestination()
     {
@@ -156,6 +165,7 @@ public class PostgresLibraryTests
         Assert.Throws<ArgumentException>(() => PostgresPasswords.Key("postgres://oak:secret@localhost/db"));
     }
 
+    /// <summary>Avoid double encoding session credentials.</summary>
     [Fact]
     public void SessionPasswordIsEscapedExactlyOnce()
     {
@@ -175,6 +185,7 @@ public class PostgresLibraryTests
         Assert.Throws<ArgumentException>(() => PostgresLibrary.WithPassword("postgres://host/db@name", "secret"));
     }
 
+    /// <summary>Sanitize diagnostics before displaying connection errors.</summary>
     [Fact]
     public void ErrorsHidePasswordsAndQueryFields()
     {

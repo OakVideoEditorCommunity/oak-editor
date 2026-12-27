@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OakEffects"
+        x:Class="OakEffects.VertexDialog" x:DataType="local:VertexDialog"
+        Width="690" Height="480" MinWidth="620" MinHeight="320"
+        Title="{DynamicResource effects.b_zier_vertices}" WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <Grid Margin="22" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+    <TextBlock Classes="heading" Text="{DynamicResource effects.path_keyframes}"/>
+    <ComboBox Grid.Row="1" ItemsSource="{Binding Paths}" DisplayMemberBinding="{Binding Label, DataType=local:PathKey}"
+              x:Name="Picker" SelectedIndex="0" HorizontalAlignment="Stretch"/>
+    <Grid Grid.Row="2" ColumnDefinitions="44,*,*,*,*,*,*" ColumnSpacing="6" Margin="0,0,20,0">
+      <TextBlock Text="#"/>
+      <TextBlock Grid.Column="1" Text="{DynamicResource effects.x}"/>
+      <TextBlock Grid.Column="2" Text="{DynamicResource effects.y}"/>
+      <TextBlock Grid.Column="3" Text="{DynamicResource effects.in_x}"/>
+      <TextBlock Grid.Column="4" Text="{DynamicResource effects.in_y}"/>
+      <TextBlock Grid.Column="5" Text="{DynamicResource effects.out_x}"/>
+      <TextBlock Grid.Column="6" Text="{DynamicResource effects.out_y}"/>
+    </Grid>
+    <ListBox x:Name="Points" Grid.Row="3" ItemsSource="{Binding #Picker.((local:PathKey)SelectedItem).Vertices}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:Vertex">
+          <Grid ColumnDefinitions="36,*,*,*,*,*,*" ColumnSpacing="6">
+            <TextBlock Text="{Binding Number}" VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Text="{Binding X,Mode=TwoWay}"/>
+            <TextBox Grid.Column="2" Text="{Binding Y,Mode=TwoWay}"/>
+            <TextBox Grid.Column="3" Text="{Binding InX,Mode=TwoWay}"/>
+            <TextBox Grid.Column="4" Text="{Binding InY,Mode=TwoWay}"/>
+            <TextBox Grid.Column="5" Text="{Binding OutX,Mode=TwoWay}"/>
+            <TextBox Grid.Column="6" Text="{Binding OutY,Mode=TwoWay}"/>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <TextBlock x:Name="Problem" TextWrapping="Wrap" VerticalAlignment="Center" Text="{DynamicResource effects.handles_are_relative_to_each_vertex_in_pixels}"/>
+      <Button Grid.Column="1" Content="{DynamicResource effects.cancel}" Click="Cancel"/>
+      <Button Grid.Column="2" Classes="primary" Content="{DynamicResource effects.apply}" Click="Apply"/>
+    </Grid>
+  </Grid>
+</Window>

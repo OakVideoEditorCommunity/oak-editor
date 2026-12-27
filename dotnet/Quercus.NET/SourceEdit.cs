@@ -2,6 +2,7 @@ namespace Quercus;
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Route the selected source streams to their insert or overwrite destinations.</summary>
     public void EditSource(ulong sequence, ulong source, ulong? video, ulong? audio, long start,
         long length, long offset, bool insert)
     {
@@ -10,6 +11,7 @@ public sealed unsafe partial class EditorSession
         ActivateSequence(sequence);
         var tracks = Tracks(sequence);
         var lanes = new HashSet<ulong>();
+        // Resolve a destination ID to a lane of the requested media kind.
         nuint Lane(ulong? id, TrackMedia kind)
         {
             if (id == null) return 0;
@@ -39,6 +41,7 @@ public sealed unsafe partial class EditorSession
     private void MakeRoom(ulong sequence, IReadOnlySet<ulong> lanes, long start, long end, bool insert)
     {
         var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
+        // Recompute spans on affected lanes after earlier timeline changes.
         ClipMove.Span[] Affected()
         {
             var tracks = Tracks(sequence).Where(t => lanes.Contains(t.Id)).ToArray();

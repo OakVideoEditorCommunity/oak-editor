@@ -1,6 +1,7 @@
 using Quercus;
 internal static partial class CameraChecks
 {
+    /// <summary>Exercise multicamera edits that move clip boundaries.</summary>
     public static void CheckMoves(string folder)
     {
         using var session = EditorSession.Create();
@@ -11,12 +12,14 @@ internal static partial class CameraChecks
         var clock = session.CreateSequence("Keyframe clock", 96, 64, new(30, 1));
         var timedClip = session.PlaceVideo(sources[0], 0, 30, 90, sourceStart: 60);
         var timedTrack = session.Tracks(clock).Single(t => t.Blocks.Any(b => b.Id == timedClip));
+        // Require invalid camera edits to fail.
         static void Throws<T>(Action action) where T : Exception
         {
             try { action(); }
             catch (T) { return; }
             throw new Exception($"Expected {typeof(T).Name}");
         }
+        // Verify that movement preserves source timing.
         void CheckMediaTime(Rational playhead, Rational expected)
         {
             var actual = session.KeyframeTime(clock, timedClip, playhead, true);
@@ -34,10 +37,12 @@ internal static partial class CameraChecks
         session.SetTrack(timedTrack.Id, TrackSwitch.Locked, true);
         Throws<InvalidOperationException>(() => session.KeyframeTime(clock, timedClip, new(2, 1), false));
         session.SetTrack(timedTrack.Id, TrackSwitch.Locked, false);
+        // Compare camera output at the requested position.
         void Check(int tick, int angle, int second)
         {
             var time = new Rational(tick * 4 + 1, 4);
             var camera = session.CameraAt(seq, time)!;
+            // Identify fixture footage by its signal.
             float Code(Task<DisplayFrame> f) => f.GetAwaiter().GetResult().Pixels.Span[501];
             float v = Code(session.RenderAsync(seq, time, 96, 64));
             float wall = Code(session.RenderAngleAsync(camera, camera.Angles[angle], time, 96, 64));
@@ -104,7 +109,9 @@ internal static partial class CameraChecks
         if (!session.CanRestoreCameraAudio(host, [video.Clip])) throw new Exception("Restore undo");
         EditHistory.Redo();
         if (session.CanRestoreCameraAudio(host, [video.Clip])) throw new Exception("Duplicate camera sound");
+        // Read a sample at the chosen time.
         float Sample() => session.RenderAsync(host, new(9, 4), 96, 64).GetAwaiter().GetResult().Pixels.Span[501];
+        // Inspect a camera tile.
         float Tile(int index)
         {
             var at = new Rational(9, 4);
@@ -136,6 +143,7 @@ internal static partial class CameraChecks
         // Both halves of a camera cut inherit the grade, but each resolves
         // a different source. Check the exported pixels against these samples.
         session.SwitchAngle(host, new(3, 1), 1, true);
+        // Verify the state after splitting the camera clip.
         float AfterCut() => session.RenderAsync(host, new(13, 4), 96, 64).GetAwaiter().GetResult().Pixels.Span[501];
         var switched = session.CameraAt(host, new(13, 4))!;
         var referenceTile = session.RenderAngleAsync(switched, switched.Angles[1], new(13, 4), 96, 64)

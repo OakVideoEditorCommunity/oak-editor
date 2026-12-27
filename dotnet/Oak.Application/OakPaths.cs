@@ -11,6 +11,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
     public string Logs => OperatingSystem.IsMacOS() ? Path.Combine(Home, "Library", "Logs", "Oak") :
         OperatingSystem.IsWindows() ? Path.Combine(Data, "Logs") : Path.Combine(State, "logs");
 
+    /// <summary>Derive platform roots for the current user.</summary>
     private static OakPaths Resolve()
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -38,6 +39,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
     /// <summary>XDG requires absolute paths. Empty and relative overrides take the standard default.</summary>
     public static OakPaths Unix(string home, Func<string, string?> env)
     {
+        // Ignore relative XDG paths so storage is independent of the working directory.
         string Root(string key, string fallback)
         {
             var path = env("XDG_" + key + "_HOME");
@@ -55,6 +57,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
     /// and retry failed migrations on next startup. Never traverse symlinks.
     /// </summary>
     private static Version Release => typeof(OakPaths).Assembly.GetName().Version!;
+    /// <summary>Limit automatic imports to migration releases.</summary>
     private static bool Transition(Version version) => version.Major == 0 && version.Minor is 6 or 7;
 
     public string? PriorLibrary => Transition(Release) &&
@@ -63,6 +66,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
 
     // Resolve only known former defaults. A user-selected database with the
     // same basename elsewhere must remain independent of the migrated copy.
+    /// <summary>Reconcile remembered library paths with migration policy.</summary>
     public string ResolveRemembered(string path, Version? version = null)
     {
         // Both libraries may have been edited independently since migration.
@@ -75,8 +79,11 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
         return path;
     }
 
+    /// <summary>Apply migration rules for the running editor version.</summary>
     public IReadOnlyList<string> Migrate() => Migrate(Release);
 
+    /// <summary>Copy eligible legacy state while retaining originals and collecting individual
+    /// failures.</summary>
     public IReadOnlyList<string> Migrate(Version version)
     {
         var errors = new List<string>();
@@ -84,12 +91,15 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
         string marker = Path.Combine(State, $"imported-v0.{version.Minor}");
         // Exists() also returns false for permission errors. Only absence is
         // a successful no-op, so inaccessible sources must reach Attempt.
+        // Distinguish missing paths from entries with attributes.
         static FileAttributes? Attributes(string path)
         {
             try { return File.GetAttributes(path); }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
         }
+        // Detect links before descending into legacy directories.
         static bool Linked(string path) => Attributes(path)?.HasFlag(FileAttributes.ReparsePoint) == true;
+        // Record one failure and continue with unrelated imports.
         void Attempt(string source, Action run)
         {
             try { run(); }
@@ -107,6 +117,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
         });
         if (complete || errors.Count != 0) return errors;
         string? copiedLibrary = null;
+        // Preserve an existing destination when importing an entry.
         void Import(string source, string target)
         {
             Attempt(source, () =>
@@ -143,6 +154,7 @@ public sealed record OakPaths(string Home, string Config, string Data, string St
                 finally { File.Delete(temp); }
             });
         }
+        // Traverse the source tree without following linked directories.
         void Tree(string root)
         {
             Attempt(root, () =>

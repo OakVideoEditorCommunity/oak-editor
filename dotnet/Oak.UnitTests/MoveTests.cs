@@ -10,8 +10,10 @@ public class MoveTests
         new(3, 10, 18, 23, true, true), new(4, 11, 20, 28, false, false)
     ];
 
+    /// <summary>Build the proposed group move.</summary>
     private static ClipMove Plan(params ulong[] ids) => new(1, new(30, 1), Items, ids);
 
+    /// <summary>Preserve fractional title timing across lanes.</summary>
     [Fact]
     public void FractionalTitleMovesAcrossTracksWithoutRoundingItsSnapshot()
     {
@@ -34,6 +36,7 @@ public class MoveTests
         Assert.Equal(0L, plan.Preview(-1, 0, 0, new(2, 11)));
     }
 
+    /// <summary>Apply snapping and clamping to the group as a whole.</summary>
     [Fact]
     public void GroupClampSnapAndCollision()
     {
@@ -53,6 +56,7 @@ public class MoveTests
         Assert.Throws<ArgumentOutOfRangeException>(() => plan.Preview(1, 0, -1));
     }
 
+    /// <summary>Validate the destination even on vertical-only moves.</summary>
     [Fact]
     public void TransferChecksDestinationEvenWhenTimeDoesNotChange()
     {
@@ -64,6 +68,7 @@ public class MoveTests
             new(13, TrackMedia.Video, 2, [], false, false, false) { Locked = true },
             new(14, TrackMedia.Video, 3, [], false, false, false)
         ];
+        // Create the destination track layout.
         ClipMove WithTracks(params ulong[] ids) => new(1, new(30, 1), Items, ids, tracks: tracks);
         var single = WithTracks(1);
         Assert.Equal(0L, single.Preview(0, 6, 3, new(1, 14)));
@@ -75,6 +80,7 @@ public class MoveTests
         Assert.Null(WithTracks(1, 2).Preview(5, 6, 0, new(1, 11)));
     }
 
+    /// <summary>Retain lane spacing within a media kind.</summary>
     [Fact]
     public void TransferPreservesSpacingAcrossTracksOfTheSameKind()
     {
@@ -88,6 +94,7 @@ public class MoveTests
         Assert.Null(plan.Preview(3, 0, 0, new(1, 12)));
     }
 
+    /// <summary>Limit fractional audio occupancy to intersected frames.</summary>
     [Fact]
     public void NonIntegralAudioBlocksOnlyTheFramesItTouches()
     {
@@ -100,6 +107,7 @@ public class MoveTests
             ClipMove.Spans([audio], new(25, 1), new HashSet<ulong> { 1 }));
     }
 
+    /// <summary>Reject invalid groups and unsupported subframe input.</summary>
     [Fact]
     public void RejectInvalidGroupsAndSubframes()
     {
@@ -110,9 +118,47 @@ public class MoveTests
         Assert.Throws<InvalidOperationException>(() => Plan(1, 3));
         Assert.Throws<InvalidOperationException>(() => Plan(4));
         Assert.Throws<InvalidOperationException>(() => Plan(2, 99));
+        // Create a track for movement tests.
         TimelineTrack Track(Rational start) => new(1, TrackMedia.Audio, 0,
             [new(1, "", start, new(1, 1), true)], false, false, false);
         foreach (var start in new Rational[] { default, new(-1, 30), new(1, 90) })
             Assert.Throws<InvalidOperationException>(() => ClipMove.Spans([Track(start)], new(30, 1)));
+    }
+
+    [Fact]
+    public void IntegralSelectionRejectsOffGridClipsWhileAllowingOffGridNeighbours()
+    {
+        Rational rate = new(25, 1), boundary = new(241241, 30000);
+        TimelineTrack[] tracks =
+        [
+            new(10, TrackMedia.Video, 0,
+                [new(1, "on-grid", new(0, 1), new(2, 1), true),
+                 new(2, "off-grid-end", new(2, 1), boundary, true),
+                 new(3, "off-grid-start", boundary, new(10, 1), true)], false, false, false),
+            new(11, TrackMedia.Audio, 0,
+                [new(4, "subframe", new(1, 100), new(2, 100), true)], false, false, false),
+            new(12, TrackMedia.Video, 1,
+                [new(5, "locked", new(0, 1), new(1, 1), true)], true, false, false)
+        ];
+
+        // Moving still accepts fractional clips, while clipboard/duplicate/nest require integral bounds.
+        var moveIds = new HashSet<ulong> { 2, 3 };
+        var movePlan = new ClipMove(1, rate, ClipMove.MoveSpans(tracks, rate, moveIds), moveIds.ToArray(), tracks: tracks);
+        Assert.Equal(2, movePlan.Moving.Count);
+
+        Assert.Equal(new ulong[] { 1 }, EditorSession.IntegralSelection(tracks, rate, [1]));
+        foreach (ulong offGrid in new ulong[] { 2, 3, 4 })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [offGrid]));
+            Assert.Equal("Off-grid clip", error.Message);
+        }
+        var mixed = Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [1, 2]));
+        Assert.Equal("Off-grid clip", mixed.Message);
+        var linkedOffGrid = EditorSession.ResolveSelection(tracks, [1], id => id == 1 ? [4] : []);
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, linkedOffGrid));
+        var unlinkedOnGrid = EditorSession.ResolveSelection(tracks, [1], _ => []);
+        Assert.Equal(new ulong[] { 1 }, EditorSession.IntegralSelection(tracks, rate, unlinkedOnGrid));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [5]));
+        Assert.Throws<InvalidOperationException>(() => EditorSession.IntegralSelection(tracks, rate, [99]));
     }
 }

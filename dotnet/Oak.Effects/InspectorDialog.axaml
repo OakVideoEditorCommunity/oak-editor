@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OakEffects" x:Class="OakEffects.InspectorDialog"
+        Title="{DynamicResource effects.layer_properties}" Width="690" Height="660" MinWidth="540" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <Button x:Name="Return" Content="{DynamicResource effects.back}" Click="Back"/>
+      <TextBlock Grid.Column="1" x:Name="Heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="heading"/>
+    </Grid>
+    <TextBlock Grid.Row="1" Classes="quiet" TextWrapping="Wrap" x:Name="Hint"/>
+    <ScrollViewer Grid.Row="2" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="Form">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:PropertyRow">
+            <Grid ColumnDefinitions="178,*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,4,12,4">
+              <TextBlock Text="{Binding DisplayLabel}" ToolTip.Tip="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" IsVisible="{Binding IsText}" Text="{Binding Value,Mode=TwoWay}"/>
+              <ComboBox Grid.Column="1" IsVisible="{Binding IsChoice}" ItemsSource="{Binding DisplayChoices}"
+                        SelectedIndex="{Binding ChoiceIndex,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+              <Button Grid.Column="1" Content="{Binding DisplayAction}" IsVisible="{Binding IsAction}" Click="Act"
+                      Tag="{Binding}" HorizontalAlignment="Stretch"/>
+              <Button Grid.Column="2" Content="↑" IsVisible="{Binding Movable}" Click="Up" Tag="{Binding}"/>
+              <Button Grid.Column="3" Content="↓" IsVisible="{Binding Movable}" Click="Down" Tag="{Binding}"/>
+              <Button Grid.Column="4" Content="×" ToolTip.Tip="{DynamicResource effects.remove}" IsVisible="{Binding Removable}" Click="Delete" Tag="{Binding}"/>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <TextBlock Grid.Row="3" x:Name="Problem" Foreground="#FFAD9D" TextWrapping="Wrap"/>
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="{DynamicResource effects.cancel}" Click="Cancel"/>
+      <Button Classes="primary" Content="{DynamicResource effects.apply_layer}" Click="Apply"/>
+    </StackPanel>
+  </Grid>
+</Window>

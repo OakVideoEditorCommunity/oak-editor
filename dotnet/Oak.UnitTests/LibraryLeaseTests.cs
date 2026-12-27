@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class LibraryLeaseTests
 {
+    /// <summary>Stop pending renewals before returning a checkout.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -23,6 +24,7 @@ public sealed class LibraryLeaseTests
         else Assert.Equal(42, await checkout);
     }
 
+    /// <summary>Bind ownership to the library and canonical project identity.</summary>
     [Fact]
     public void WriterLeaseFollowsFileAndNormalizedProjectId()
     {

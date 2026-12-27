@@ -18,6 +18,7 @@ public sealed class LanguagePackTests
         ("zh-CN", "简体中文"),
     ];
 
+    /// <summary>Validate repository packs independently of system installations.</summary>
     [Fact]
     public void RepoYamlPacksAllLoadWithoutDuplicateKeysOrSystemPacks()
     {
@@ -84,6 +85,7 @@ public sealed class LanguagePackTests
     private static string NumericPlaceholders(string text) =>
         string.Join(",", NumericPlaceholder.Matches(text).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal));
 
+    /// <summary>Parse a single language fixture.</summary>
     private static Dictionary<string, string> ReadPack(string file)
     {
         using var reader = File.OpenText(file);
@@ -102,6 +104,7 @@ public sealed class LanguagePackTests
         return values;
     }
 
+    /// <summary>Resolve the source translation directory.</summary>
     private static string RepoI18nDirectory()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
@@ -113,6 +116,7 @@ public sealed class LanguagePackTests
         throw new InvalidOperationException("Repository assets/i18n directory not found");
     }
 
+    /// <summary>Detect repeated resource keys before merging.</summary>
     private static void AssertNoDuplicateKeys(string file)
     {
         using var reader = File.OpenText(file);
@@ -131,6 +135,7 @@ public sealed class LanguagePackTests
         parser.Consume<StreamEnd>();
     }
 
+    /// <summary>Require explicit localized About content.</summary>
     [Theory]
     [InlineData("de", "Über Oak")]
     [InlineData("en-US", "About Oak")]
@@ -162,6 +167,7 @@ public sealed class LanguagePackTests
         }
     }
 
+    /// <summary>Preserve language names and shared fallback behavior.</summary>
     [Fact]
     public void BundledRustPacksKeepTheirNamesAndUseEnglishAsFallback()
     {
@@ -177,6 +183,7 @@ public sealed class LanguagePackTests
         Assert.Equal("fallback", catalog.Get("not.found", "fallback"));
     }
 
+    /// <summary>Merge individual overrides only after validating the full pack.</summary>
     [Fact]
     public void UserOverridesArePerKeyAndInvalidPacksAreIgnoredAsAWhole()
     {

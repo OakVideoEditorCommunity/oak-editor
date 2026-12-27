@@ -10,6 +10,8 @@ using Quercus;
 internal sealed class WindowBackend
 {
     public static bool SdrOnly => true;
+    /// <summary>Configure platform detection and text shaping after installing the Windows system SQLite
+    /// resolver.</summary>
     public AppBuilder Configure(AppBuilder builder)
     {
         if (OperatingSystem.IsWindows())
@@ -19,8 +21,10 @@ internal sealed class WindowBackend
         EditorSession.ResetColorConfig();
         return builder.UsePlatformDetect().UseHarfBuzz();
     }
+    /// <summary>Desktop presentation has no separate display service to stop.</summary>
     public void Stop() { }
 
+    /// <summary>Check that PQ reference white survives SDR conversion and eight-bit packing.</summary>
     internal static void CheckSdr()
     {
         float[] pq = [.58069f, .58069f, .58069f, 1];
@@ -35,6 +39,7 @@ internal sealed class WindowBackend
 internal sealed partial class Viewer
 {
     private readonly DesktopPlane plane;
+    /// <summary>Bind the desktop drawing control to this viewer.</summary>
     private DesktopPlane CreatePlane() => new(this);
 
     // SDR compositor path. A rendered tag marks submission to Avalonia, not hardware scanout.
@@ -46,9 +51,12 @@ internal sealed partial class Viewer
         private Avalonia.Threading.DispatcherTimer? monitorTimer;
 
         // MonitorFromPoint takes POINT by value (two signed 32-bit coordinates).
+        /// <summary>Locate the monitor containing a packed signed screen point.</summary>
         [LibraryImport("user32.dll")]
         private static partial nint MonitorFromPoint(long point, uint flags);
 
+        /// <summary>Watch display changes only when the desktop policy enables profile
+        /// conversion.</summary>
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnAttachedToVisualTree(e);
@@ -59,6 +67,7 @@ internal sealed partial class Viewer
             LayoutUpdated += FirstLayout;
         }
 
+        /// <summary>Wait for visible geometry before resolving the first monitor.</summary>
         private void FirstLayout(object? sender, EventArgs args)
         {
             if (!IsEffectivelyVisible || Bounds.Width <= 0 || Bounds.Height <= 0) return;
@@ -72,6 +81,7 @@ internal sealed partial class Viewer
 
         // Querying colord can start several processes. Share a single
         // pending result per screen and never block the compositor thread.
+        /// <summary>Resolve the monitor profile asynchronously and reuse recent lookup results.</summary>
         private static Task<string?> Resolve(PixelPoint point)
         {
             long now = Environment.TickCount64;
@@ -93,6 +103,8 @@ internal sealed partial class Viewer
             return result;
         }
 
+        /// <summary>Use the center of the viewer to choose a monitor when the window spans
+        /// screens.</summary>
         private PixelPoint ScreenCenter()
         {
             var center = this.PointToScreen(new Point(Bounds.Width / 2, Bounds.Height / 2));
@@ -102,6 +114,8 @@ internal sealed partial class Viewer
 
         // A paused viewer also needs an update. Discard the result if a
         // detach, monitor move or project switch raced the background work.
+        /// <summary>Discard stale profile lookups if the viewer moves or its display settings
+        /// change.</summary>
         private async void RefreshProfile(object? sender, EventArgs args)
         {
             if (refreshing || !IsEffectivelyVisible || Bounds.Width <= 0 || Bounds.Height <= 0) return;
@@ -113,6 +127,8 @@ internal sealed partial class Viewer
                 var settings = App.Defaults;
                 var generation = EditorSession.ColorGeneration;
                 var screen = ScreenCenter();
+                // Check that the asynchronous lookup still belongs to the attached viewer and current
+                // settings.
                 bool Current() => lifetime == monitorTimer && IsEffectivelyVisible &&
                     settings == App.Defaults && generation == EditorSession.ColorGeneration && screen == ScreenCenter();
                 string? path = null;
@@ -138,6 +154,8 @@ internal sealed partial class Viewer
             catch (Exception error) { Console.Error.WriteLine(error.Message); }
             finally { replacement?.Dispose(); refreshing = false; }
         }
+        /// <summary>Read the first packed pixel while holding the bitmap lock for the surface smoke
+        /// check.</summary>
         internal int Sample()
         {
             using var data = bitmap!.Lock();
@@ -147,9 +165,13 @@ internal sealed partial class Viewer
         private float[]? scratch;
         private int[] packed = [];
         internal event Action<Exception>? Failed;
+        /// <summary>Invalidate the desktop control for a changed picture.</summary>
         internal void RequestFrame() => InvalidateVisual();
+        /// <summary>Request another Avalonia draw for presentation tracking.</summary>
         internal void RequestVideoFrame() => InvalidateVisual();
 
+        /// <summary>Map the current picture into the desktop bitmap and report submission to
+        /// Avalonia.</summary>
         public override void Render(DrawingContext context)
         {
             var picture = owner.image;
@@ -200,6 +222,7 @@ internal sealed partial class Viewer
             Volatile.Write(ref owner.presented, picture.Tag);
         }
 
+        /// <summary>Detach layout and monitor callbacks before releasing display resources.</summary>
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             LayoutUpdated -= FirstLayout;

@@ -6,11 +6,13 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Verify metadata presented in the properties view.</summary>
     private void VerifyPropertyDetails()
     {
         var original = selected ?? throw new Exception("Missing property test sequence");
         right.Select(4);
         UpdateLayout();
+        // Locate a displayed metadata field.
         string Detail(Control root, string label) => root.GetVisualDescendants().OfType<SelectableTextBlock>()
             .Single(text => AutomationProperties.GetName(text) == label).Text ?? "";
         if (Detail(sequenceInformation, Labels.Duration) != Timecode.Format(0, original.FrameRate) ||

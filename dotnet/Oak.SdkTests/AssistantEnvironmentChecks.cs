@@ -6,6 +6,7 @@ using Quercus;
 
 internal static class AssistantEnvironmentChecks
 {
+    /// <summary>Verify assistant environment metadata against session capabilities.</summary>
     public static void Run(string root, string fixture)
     {
         using var document = new ProjectDocument(EditorSession.Create(), root);
@@ -90,6 +91,7 @@ internal static class AssistantEnvironmentChecks
         Console.WriteLine("ASSISTANT_ENVIRONMENT_OK");
     }
 
+    /// <summary>Compare reported effects with the editable inventory.</summary>
     private static void CheckEffects(JsonNode effects)
     {
         var expected = EditorSession.NodeTypes();
@@ -102,10 +104,13 @@ internal static class AssistantEnvironmentChecks
             "Effect categories incomplete, including OpenFX");
     }
 
+    /// <summary>Parse the serialized assistant environment.</summary>
     private static JsonObject Read(string json) => JsonNode.Parse(json)!.AsObject();
 
+    /// <summary>Format native IDs as culture-independent JSON keys.</summary>
     private static string Key(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Fail the fixture when required context is missing.</summary>
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);

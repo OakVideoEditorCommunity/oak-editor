@@ -4,6 +4,7 @@ public sealed unsafe partial class EditorSession
 {
     // A camera clip is the whole source sequence. Its linked sound is a
     // recording with a possibly negative in-point, not a mix of all angles.
+    /// <summary>Identify the recording underlying a camera angle.</summary>
     private ulong? CameraRecording(ulong clip, bool initial)
     {
         RawMulticamState state;
@@ -25,6 +26,7 @@ public sealed unsafe partial class EditorSession
             .Blocks.FirstOrDefault(b => b.IsClip && b.Audio != null)?.FootageId;
     }
 
+    /// <summary>Locate missing audio counterparts for the selected multicam hosts.</summary>
     private IEnumerable<ulong> MissingCameraAudio(ulong host, ulong[] clips)
     {
         var selected = clips.ToHashSet();
@@ -33,8 +35,10 @@ public sealed unsafe partial class EditorSession
                 LinkedBlocks(b.Id).Count == 0 && CameraRecording(b.Id, false) != null).Select(b => b.Id);
     }
 
+    /// <summary>Check whether the selection contains restorable camera audio.</summary>
     public bool CanRestoreCameraAudio(ulong host, ulong[] clips) => clips.Length != 0 && MissingCameraAudio(host, clips).Any();
 
+    /// <summary>Restore missing camera audio in the host sequence.</summary>
     public void RestoreCameraAudio(ulong host, ulong[] clips)
     {
         ActivateSequence(host);
@@ -50,6 +54,7 @@ public sealed unsafe partial class EditorSession
     }
 
     // Never overwrite an unrelated recording when repairing an existing edit.
+    /// <summary>Link the replacement audio to the corresponding video host.</summary>
     private void AttachCameraAudio(ulong host, ulong clip, bool initial)
     {
         if (CameraRecording(clip, initial) is not { } recording) return;

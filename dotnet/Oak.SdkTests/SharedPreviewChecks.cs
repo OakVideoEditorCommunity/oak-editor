@@ -3,9 +3,11 @@ using Quercus;
 
 internal static unsafe partial class SharedPreviewChecks
 {
+    /// <summary>Copy shared preview data into readable test storage.</summary>
     [LibraryImport("oakpreviewcheck", EntryPoint = "check_preview")]
     private static partial int Download(int fd, ulong* info, int w, int h, float* dst);
 
+    /// <summary>Exercise shared image presentation through the SDK.</summary>
     internal static void Run(string path)
     {
         using var editor = EditorSession.Create();

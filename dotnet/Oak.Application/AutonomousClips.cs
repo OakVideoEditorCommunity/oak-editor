@@ -8,11 +8,14 @@ public sealed partial class AutonomousTools
 {
     // The same sequence frame grid, lock checks and undo commands as a timeline gesture.
     // No file or session argument is accepted. Placement is limited to existing bin items.
+    /// <summary>Register clip editing operations with their argument schemas.</summary>
     private void RegisterClips()
     {
+        // Build the argument object for a clip command.
         static string Schema(string properties, string required) =>
             "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + properties +
             "},\"required\":[" + required + "]}";
+        // Add a required clip ID to the schema shared by single-clip editing commands.
         void Clip(string name, string description, string extra, string required, Func<JsonObject, JsonObject> edit) =>
             Register(name, description, Schema("\"clip\":{\"type\":\"string\"}," + extra, "\"clip\"" + required), true, edit);
 
@@ -114,10 +117,13 @@ public sealed partial class AutonomousTools
             });
     }
 
+    /// <summary>Resolve exactly one editable media block on an unlocked non-caption track.</summary>
     private TimelineBlock ClipBlock(ulong id) => document.Tracks(sequence.Id)
         .Where(t => !t.Locked && t.Media != TrackMedia.Subtitle).SelectMany(t => t.Blocks)
         .Single(b => b.IsClip && b.Id == id);
 
+    /// <summary>Move the source window or timeline position of the linked selection using a common
+    /// origin.</summary>
     private JsonObject ClipPrecision(JsonObject args, bool slip)
     {
         var block = ClipBlock(Id(args, "clip"));
@@ -128,6 +134,7 @@ public sealed partial class AutonomousTools
         return ClipResult(ids);
     }
 
+    /// <summary>Split at the requested timeline boundary through the document edit path.</summary>
     private JsonObject ClipSplit(JsonObject args)
     {
         var tracks = document.Tracks(sequence.Id);
@@ -145,9 +152,12 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Place media using the requested range so stills can cover a long interval in one
+    /// clip.</summary>
     private JsonObject ClipPlace(JsonObject args, bool linked)
     {
         var tracks = document.Tracks(sequence.Id);
+        // Resolve the destination lane for the requested media kind.
         ulong Lane(TrackMedia type, string key) => tracks.Single(t => t.Media == type && !t.Locked &&
             t.Index == (args[key] is { } index ? checked((int)Number(index)) : 0)).Id;
         string kind = args["kind"]?.GetValue<string>() ?? "video";
@@ -162,10 +172,12 @@ public sealed partial class AutonomousTools
         return ClipResult(ClipStarts(tracks.Where(t => t.Id == video || t.Id == audio).Select(t => t.Id).ToHashSet(), first));
     }
 
+    /// <summary>Find resulting clip IDs by exact start frame on the affected lanes.</summary>
     private ulong[] ClipStarts(HashSet<ulong> lanes, long frame) => document.Tracks(sequence.Id)
         .Where(t => lanes.Contains(t.Id)).SelectMany(t => t.Blocks)
         .Where(b => b.IsClip && FrameTime.Count(b.Start, sequence.FrameRate) == frame).Select(b => b.Id).ToArray();
 
+    /// <summary>Serialize clip IDs as decimal strings to preserve all 64 bits.</summary>
     private static JsonArray ClipIds(IEnumerable<ulong> ids)
     {
         var result = new JsonArray();
@@ -173,5 +185,6 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Describe the affected timeline clips for subsequent tool calls.</summary>
     private static JsonObject ClipResult(IEnumerable<ulong> ids) => new() { ["ok"] = true, ["clips"] = ClipIds(ids) };
 }

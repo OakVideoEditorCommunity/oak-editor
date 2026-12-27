@@ -4,6 +4,7 @@ using Xunit;
 
 public sealed class CaptionClockTests
 {
+    /// <summary>Avoid accumulated drift when editing millisecond fields.</summary>
     [Theory]
     [InlineData(30000, 1001)]
     [InlineData(24000, 1001)]
@@ -20,6 +21,7 @@ public sealed class CaptionClockTests
         }
     }
 
+    /// <summary>Choose the closest sequence frame.</summary>
     [Theory]
     [InlineData("0", "00", "000", 0)]
     [InlineData("0", "00", "019", 0)]
@@ -33,6 +35,7 @@ public sealed class CaptionClockTests
         Assert.Equal(expected, actual);
     }
 
+    /// <summary>Keep incomplete time input out of timeline edits.</summary>
     [Theory]
     [InlineData("", "1", "0")]
     [InlineData("1", "60", "0")]
@@ -45,6 +48,7 @@ public sealed class CaptionClockTests
         Assert.False(CaptionClock.TryFrames(m, s, ms, new(30000, 1001), out _));
     }
 
+    /// <summary>Reject invalid inputs before time conversion.</summary>
     [Fact]
     public void RejectsInvalidRateOrFrame()
     {

@@ -15,12 +15,15 @@ public static class SpeechAcceleration
         return Hint(chinese, linux: true, HasBackend(), ReadOsRelease(), packs);
     }
 
+    /// <summary>Provide built-in Linux acceleration hints without external translations.</summary>
     internal static string? Hint(bool chinese, bool linux, bool backend, string? osRelease) =>
         Hint(chinese, linux, backend, osRelease, null);
 
+    /// <summary>Suggest an acceleration backend only when one appears to be missing.</summary>
     internal static string? Hint(bool chinese, bool linux, bool backend, string? osRelease, LanguagePacks? packs)
     {
         if (!linux || backend) return null;
+        // Prefer language pack text to built-in guidance.
         string HintText(string key, string zh, string en) =>
             packs?.Get($"ui.speech.{key}", chinese ? zh : en) ?? (chinese ? zh : en);
         return Distro(osRelease) switch
@@ -37,16 +40,19 @@ public static class SpeechAcceleration
         };
     }
 
+    /// <summary>Check installed ggml library locations before recommending packages.</summary>
     private static bool HasBackend() =>
         Backends.Any(name => File.Exists(Path.Combine("/usr/lib/ggml", name)) ||
                              File.Exists(Path.Combine(AppContext.BaseDirectory, name)));
 
+    /// <summary>Treat Linux release metadata as optional.</summary>
     private static string? ReadOsRelease()
     {
         try { return File.ReadAllText("/etc/os-release"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Select package guidance from the OS identity and family.</summary>
     private static string Distro(string? osRelease)
     {
         string? id = Field(osRelease, "ID");
@@ -56,6 +62,7 @@ public static class SpeechAcceleration
         return "other";
     }
 
+    /// <summary>Read a named field without executing shell content.</summary>
     private static string? Field(string? osRelease, string name)
     {
         if (string.IsNullOrEmpty(osRelease)) return null;
@@ -70,10 +77,12 @@ public static class SpeechAcceleration
         return value;
     }
 
+    /// <summary>Strip matching quotes from distribution metadata.</summary>
     private static string Unquote(string value) =>
         value.Length >= 2 && value[0] == value[^1] && value[0] is '"' or '\''
             ? value[1..^1] : value;
 
+    /// <summary>Match a whole distribution ID in the family list.</summary>
     private static bool HasId(string? value, string id) =>
         value?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(id) == true;
 }

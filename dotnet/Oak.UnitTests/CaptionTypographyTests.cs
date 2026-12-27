@@ -4,6 +4,7 @@ using Xunit;
 
 public sealed class CaptionTypographyTests
 {
+    /// <summary>Scale point sizes relative to the sequence raster.</summary>
     [Theory]
     [InlineData(720, "27")]
     [InlineData(1080, "40.5")]
@@ -15,6 +16,7 @@ public sealed class CaptionTypographyTests
         Assert.Equal(.05, result, 12);
     }
 
+    /// <summary>Avoid size drift when only color changes.</summary>
     [Fact]
     public void EditingColorDoesNotRoundExistingFontSize()
     {
@@ -31,6 +33,7 @@ public sealed class CaptionTypographyTests
         }
     }
 
+    /// <summary>Validate typographic input before conversion.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("NaN")]
@@ -44,6 +47,7 @@ public sealed class CaptionTypographyTests
         Assert.Equal(.05, value);
     }
 
+    /// <summary>Keep conversion within the supported raster range.</summary>
     [Fact]
     public void HandlesFrameLimitAndInvalidSequence()
     {
@@ -56,6 +60,7 @@ public sealed class CaptionTypographyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CaptionTypography.Points(-1, 1080, culture));
     }
 
+    /// <summary>Relate effect pixels to the effective em size.</summary>
     [Theory]
     [InlineData(.05, 0, 1080, .1, "0")]
     [InlineData(.05, .5, 1080, .1, "3")]
@@ -68,6 +73,7 @@ public sealed class CaptionTypographyTests
             CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Avoid rewriting project ratios on a no-op edit.</summary>
     [Fact]
     public void UnchangedEffectTextPreservesOriginalRatio()
     {
@@ -79,6 +85,7 @@ public sealed class CaptionTypographyTests
         Assert.Equal(original, preserved);
     }
 
+    /// <summary>Accept localized and invariant numeric input.</summary>
     [Fact]
     public void EffectInputUsesCurrentCultureAndInvariantFallback()
     {
@@ -91,6 +98,7 @@ public sealed class CaptionTypographyTests
         }
     }
 
+    /// <summary>Resolve effects against the newly entered size.</summary>
     [Fact]
     public void EffectInputHonorsEditedFontSize()
     {
@@ -103,6 +111,7 @@ public sealed class CaptionTypographyTests
         Assert.Equal("3", CaptionTypography.EffectPixels(.1, effect, 1080, .1, culture));
     }
 
+    /// <summary>Prevent an extra pixel after round-trip conversion.</summary>
     [Theory]
     [InlineData(.05, 1080, .1, 1)]
     [InlineData(.05, 1080, .1, 3)]
@@ -118,6 +127,7 @@ public sealed class CaptionTypographyTests
             emRatio, culture));
     }
 
+    /// <summary>Reject invalid pixel distances.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("NaN")]
@@ -131,6 +141,7 @@ public sealed class CaptionTypographyTests
         Assert.Equal(.5, effect);
     }
 
+    /// <summary>Preserve native ratio constraints after unit conversion.</summary>
     [Fact]
     public void EffectInputKeepsProjectRatioLimits()
     {
@@ -146,6 +157,7 @@ public sealed class CaptionTypographyTests
         Assert.False(CaptionTypography.TryEffect("1", .5, .05, 1080, 0, culture, out _));
     }
 
+    /// <summary>Keep project font names even when locally unavailable.</summary>
     [Fact]
     public void FamilyListPreservesMissingAndExistingSpelling()
     {

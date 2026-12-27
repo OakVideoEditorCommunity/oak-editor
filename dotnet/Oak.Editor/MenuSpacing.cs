@@ -11,6 +11,7 @@ internal static class MenuSpacing
 {
     internal const double HorizontalPadding = 12;
 
+    /// <summary>Install consistent padding for menu entries.</summary>
     internal static void Install(Styles styles)
     {
         styles.Add(new Style(x => x.OfType<MenuItem>())

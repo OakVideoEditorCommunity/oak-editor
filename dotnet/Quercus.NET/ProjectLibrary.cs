@@ -12,11 +12,15 @@ public sealed unsafe partial class EditorSession
 
     // Remote library access is explicit. A local picker path is always
     // absolute and must still pass the SQLite schema probe.
+    /// <summary>Recognize the engine’s PostgreSQL URI prefix before interpreting a path.</summary>
     internal static bool IsPostgres(string value) =>
         value.StartsWith("quercusdb+pg://", StringComparison.Ordinal);
 
+    /// <summary>Accept both remote endpoints and local library roots.</summary>
     internal static bool IsLibraryRoot(string value) => IsPostgres(value) || IsLibrary(value);
 
+    /// <summary>Preserve remote connection syntax while converting local paths to engine storage
+    /// identifiers.</summary>
     internal static byte[] LibraryUri(string path)
     {
         if (IsPostgres(path)) return Utf8.GetBytes(path);
@@ -71,6 +75,7 @@ public sealed unsafe partial class EditorSession
         return entries.AsReadOnly();
     }
 
+    /// <summary>Read project metadata and optional modification times for the library browser.</summary>
     public static IReadOnlyList<(LibraryEntry Entry, long? Modified)> ListLibraryRows(
         string path, CancellationToken cancel = default)
     {

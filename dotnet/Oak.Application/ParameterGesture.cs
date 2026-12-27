@@ -17,6 +17,8 @@ public sealed partial class ProjectDocument
         gestureTarget = null;
     }
 
+    /// <summary>Group successive inspector previews so a drag can commit or roll back as one
+    /// edit.</summary>
     public void PreviewParameter(EffectGraph view, ulong node, EffectParameter field, string value)
     {
         if (!parameterGesture || field.Keys.Count != 0)
@@ -32,6 +34,8 @@ public sealed partial class ProjectDocument
         extensionChanged = true;
     }
 
+    /// <summary>Finish only a gesture opened by the parameter editor, preserving unrelated extension
+    /// transactions.</summary>
     public void EndParameterGesture(bool commit)
     {
         if (!parameterGesture) return;

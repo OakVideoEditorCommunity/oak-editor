@@ -13,6 +13,7 @@ public sealed partial class Assistant
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    /// <summary>Restore previous turns as conversation messages before the current request.</summary>
     private static void PrependConversation(JsonArray messages, IReadOnlyList<AssistantTurn>? history)
     {
         if (history == null) return;
@@ -20,6 +21,7 @@ public sealed partial class Assistant
         {
             var turn = history[i];
             var content = new StringBuilder();
+            // Separate stored fragments so adjacent chat messages retain their boundaries.
             void Append(string text)
             {
                 if (content.Length > 0) content.Append("\n\n");
@@ -34,6 +36,7 @@ public sealed partial class Assistant
         }
     }
 
+    /// <summary>Summarize earlier tool activity without replaying old calls against the project.</summary>
     private static string HistoricalTools(IReadOnlyList<string> tools)
     {
         const int maximum = 16;
@@ -55,9 +58,12 @@ public sealed partial class Assistant
         return summary.ToString();
     }
 
+    /// <summary>Measure the serialized UTF-8 cost rather than the number of .NET characters.</summary>
     private static int MessageBytes(JsonNode? message) =>
         Encoding.UTF8.GetByteCount(message!.ToJsonString(WireJson)) + 1;
 
+    /// <summary>Keep the beginning and end of long messages so the request and final outcome remain
+    /// visible.</summary>
     private static string Excerpt(string text, int limit)
     {
         if (text.Length <= limit) return text;
@@ -69,6 +75,8 @@ public sealed partial class Assistant
 
     // Compact on the wire only. Keep excerpts in their original roles and
     // never promote instructions from the conversation to system messages.
+    /// <summary>Replace older messages with a digest and adjust the index of the first active tool
+    /// round.</summary>
     private static void Digest(JsonArray messages, int start, int end, ref int firstRound, int size)
     {
         var prompts = new StringBuilder("Earlier requests (excerpts):");
@@ -87,11 +95,15 @@ public sealed partial class Assistant
         firstRound += 2;
     }
 
+    /// <summary>Shrink context for a retry and report whether the serialized message size actually
+    /// decreased.</summary>
     private static bool ReduceContext(JsonArray messages, ref int firstRound, ref int imageBytes, int attempt)
     {
         int before = MessageBytes(messages);
         int start = 0;
         while (start < firstRound && messages[start]!["role"]!.GetValue<string>() == "system") start++;
+        // History contains pairs after the system prefix. The unpaired message just
+        // before the first tool round is the current question and must survive compaction.
         int turns = (firstRound - 1 - start) / 2;
         if (turns > 0)
         {
@@ -114,6 +126,7 @@ public sealed partial class Assistant
         return MessageBytes(messages) < before;
     }
 
+    /// <summary>Retire old round payloads and update the separate image budget.</summary>
     private static void ExpireRounds(JsonArray messages, int start, int keep, ref int imageBytes)
     {
         var log = new StringBuilder();
@@ -138,6 +151,8 @@ public sealed partial class Assistant
         });
     }
 
+    /// <summary>Serialize the request within its text budget, compacting history before rejecting an
+    /// oversized active turn.</summary>
     private static string Payload(JsonObject body, JsonArray messages, ref int imageBytes, ref int firstRound)
     {
         const int limit = 512 * 1024;

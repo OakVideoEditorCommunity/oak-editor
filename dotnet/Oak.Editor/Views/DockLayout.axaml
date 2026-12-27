@@ -1,0 +1,20 @@
+<Grid xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.DockLayout" >
+  <Grid.RowDefinitions>
+    <RowDefinition Height="53*" MinHeight="160"/>
+    <RowDefinition Height="6"/>
+    <RowDefinition Height="47*" MinHeight="120"/>
+  </Grid.RowDefinitions>
+  <Grid Background="{DynamicResource DockSeparator}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="22*" MinWidth="140"/>
+      <ColumnDefinition Width="6"/>
+      <ColumnDefinition Width="51*" MinWidth="220"/>
+      <ColumnDefinition Width="6"/>
+      <ColumnDefinition Width="27*" MinWidth="150"/>
+    </Grid.ColumnDefinitions>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Width="6" Cursor="SizeWestEast"/>
+    <GridSplitter Grid.Column="3" ResizeDirection="Columns" Width="6" Cursor="SizeWestEast"/>
+  </Grid>
+  <GridSplitter Grid.Row="1" ResizeDirection="Rows" Height="6" Cursor="SizeNorthSouth"/>
+</Grid>

@@ -14,6 +14,7 @@ internal sealed partial class Workspace
         internal CaptionField Start { get; }
         internal CaptionField Duration { get; }
 
+        /// <summary>Bind timing controls to the playhead or an explicit elapsed time.</summary>
         internal CaptionTiming(Func<long> currentFrame, string prefix)
         {
             Spacing = 6;
@@ -42,6 +43,7 @@ internal sealed partial class Workspace
             Children.Add(Duration);
         }
 
+        /// <summary>Reset timing inputs for a fresh insertion.</summary>
         internal void Reset(Rational rate)
         {
             Start.Rate = Duration.Rate = rate;
@@ -61,6 +63,7 @@ internal sealed partial class Workspace
         internal TextBox Seconds { get; }
         internal TextBox Milliseconds { get; }
 
+        /// <summary>Create a minutes, seconds and milliseconds input group.</summary>
         internal CaptionField(string label, string prefix)
         {
             ColumnDefinitions = new("*,*,*");
@@ -70,6 +73,7 @@ internal sealed partial class Workspace
             var title = new TextBlock { Text = label };
             SetColumnSpan(title, 3);
             Children.Add(title);
+            // Create one elapsed-time component.
             TextBox Part(int column, string key, string unit)
             {
                 var box = new TextBox { Tag = prefix + "-" + key, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -102,6 +106,7 @@ internal sealed partial class Workspace
             }
         }
 
+        /// <summary>Populate elapsed fields from a sequence frame count.</summary>
         internal void Populate(long frames)
         {
             if (frames < 0 || frames > int.MaxValue)

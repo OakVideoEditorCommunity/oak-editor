@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class AudioEffectChecks
 {
+    /// <summary>Exercise audio effects on a legacy project.</summary>
     internal static void Legacy(string file)
     {
         using var editor = EditorSession.Create();
@@ -10,6 +11,7 @@ internal static class AudioEffectChecks
         editor.SelectSequence(seq);
         editor.PlaceLinked(footage, 0, 29);
         var track = editor.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Blocks.Count > 0);
+        // Read the first clip's audio chain after loading the legacy fixture.
         AudioChain Read() => editor.AudioEffects(seq, track.Blocks[0].Id);
         if (Read().GainAutomationAvailable) throw new Exception("Expected pre-gain SDK");
         try { editor.SetClipGain(Read(), .25); throw new Exception("Unknown automation"); }
@@ -22,6 +24,7 @@ internal static class AudioEffectChecks
         Console.WriteLine("LEGACY_GAIN_OK");
     }
 
+    /// <summary>Verify audio routing across sequence boundaries.</summary>
     internal static void CrossSequence(string path)
     {
         using var editor = EditorSession.Create();
@@ -30,6 +33,7 @@ internal static class AudioEffectChecks
         editor.SelectSequence(seq);
         editor.PlaceLinked(footage, 0, 29);
         var target = editor.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Blocks.Count > 0);
+        // Inspect the destination clip's audio chain after transfer.
         AudioChain Read() => editor.AudioEffects(seq, target.Blocks.Single().Id);
         editor.AppendAudio(Read(), AudioEffect.Ducking);
         ulong foreign = editor.CreateSequence("Other sequence", 64, 32, new(30, 1));
@@ -42,12 +46,16 @@ internal static class AudioEffectChecks
             throw new Exception("Rejected cross-sequence edit changed routing or history");
     }
 
+    /// <summary>Exercise audio effect ordering and processing.</summary>
     public static void Run(EditorSession editor, ulong seq)
     {
         var track = editor.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Blocks.Count > 0);
         var clip = track.Blocks[0].Id;
+        // Fetch the clip's current audio effect chain after each mutation.
         AudioChain Read() => editor.AudioEffects(seq, clip);
+        // Measure the strongest sample.
         float Peak() => editor.MixAsync(seq, 0, 4800).GetAwaiter().GetResult().Max();
+        // Require invalid audio operations to fail.
         void Reject(Action edit)
         {
             long position = EditHistory.Position;
@@ -63,6 +71,7 @@ internal static class AudioEffectChecks
         Reject(() => editor.SetClipPan(Read(), 1.01));
         float dry = Peak();
         if (!float.IsFinite(dry) || dry < .01f) throw new Exception("Missing dry signal");
+        // Compare the observed processing result.
         void Expect(double fraction)
         {
             double ratio = Peak() / dry;
@@ -94,10 +103,12 @@ internal static class AudioEffectChecks
         var other = editor.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Index == 1);
         editor.PlaceAudio(track.Blocks[0].FootageId!.Value, 1, 0, 29);
         editor.SetClipPan(Read(), -1);
+        // Inspect the effect chain on the sidechain trigger clip.
         AudioChain Trigger() => editor.AudioEffects(seq, editor.Tracks(seq).Single(t => t.Id == other.Id).Blocks.Single().Id);
         editor.SetClipPan(Trigger(), 1);
         editor.AppendAudio(Read(), AudioEffect.Ducking);
         editor.SetAudioValue(Read(), 0, "threshold_db", -60);
+        // Measure peak amplitude on the left channel.
         float LeftPeak() => editor.MixAsync(seq, 0, 24000).GetAwaiter().GetResult()
             .Skip(38400).Where((_, i) => i % 2 == 0).Max();
         var untriggered = LeftPeak();
@@ -144,6 +155,7 @@ internal static class AudioEffectChecks
         catch (InvalidOperationException) {}
         // Undo followed by a different edit can reuse the very same history index.
         // An old inspector must not be allowed to remove the replacement effect.
+        // Create different states for comparison.
         void Diverge(Action first, Action replacement)
         {
             long start = EditHistory.Position;
@@ -161,6 +173,7 @@ internal static class AudioEffectChecks
         }
         const string pan = "org.olivevideoeditor.Olive.pan";
         // Muting advances history without changing the effect chain.
+        // Silence the chosen test input.
         void Mute() => editor.SetTrack(track.Id, TrackSwitch.Muted, true);
         Diverge(() => editor.AppendAudio(Read(), pan), Mute);
         Diverge(() => editor.AppendAudio(Read(), pan), () => editor.AppendAudio(Read(), volume));

@@ -5,8 +5,10 @@ namespace Oak.Application.Tests;
 
 public sealed class MediaPathsTests
 {
+    /// <summary>Construct absolute platform paths for the fixture.</summary>
     private static string Rooted(string path) => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory)!, path);
 
+    /// <summary>Prefer the longest complete directory mapping in both directions.</summary>
     [Fact]
     public void MappingRoundTripUsesLongestPrefixAndWholeDirectories()
     {
@@ -39,6 +41,7 @@ public sealed class MediaPathsTests
         }
     }
 
+    /// <summary>Avoid splitting a folder name at a common prefix.</summary>
     [Fact]
     public void CommonRootStopsAtDirectoryBoundaries()
     {

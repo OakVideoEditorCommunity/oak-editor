@@ -36,62 +36,41 @@ internal sealed partial class Workspace
     private Button projectGridMode = null!;
     private bool projectGridLayout;
 
+    /// <summary>Resolve project manager text in its own resource namespace.</summary>
     private static string ManagerText(string key, string fallback) =>
         Labels.Translate("manager." + key, fallback);
 
-    private Button ProjectActionButton(string key, string zh, string en, string tag, Action action)
+    /// <summary>Bind an action to the selected project.</summary>
+    private Button ProjectActionButton(string key, string zh, string en, string tag, Action action, Button button)
     {
         string text = ManagerText(key, Local(zh, en));
-        var button = ActionButton(text, action);
+        button.Content = text;
+        button.Click += (_, _) => Try(action);
         button.Tag = tag;
         AutomationProperties.SetName(button, text);
         return button;
     }
 
+    /// <summary>Construct the library landing page.</summary>
     private void BuildProjectHub()
     {
-        string search = ManagerText("search", Local("搜索项目名称", "Search projects"));
-        string sort = ManagerText("sort", Local("排序", "Sort"));
-        activeLibrary = new TextBlock
-        {
-            TextWrapping = TextWrapping.NoWrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = HubMuted
-        };
-        projectSelection = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        projectCount = new TextBlock
-        {
-            Foreground = HubMuted,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(12, 0, 0, 0)
-        };
-        projectSearch = new TextBox { Tag = "project-search", MinWidth = 100, Width = 260, HorizontalAlignment = HorizontalAlignment.Right, PlaceholderText = search };
-        projectSort = new ComboBox
-        {
-            Tag = "project-sort",
-            Width = 146,
-            ItemsSource = new[]
-            {
-                ManagerText("sort.recent", Local("最近修改", "Recently modified")),
-                ManagerText("sort.name_asc", Local("名称（升序）", "Name (A–Z)")),
-                ManagerText("sort.name_desc", Local("名称（降序）", "Name (Z–A)"))
-            },
-            SelectedIndex = 0
-        };
-        AutomationProperties.SetName(projectSearch, search);
-        AutomationProperties.SetName(projectSort, sort);
+        activeLibrary = managerView.LibraryLabel;
+        projectSelection = managerView.SelectionLabel;
+        projectCount = managerView.ProjectCount;
+        projectHub = managerView.FilterBar;
+        projectSearch = managerView.Search;
+        projectSort = managerView.Sort;
         AutomationProperties.SetName(projects, Labels.Translate("ui.ProjectHub.projects", "Projects"));
 
-        projectOpen = ProjectActionButton("open", "打开 / 编辑", "Open / Edit", "project-open", () => OpenProject(selectedProject));
+        projectOpen = ProjectActionButton("open", "打开 / 编辑", "Open / Edit", "project-open", () => OpenProject(selectedProject), managerView.OpenButton);
         projectRename = ProjectActionButton("rename", "重命名…", "Rename…", "project-rename",
-            () => InvokeSelectedProjectAction(RenameProjectAction));
+            () => InvokeSelectedProjectAction(RenameProjectAction), managerView.RenameButton);
         projectDuplicate = ProjectActionButton("duplicate", "在此库中复制项目", "Duplicate in this library", "project-duplicate",
-            () => InvokeSelectedProjectAction(DuplicateProjectAction));
+            () => InvokeSelectedProjectAction(DuplicateProjectAction), managerView.DuplicateButton);
         projectDelete = ProjectActionButton("delete", "删除", "Delete", "project-delete",
-            () => InvokeSelectedProjectAction(DeleteProjectAction));
-        projectListMode = ProjectActionButton("list", "列表", "List", "project-list", () => SetProjectLayout(false));
-        projectGridMode = ProjectActionButton("grid", "网格", "Grid", "project-grid", () => SetProjectLayout(true));
+            () => InvokeSelectedProjectAction(DeleteProjectAction), managerView.DeleteButton);
+        projectListMode = ProjectActionButton("list", "列表", "List", "project-list", () => SetProjectLayout(false), managerView.ListMode);
+        projectGridMode = ProjectActionButton("grid", "网格", "Grid", "project-grid", () => SetProjectLayout(true), managerView.GridMode);
         ToolTip.SetTip(projectOpen, Labels.Translate("ui.ProjectHub.enter_or_double_click_to_open", "Enter or double-click to open"));
         ToolTip.SetTip(projectRename, Labels.Translate("ui.ProjectHub.f2_to_rename", "F2 to rename"));
         ToolTip.SetTip(projectDelete, Labels.Translate("ui.ProjectHub.delete_to_remove_after_confirmation", "Delete to remove after confirmation"));
@@ -100,17 +79,9 @@ internal sealed partial class Workspace
         projectGridMode.Content = HubIcon("M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z");
         ToolTip.SetTip(projectListMode, Labels.Translate("ui.ProjectHub.list_view", "List view"));
         ToolTip.SetTip(projectGridMode, Labels.Translate("ui.ProjectHub.grid_view", "Grid view"));
-        ToolTip.SetTip(projectSort, sort);
-        projectCount.VerticalAlignment = VerticalAlignment.Center;
-        projectCount.Margin = default;
-        projectCount.TextWrapping = TextWrapping.NoWrap;
-        projectCount.TextTrimming = TextTrimming.CharacterEllipsis;
-        projectHub = HubLineup("*,Auto,Auto,Auto,Auto", projectCount, projectSearch, projectSort, projectListMode, projectGridMode);
-        projectHub.IsVisible = false;
-        projectSearch.TextChanged += (_, _) => Try(ApplyProjectView);
-        projectSort.SelectionChanged += (_, _) => Try(ApplyProjectView);
     }
 
+    /// <summary>Begin populating a fresh project list.</summary>
     private void BeginProjectHub(Control header, string path)
     {
         projectHeader = header;
@@ -125,6 +96,7 @@ internal sealed partial class Workspace
         projectHub.IsVisible = true;
     }
 
+    /// <summary>Describe the library without exposing credentials.</summary>
     private static string SafeLibraryDisplay(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
@@ -145,8 +117,10 @@ internal sealed partial class Workspace
         return Regex.Replace(safe, @"(?i)(://[^/@\s]+):[^@\s]+@", "$1:***@");
     }
 
+    /// <summary>Attach a supplementary control to the hub.</summary>
     private void AddProjectHubAccessory(Control accessory) => managerAccessories.Children.Add(accessory);
 
+    /// <summary>Register a project row and its actions.</summary>
     private void AddProjectHubRow(Button button, LibraryEntry entry, long? modified)
     {
         var row = new ProjectHubRow(button, entry.Name, entry.Uuid, modified);
@@ -178,8 +152,10 @@ internal sealed partial class Workspace
         button.AddHandler(KeyDownEvent, (_, e) => { if (e.Source == button) Try(() => ProjectRowKeyDown(row, e)); }, RoutingStrategies.Tunnel);
     }
 
+    /// <summary>Finish layout after collecting project rows.</summary>
     private void CompleteProjectHub() => ApplyProjectView();
 
+    /// <summary>Drop references to previous library rows.</summary>
     private void ClearProjectHub()
     {
         projectRows.Clear();
@@ -199,6 +175,7 @@ internal sealed partial class Workspace
         UpdateProjectSelection();
     }
 
+    /// <summary>Switch between list and tile arrangements.</summary>
     private void SetProjectLayout(bool grid)
     {
         if (projectGridLayout == grid) return;
@@ -207,14 +184,15 @@ internal sealed partial class Workspace
         ApplyProjectView();
     }
 
+    /// <summary>Apply the current view to existing entries.</summary>
     private void ApplyProjectView()
     {
         if (!projectHub.IsVisible || projectHeader == null) return;
-        string query = projectSearch.Text?.Trim() ?? "";
+        string query = managerModel.Query?.Trim() ?? "";
         IEnumerable<ProjectHubRow> rows = projectRows.Where(row =>
             query.Length == 0 || row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             row.Uuid.Contains(query, StringComparison.OrdinalIgnoreCase));
-        rows = projectSort.SelectedIndex switch
+        rows = managerModel.SortOrder switch
         {
             1 => rows.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(row => row.Uuid, StringComparer.Ordinal),
@@ -241,6 +219,7 @@ internal sealed partial class Workspace
             : $"{visibleProjectRows.Count} / {projectRows.Count}";
     }
 
+    /// <summary>Change the selected project without opening it.</summary>
     private void SelectProject(ProjectHubRow row)
     {
         if (!projectRows.Contains(row) || !projects.Children.Contains(row.Button)) return;
@@ -248,6 +227,7 @@ internal sealed partial class Workspace
         UpdateProjectSelection();
     }
 
+    /// <summary>Repaint selection and update command availability.</summary>
     private void UpdateProjectSelection()
     {
         foreach (var row in projectRows)
@@ -271,6 +251,7 @@ internal sealed partial class Workspace
         projectGridMode.Background = projectGridLayout ? Panels.Accent : Brushes.Transparent;
     }
 
+    /// <summary>Activate the chosen library entry.</summary>
     private void OpenProject(ProjectHubRow? row)
     {
         if (row == null || !projects.Children.Contains(row.Button)) return;
@@ -278,11 +259,13 @@ internal sealed partial class Workspace
         row.Button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 
+    /// <summary>Dispatch a command using the current selection.</summary>
     private void InvokeSelectedProjectAction(int action)
     {
         if (selectedProject != null) InvokeProjectAction(selectedProject, action);
     }
 
+    /// <summary>Invoke an action scoped to one project.</summary>
     private void InvokeProjectAction(ProjectHubRow row, int action)
     {
         if (!projects.Children.Contains(row.Button)) return;
@@ -292,9 +275,11 @@ internal sealed partial class Workspace
             item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
     }
 
+    /// <summary>Look up a row command by identity.</summary>
     private static MenuItem? FindProjectActionItem(ProjectHubRow row, int action) =>
         row.Button.ContextMenu?.Items.OfType<MenuItem>().SingleOrDefault(item => Equals(item.Tag, action));
 
+    /// <summary>Translate row keyboard activation into project actions.</summary>
     private void ProjectRowKeyDown(ProjectHubRow row, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.None) return;
@@ -347,6 +332,7 @@ internal sealed class ProjectHubPanel : Panel
     internal int LeadingRows { get; set; } = 1;
     internal int Columns { get; private set; } = 1;
 
+    /// <summary>Invalidate measurement when switching between grid and list.</summary>
     internal void SetGrid(bool value)
     {
         if (grid == value) return;
@@ -354,6 +340,7 @@ internal sealed class ProjectHubPanel : Panel
         InvalidateMeasure();
     }
 
+    /// <summary>Compute space for project entries at the available width.</summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         double width = double.IsFinite(availableSize.Width) ? Math.Max(0, availableSize.Width) : 900;
@@ -393,6 +380,7 @@ internal sealed class ProjectHubPanel : Panel
         return new Size(width, height);
     }
 
+    /// <summary>Place entries in rows using the final width.</summary>
     protected override Size ArrangeOverride(Size finalSize)
     {
         double width = Math.Max(0, finalSize.Width);

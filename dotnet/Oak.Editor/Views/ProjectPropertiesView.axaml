@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.ProjectPropertiesView" x:DataType="v:ProjectPropertiesModel" Title="{Binding Title}" Width="740" Height="760" WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer>
+      <StackPanel x:Name="Fields" Margin="14" Spacing="8">
+        <Button x:Name="Locate" Content="{Binding Locate}"/>
+        <ComboBox x:Name="SourcePicker" HorizontalAlignment="Stretch"/>
+        <TextBlock Text="{Binding Sequences}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ComboBox x:Name="SequencePicker" Tag="project-sequence" HorizontalAlignment="Stretch"/>
+          <Button Grid.Column="1" x:Name="EditSequence" IsEnabled="False" Content="{Binding EditSequence}"/>
+        </Grid>
+        <TextBlock Text="{Binding Colour}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding Working}"/>
+          <TextBlock Text="ACEScg" AutomationProperties.Name="{Binding Working}"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding GamutLabel}"/>
+          <ComboBox Name="gamut" HorizontalAlignment="Stretch" ItemsSource="{Binding Gamuts}" SelectedItem="{Binding Gamut, Mode=TwoWay}" AutomationProperties.Name="{Binding GamutLabel}"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding TransferLabel}"/>
+          <ComboBox Name="transfer" HorizontalAlignment="Stretch" ItemsSource="{Binding Transfers}" SelectedItem="{Binding Transfer, Mode=TwoWay}" AutomationProperties.Name="{Binding TransferLabel}"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding ConfigLabel}"/>
+          <TextBox Text="{Binding Config, Mode=TwoWay}" PlaceholderText="{Binding ConfigHint}" AutomationProperties.Name="{Binding ConfigLabel}"/>
+        </StackPanel>
+        <TextBlock Text="{Binding CacheTitle}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding CacheLabel}"/>
+          <ComboBox Name="cache" HorizontalAlignment="Stretch" ItemsSource="{Binding Modes}" SelectedIndex="{Binding CacheMode, Mode=TwoWay}" AutomationProperties.Name="{Binding CacheLabel}"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding PathLabel}"/>
+          <TextBox Text="{Binding CachePath, Mode=TwoWay}" IsEnabled="{Binding CustomDirectory}" AutomationProperties.Name="{Binding PathLabel}"/>
+        </StackPanel>
+        <TextBlock TextWrapping="Wrap" Text="{Binding Warning}"/>
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="1" Margin="14,0,14,14" Spacing="8">
+      <TextBlock x:Name="ErrorMessage" TextWrapping="Wrap" Foreground="Orange"/>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button x:Name="Confirm" Content="{Binding Accept}" IsDefault="True"/>
+        <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True"/>
+      </StackPanel>
+    </StackPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,232 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Quercus;
+
+namespace OakEffects;
+
+public record SceneFile(string Name, double Fps, JsonObject Document);
+public record ProjectFile(int Version, SceneFile[] Scenes, int Selected, int Frame, int Quality,
+    Dictionary<string, string> Media, string Report);
+public record MediaEntry(string Key, string Path, bool Linked);
+
+public sealed partial class Editor
+{
+    readonly Dictionary<string, string> hints = new();
+    bool projectChanged;
+    public string? ProjectPath
+    {
+        get; private set;
+    }
+    void Snapshot() => scenes[sceneIndex] = (DocumentName, doc, Fps);
+    public string SerializeProject(Dictionary<string,string>? bindings = null)
+    {
+        Snapshot();
+        var used = bindings ?? Assets().ToDictionary(a => a.Key, a => a.Path);
+        return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select(s => new SceneFile(s.Name, s.Fps, s.Doc)).ToArray(),
+            SceneIndex, Frame, Quality, used, ImportReport), EffectsJson.Default.ProjectFile);
+    }
+    public void SavedProject(string? path)
+    {
+        ProjectPath = path;
+        projectChanged = false;
+        baselines.Clear();
+        dirty.Clear();
+        for (int i = 0; i < scenes.Count; i++)
+            baselines[i] = scenes[i].Doc.ToJsonString();
+        Notify(nameof(DisplayName));
+    }
+    public static ProjectFile ReadProject(byte[] bytes)
+    {
+        var data = JsonSerializer.Deserialize(bytes, EffectsJson.Default.ProjectFile) ?? throw new InvalidDataException("Empty project");
+        if (data.Version != 1 || data.Scenes is not { Length: > 0 } || data.Selected < 0 || data.Selected >= data.Scenes.Length ||
+            data.Media == null || data.Media.Values.Any(value => value == null) || data.Report == null || data.Quality is < 0 or > 3)
+            throw new InvalidDataException("Invalid Oak Effects project");
+        foreach (var scene in data.Scenes)
+        {
+            if (scene.Fps is < 1 or > 240 || scene.Name == null)
+                throw new InvalidDataException("Invalid composition metadata");
+            using var test = Composition.Load(Encoding.UTF8.GetBytes(scene.Document.ToJsonString()));
+        }
+        return data;
+    }
+    public void Restore(ProjectFile data, string? path, bool allowFiles)
+    {
+        files.Clear();
+        hints.Clear();
+        baselines.Clear();
+        dirty.Clear();
+        scenes.Clear();
+        foreach (var scene in data.Scenes)
+            scenes.Add((scene.Name, scene.Document.DeepClone().AsObject(), scene.Fps));
+        foreach (var (id, file) in data.Media)
+        {
+            hints[id] = file;
+            if (allowFiles && Path.IsPathFullyQualified(file) && File.Exists(file))
+                files[id] = file;
+        }
+        sceneIndex = -1;
+        ImportReport = data.Report;
+
+        ProjectPath = path;
+        projectChanged = false;
+        quality = data.Quality;
+        SceneIndex = data.Selected;
+        Frame = data.Frame;
+        Notify(nameof(SceneNames), nameof(SceneIndex), nameof(MultipleScenes), nameof(HasReport), nameof(ImportReport), nameof(Quality));
+        Status = L.Format("{0} compositions · {1} linked media", scenes.Count, files.Count);
+    }
+    static IEnumerable<string> MediaKeys(JsonNode scene)
+    {
+        foreach (var layer in scene["layers"]!.AsArray())
+        {
+            if (layer!["source"] is not JsonObject src)
+                continue;
+            if ((src["media"] ?? src["audio"])?["name"] is { } name)
+                yield return name.ToString();
+            if (src["comp"] is { } child)
+                foreach (var id in MediaKeys(child))
+                    yield return id;
+        }
+    }
+    public MediaEntry[] Assets()
+    {
+        Snapshot();
+        return scenes.SelectMany(s => MediaKeys(s.Doc["root"]!)).Distinct()
+            .Select(k => new MediaEntry(k, files.GetValueOrDefault(k) ?? hints.GetValueOrDefault(k) ?? "", files.ContainsKey(k))).ToArray();
+    }
+    public void Unlink(string id)
+    {
+        if (files.Remove(id, out var path))
+            hints[id] = path;
+        projectChanged = true;
+        Reload();
+    }
+    public void SetComposition(string name, int width, int height, double seconds, double rate, string operation)
+    {
+        if (Inside && operation is "Settings" or "Duplicate")
+            throw new InvalidOperationException(L.T("Return to the main composition first"));
+        if (string.IsNullOrWhiteSpace(name) || !double.IsFinite(rate) || rate < 1 || rate > 240 || seconds <= 0 ||
+            seconds * rate > int.MaxValue)
+            throw new InvalidDataException("Check composition name, duration and frame rate");
+        var next = operation is "New project" or "New composition"
+            ? JsonNode.Parse("""{"version":1,"root":{"layers":[]}}""")!.AsObject() : doc.DeepClone().AsObject();
+        var (n, d) = Time(seconds);
+        next["root"]!["size"] = new JsonArray(width, height);
+        next["root"]!["duration"] = new JsonArray(n, d);
+        using var check = Composition.Load(Encoding.UTF8.GetBytes(next.ToJsonString()));
+        if (operation == "New project")
+        {
+            Restore(new(1, [new(name, rate, next)], 0, 0, 0, new(), ""), null, false);
+        }
+        else if (operation == "Settings")
+        {
+            doc = next;
+            DocumentName = name;
+            Fps = rate;
+            Snapshot();
+            Reload();
+        }
+        else
+        {
+            Snapshot();
+            scenes.Add((name, next, rate));
+            SceneIndex = scenes.Count - 1;
+        }
+        projectChanged = true;
+        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex), nameof(DisplayName));
+        Committed?.Invoke();
+    }
+    public void ImportScenes(ProjectFile other)
+    {
+        // Binding names such as asset-14 are local to each AEP. Scope them
+        // together so nested and top-level copies keep sharing one reference.
+        var prefix = Guid.NewGuid().ToString("N") + "/";
+        void Remap(JsonNode scene)
+        {
+            foreach (var l in scene["layers"]!.AsArray())
+            {
+                if (l!["source"] is not JsonObject src)
+                    continue;
+                if ((src["audio"] ?? src["media"]) is { } asset)
+                {
+                    var key = asset["name"]!.ToString();
+                    asset["name"] = prefix + key;
+                }
+                if (src["comp"] is { } child)
+                    Remap(child);
+            }
+        }
+        var added = new List<(string, JsonObject, double)>();
+        foreach (var item in other.Scenes)
+        {
+            var copy = item.Document.DeepClone().AsObject();
+            Remap(copy["root"]!);
+            using var check = Composition.Load(Encoding.UTF8.GetBytes(copy.ToJsonString()));
+            added.Add((item.Name, copy, item.Fps));
+        }
+        Snapshot();
+        foreach (var (id, file) in other.Media)
+            hints[prefix + id] = file;
+        if (other.Report.Length > 0)
+            ImportReport = (ImportReport + "\n\n" + other.Report).Trim();
+        int first = scenes.Count;
+        scenes.AddRange(added);
+        projectChanged = true;
+        SceneIndex = first;
+        Notify(nameof(SceneNames), nameof(SceneIndex), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
+        Status = L.Format("Imported {0} compositions · Relink media in Project", added.Count);
+    }
+    public void RemoveComposition()
+    {
+        if (scenes.Count < 2)
+            throw new InvalidOperationException("A project needs at least one composition");
+        int index = sceneIndex;
+        scenes.RemoveAt(index);
+        baselines.Clear();
+        dirty.Clear();
+        sceneIndex = -1;
+        projectChanged = true;
+        SceneIndex = Math.Min(index, scenes.Count - 1);
+        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex));
+    }
+    public void Nest(int index)
+    {
+        Snapshot();
+        var target = scenes[index];
+        var item = LayerFactory.Object(LayerFactory.Fields(("id", NextId), ("name", target.Name)));
+        item["source"] = new JsonObject { ["comp"] = target.Doc["root"]!.DeepClone() };
+        Add(item);
+    }
+    public void MoveLayer(int offset)
+    {
+        var dest = Index + offset;
+        if (dest < 0 || dest >= Layers.Count)
+            return;
+        Edit(ls => { var item = ls[Index]; ls.RemoveAt(Index); ls.Insert(dest, item); }, Selection - offset);
+    }
+    public void Duplicate()
+    {
+        var item = Selected!.DeepClone().AsObject();
+        item["id"] = NextId;
+        item["name"] = LayerName + " copy";
+        Edit(ls => ls.Insert(Index + 1, item));
+    }
+    public void AddMask(bool ellipse = false) => Edit(ls =>
+    {
+        var l = ls[Index]!;
+        var size = (l["source"] as JsonObject)?.First().Value?["size"];
+        double x = (size?[0]?.GetValue<int>() ?? Width) / 4.0, y = (size?[1]?.GetValue<int>() ?? Height) / 4.0;
+        var masks = (l["masks"] ??= new JsonArray()).AsArray();
+        double[] V(double a, double b) => [a, b, 0, 0, 0, 0];
+        double a = x * 0.5522847498, b = y * 0.5522847498;
+        double[][] vertices = ellipse
+            ? [[2 * x, y, -a, 0, a, 0], [3 * x, 2 * y, 0, -b, 0, b], [2 * x, 3 * y, a, 0, -a, 0], [x, 2 * y, 0, b, 0, -b]]
+            : [V(x, y), V(3 * x, y), V(3 * x, 3 * y), V(x, 3 * y)];
+        masks.Add((JsonNode)LayerFactory.Object(LayerFactory.Fields(("keys", new[] { LayerFactory.Fields(("time", new[] { 0, 1 }), ("vertices", vertices)) }))));
+    });
+}
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(ProjectFile))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string,string>))]
+internal partial class EffectsJson : System.Text.Json.Serialization.JsonSerializerContext { }

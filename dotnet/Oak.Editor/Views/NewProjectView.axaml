@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.NewProjectView"
+        x:DataType="v:FormatDialogModel" Title="{Binding Title}"
+        Width="460" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <ScrollViewer>
+    <StackPanel Margin="18" Spacing="10">
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Project}"/>
+        <TextBox Name="{x:Static v:DialogNames.ProjectName}" AutomationProperties.Name="{Binding Project}"/>
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Library}"/>
+        <TextBox Name="{x:Static v:DialogNames.Library}" AutomationProperties.Name="{Binding Library}" IsReadOnly="True"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Sequence}"/>
+        <TextBox Name="{x:Static v:DialogNames.SequenceName}" AutomationProperties.Name="{Binding Sequence}"/>
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Resolution}"/>
+        <ComboBox x:Name="ResolutionInput" AutomationProperties.Name="{Binding Resolution}" HorizontalAlignment="Stretch"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding Width}"/>
+          <TextBox Name="{x:Static v:DialogNames.Width}" AutomationProperties.Name="{Binding Width}" Width="86"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding Height}"/>
+          <TextBox Name="{x:Static v:DialogNames.Height}" AutomationProperties.Name="{Binding Height}" Width="86"/>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Rate}"/>
+        <ComboBox x:Name="RateInput" AutomationProperties.Name="{Binding Rate}" HorizontalAlignment="Stretch"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding Numerator}"/>
+          <TextBox Name="{x:Static v:DialogNames.Numerator}" AutomationProperties.Name="{Binding Numerator}" Width="90"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding Denominator}"/>
+          <TextBox Name="{x:Static v:DialogNames.Denominator}" AutomationProperties.Name="{Binding Denominator}" Width="80"/>
+        </StackPanel>
+      </StackPanel>
+      <CheckBox x:Name="Interlace" Content="{Binding Interlaced}"/>
+      <TextBlock Text="{Binding WorkingSpace}" Opacity="0.75"/>
+      <TextBlock x:Name="ErrorMessage" Foreground="Orange" TextWrapping="Wrap"/>
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+        <Button x:Name="Confirm" Content="{Binding Accept}" IsDefault="True"/>
+        <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

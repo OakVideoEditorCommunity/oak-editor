@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class SpeechAccelerationTests
 {
+    /// <summary>Suppress installation advice when acceleration is available or inapplicable.</summary>
     [Fact]
     public void DoesNotHintOffLinuxOrWithLocalBackend()
     {
@@ -12,6 +13,7 @@ public sealed class SpeechAccelerationTests
         Assert.Null(SpeechAcceleration.Hint(true, true, true, "ID=debian\n"));
     }
 
+    /// <summary>Select the Arch package hint for compatible systems.</summary>
     [Theory]
     [InlineData("ID=arch\n")]
     [InlineData("ID = \"arch\"\r\n")]
@@ -29,6 +31,7 @@ public sealed class SpeechAccelerationTests
         Assert.Contains("重启 Oak", chinese);
     }
 
+    /// <summary>Select the Debian package hint for compatible systems.</summary>
     [Theory]
     [InlineData("ID=debian\n")]
     [InlineData("ID=ubuntu\nID_LIKE=debian\n")]
@@ -48,6 +51,7 @@ public sealed class SpeechAccelerationTests
         Assert.DoesNotContain("pacman", chinese);
     }
 
+    /// <summary>Offer distribution-independent guidance elsewhere.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("ID=fedora\n")]
@@ -70,6 +74,7 @@ public sealed class SpeechAccelerationTests
         Assert.DoesNotContain("libggml-vulkan", chinese);
     }
 
+    /// <summary>Avoid disclosing filesystem details in installation hints.</summary>
     [Fact]
     public void TipsDoNotExposeHostPaths()
     {

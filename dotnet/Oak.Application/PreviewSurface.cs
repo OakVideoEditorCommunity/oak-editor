@@ -9,11 +9,14 @@ public static class PreviewSurface
 
     // Slow effects can finish several ticks late. Let demand rendering
     // catch up before taking the project lock for a speculative frame.
+    /// <summary>Allow speculative work only while the render tail has caught up and another frame
+    /// exists.</summary>
     public static bool CanPrefetchAfter(long tail, long clock, long last) =>
         tail >= clock && tail < last;
 
     // Bound outstanding RGBA32F previews by both count and display pixels.
     // One frame is still needed when a single raster exceeds the budget.
+    /// <summary>Budget 16 bytes per pixel across up to ten in-flight preview frames.</summary>
     public static int PrefetchDepth(int width, int height)
     {
         Dimensions(width, height, nameof(width));
@@ -22,9 +25,13 @@ public static class PreviewSurface
 
     // The FHD envelope rotates with portrait footage. No window, playback
     // state or timing signal participates in choosing the render dimensions.
+    /// <summary>Halve oversized originals in either orientation and keep proxies at their existing
+    /// resolution.</summary>
     public static int DefaultDivisor(int width, int height, bool proxy) =>
         !proxy && (Math.Max(width, height) > 1920 || Math.Min(width, height) > 1080) ? 2 : 1;
 
+    /// <summary>Round each reduced dimension up so odd raster edges survive half and quarter
+    /// previews.</summary>
     public static (int Width, int Height) Size(int sourceWidth, int sourceHeight, int divisor = 1)
     {
         Dimensions(sourceWidth, sourceHeight, nameof(sourceWidth));
@@ -32,6 +39,7 @@ public static class PreviewSurface
         return ((sourceWidth + divisor - 1) / divisor, (sourceHeight + divisor - 1) / divisor);
     }
 
+    /// <summary>Convert physical pixels into layout units at the current display scale.</summary>
     public static (double Width, double Height) LogicalSize(int sourceWidth, int sourceHeight, double scaling)
     {
         Dimensions(sourceWidth, sourceHeight, nameof(sourceWidth));
@@ -39,6 +47,8 @@ public static class PreviewSurface
         return (sourceWidth / scaling, sourceHeight / scaling);
     }
 
+    /// <summary>Require tightly packed RGBA at the requested size and preserve the original
+    /// buffer.</summary>
     public static DisplayFrame Exact(DisplayFrame frame, int width, int height)
     {
         Dimensions(width, height, nameof(width));
@@ -47,6 +57,8 @@ public static class PreviewSurface
         return frame;
     }
 
+    /// <summary>Center the unscaled image in a zero-filled raster, keeping the original transfer flag and
+    /// reusing exact fits.</summary>
     public static DisplayFrame Center(DisplayFrame frame, int canvasWidth = Width, int canvasHeight = Height)
     {
         Dimensions(canvasWidth, canvasHeight, nameof(canvasWidth));
@@ -62,6 +74,7 @@ public static class PreviewSurface
         return new(canvasWidth, canvasHeight, frame.IsPq, padded);
     }
 
+    /// <summary>Enforce the raster limit before multiplying dimensions for RGBA allocation.</summary>
     private static void Dimensions(int width, int height, string parameter)
     {
         if (width is < 1 || height is < 1 || width > MaxDimension || height > MaxDimension)

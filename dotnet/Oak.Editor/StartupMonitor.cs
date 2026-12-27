@@ -7,6 +7,7 @@ internal static class StartupMonitor
 {
     private static Process? monitor;
 
+    /// <summary>Start monitoring the vulnerable startup interval.</summary>
     internal static void Arm(bool worker)
     {
         try
@@ -25,6 +26,7 @@ internal static class StartupMonitor
         }
     }
 
+    /// <summary>Signal successful startup and detach the monitor once.</summary>
     internal static void Ready()
     {
         using var child = Interlocked.Exchange(ref monitor, null);
@@ -37,6 +39,7 @@ internal static class StartupMonitor
         catch (IOException) { Console.Error.WriteLine("Startup monitor disconnected"); }
     }
 
+    /// <summary>Relaunch with the requested recovery mode.</summary>
     internal static void Restart(bool safe)
     {
         // Return to the manager. Do not repeat a failing file/extension open

@@ -3,6 +3,7 @@ using Xunit;
 
 public class BenchmarkStatisticsTests
 {
+    /// <summary>Compute the mean independently of benchmark length.</summary>
     [Theory]
     [InlineData(new[] { 4.0 }, 4.0)]
     [InlineData(new[] { 1.0, 3.0 }, 2.0)]
@@ -11,6 +12,7 @@ public class BenchmarkStatisticsTests
     public void MeanSupportsArbitrarySampleCounts(double[] samples, double expected) =>
         Assert.Equal(expected, BenchmarkStatistics.Mean(samples), 12);
 
+    /// <summary>Use both center samples for even runs.</summary>
     [Theory]
     [InlineData(new[] { 7.0 }, 7.0)]
     [InlineData(new[] { 1.0, 3.0 }, 2.0)]
@@ -23,6 +25,7 @@ public class BenchmarkStatisticsTests
     public void MedianAveragesTheTwoMiddleValuesForEvenCounts(double[] samples, double expected) =>
         Assert.Equal(expected, BenchmarkStatistics.Median(samples), 12);
 
+    /// <summary>Use nearest-rank latency at the 95th percentile.</summary>
     [Theory]
     [InlineData(1, 1.0)]
     [InlineData(2, 2.0)]
@@ -38,6 +41,7 @@ public class BenchmarkStatisticsTests
         Assert.Equal(expected, BenchmarkStatistics.Percentile(samples, 95));
     }
 
+    /// <summary>Preserve chronological sample order for later analysis.</summary>
     [Fact]
     public void StatisticsDoNotMutateTheOriginalSamples()
     {
@@ -53,12 +57,14 @@ public class BenchmarkStatisticsTests
         Assert.Equal(original, samples);
     }
 
+    /// <summary>Convert average frame time from milliseconds to throughput.</summary>
     [Fact]
     public void FramesPerSecondUsesMeanSampleMilliseconds()
     {
         Assert.Equal(250, BenchmarkStatistics.FramesPerSecond([2, 4, 6]), 12);
     }
 
+    /// <summary>Require at least one sample.</summary>
     [Fact]
     public void RejectsEmptyAndNullSamples()
     {
@@ -72,6 +78,7 @@ public class BenchmarkStatisticsTests
         Assert.Throws<ArgumentException>(() => BenchmarkStatistics.Median(missing!));
     }
 
+    /// <summary>Report bad samples instead of biasing statistics.</summary>
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -87,6 +94,7 @@ public class BenchmarkStatisticsTests
         Assert.Throws<ArgumentException>(() => BenchmarkStatistics.FramesPerSecond(samples));
     }
 
+    /// <summary>Keep percentile selection inside its defined range.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

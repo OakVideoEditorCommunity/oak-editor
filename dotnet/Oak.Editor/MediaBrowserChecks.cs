@@ -5,6 +5,7 @@ using Quercus;
 internal sealed partial class Workspace
 {
     // Run after the grid has loaded a selected poster in the editor smoke test.
+    /// <summary>Check that refreshing the browser preserves reusable controls.</summary>
     private void VerifyBrowserReuse()
     {
         VerifyBrowserRemovalTargets();
@@ -25,6 +26,7 @@ internal sealed partial class Workspace
         VerifyBinNavigation();
     }
 
+    /// <summary>Exercise dropping project media on timeline tracks.</summary>
     private static void VerifyMediaDrop()
     {
         var video = new Footage(1, "video", 1920, 1080, new(30, 1), new(1, 1), true);
@@ -32,6 +34,7 @@ internal sealed partial class Workspace
         var silent = video with { Id = 3, HasAudio = false };
         var unsupported = audio with { Id = 4, HasAudio = false };
         Footage[] mixed = [audio, video];
+        // Resolve a test lane by media kind.
         TimelineTrack Track(TrackMedia media, bool locked = false) => new(0, media, 0, [], locked, false, false);
         if (!CanDropMedia(Track(TrackMedia.Video), mixed) || !CanDropMedia(Track(TrackMedia.Audio), mixed) ||
             CanDropMedia(Track(TrackMedia.Video), [audio]) || CanDropMedia(Track(TrackMedia.Audio), [silent]) ||
@@ -41,6 +44,7 @@ internal sealed partial class Workspace
             throw new Exception("Mixed media drop validation");
     }
 
+    /// <summary>Exercise deletion with browser focus.</summary>
     private void VerifyBrowserDelete()
     {
         var item = binSources.Single();
@@ -67,10 +71,12 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Check which entries a context action will remove.</summary>
     private static void VerifyBrowserRemovalTargets()
     {
         var selection = new HashSet<ulong> { 2, 4 };
         ulong[] order = [1, 2, 3, 4];
+        // Compare the resolved targets with the expected IDs.
         void Expect(ulong[] actual, ulong[] expected, string scenario)
         {
             if (!actual.SequenceEqual(expected)) throw new Exception($"Browser removal targets: {scenario}");

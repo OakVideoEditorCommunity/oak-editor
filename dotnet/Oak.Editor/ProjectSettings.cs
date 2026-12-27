@@ -9,26 +9,19 @@ using System.Text.Json;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Edit project options after stopping interactive playback.</summary>
     private void EditProjectSettings()
     {
         EnsureApplied();
         transport.Stop();
         sequenceViewer.EndOverlay();
-        var dialog = new Window { Title = Labels.Translate("ui.MediaBrowser.project_properties", "Project properties"), Width = 740, Height = 760,
-            Background = Panels.Surface, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var current = document.Settings;
+        var model = new Oak.Views.ProjectPropertiesModel(document.Settings);
+        var dialog = new Oak.Views.ProjectPropertiesView { Background = Panels.Surface, DataContext = model };
         var sources = document.Sources;
         var sequences = document.Sequences;
-        var settings = new PropertyDetails { Margin = new Thickness(14) };
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Orange };
-        void Add(string label, Control control) => settings.Children.Add(Field(label, control));
-        ComboBox Choice(string name, string label, string[] values, string value)
-        {
-            var box = new ComboBox { Name = name, ItemsSource = values, SelectedIndex = Array.IndexOf(values, value),
-                HorizontalAlignment = HorizontalAlignment.Stretch };
-            Add(label, box);
-            return box;
-        }
+        var settings = new PropertyDetails();
+        var error = dialog.ErrorMessage;
+        // Prefer the source filename in the mapping list.
         string SourceLabel(Footage source)
         {
             string name = Path.GetFileName(source.Path);
@@ -64,18 +57,15 @@ internal sealed partial class Workspace
         settings.Detail(Labels.Translate("ui.ProjectSettings.audio_only_sources", "Audio-only sources"),
             sources.Count(source => source.HasAudio && (source.Width <= 0 || source.Height <= 0)).ToString());
         settings.Detail(Labels.Translate("ui.ProjectSettings.sources_with_audio", "Sources with audio"), sources.Count(source => source.HasAudio).ToString());
-        var locate = new Button { Content = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…") };
-        settings.Children.Add(locate);
+        var locate = dialog.Locate;
+        dialog.Fields.Children.Insert(0, settings);
         locate.Click += async (_, _) => await LocateMedia();
         var sourceList = sources.ToList();
         var sourceItems = new List<string> { Labels.Translate("ui.ProjectSettings.select_a_source", "Select a source…") };
         sourceItems.AddRange(sourceList.Select(SourceLabel));
-        var sourcePicker = new ComboBox
-        {
-            ItemsSource = sourceItems,
-            SelectedIndex = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
+        var sourcePicker = dialog.SourcePicker;
+        sourcePicker.ItemsSource = sourceItems;
+        sourcePicker.SelectedIndex = 0;
         var sourceDetails = new PropertyDetails();
         sourcePicker.SelectionChanged += (_, _) =>
         {
@@ -83,21 +73,15 @@ internal sealed partial class Workspace
             int index = sourcePicker.SelectedIndex - 1;
             if (index >= 0 && index < sourceList.Count) sourceDetails.AddSource(sourceList[index]);
         };
-        settings.Children.Add(sourcePicker);
-        settings.Children.Add(sourceDetails);
+        dialog.Fields.Children.Insert(dialog.Fields.Children.IndexOf(sourcePicker) + 1, sourceDetails);
 
-        settings.Section(Labels.SequenceMenu);
         var sequenceList = sequences.ToList();
         var sequenceItems = new List<string> { Labels.Translate("ui.ProjectSettings.select_a_sequence", "Select a sequence…") };
         sequenceItems.AddRange(sequenceList.Select(sequence => sequence.Name));
-        var sequencePicker = new ComboBox
-        {
-            ItemsSource = sequenceItems,
-            SelectedIndex = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
+        var sequencePicker = dialog.SequencePicker;
+        sequencePicker.ItemsSource = sequenceItems;
+        sequencePicker.SelectedIndex = 0;
         var sequenceDetails = new PropertyDetails();
-        sequencePicker.Tag = "project-sequence";
         // The native document belongs to the editor thread. Fetch only the
         // selected sequence, never enumerate project content on a pool thread.
         sequencePicker.SelectionChanged += (_, _) =>
@@ -114,7 +98,7 @@ internal sealed partial class Workspace
             }
             catch (Exception ex) { error.Text = ex.Message; }
         };
-        var editSequence = new Button { Content = Labels.Translate("ui.ProjectSettings.sequence_properties", "Sequence properties…"), IsEnabled = false };
+        var editSequence = dialog.EditSequence;
         editSequence.Click += (_, _) =>
         {
             int index = sequencePicker.SelectedIndex - 1;
@@ -128,52 +112,18 @@ internal sealed partial class Workspace
             });
         };
         sequencePicker.SelectionChanged += (_, _) => editSequence.IsEnabled = sequencePicker.SelectedIndex > 0;
-        var pickerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        Grid.SetColumn(editSequence, 1);
-        pickerRow.Children.Add(sequencePicker);
-        pickerRow.Children.Add(editSequence);
-        settings.Children.Add(pickerRow);
         if (sequenceList.Count > 0)
             sequencePicker.SelectedIndex = 1 + Math.Max(0, sequenceList.FindIndex(s => s.Id == selection));
-        settings.Children.Add(sequenceDetails);
+        dialog.Fields.Children.Insert(dialog.Fields.Children.IndexOf((Control)sequencePicker.Parent!) + 1, sequenceDetails);
 
-        settings.Section(Labels.Translate("ui.ProjectSettings.colour_and_output", "Colour and output"));
-        Add(Labels.Translate("ui.NewProjectDialog.working_space", "Working space"), new TextBlock { Text = "ACEScg" });
-        var gamut = Choice("gamut", Labels.Translate("ui.ProjectSettings.output_gamut", "Output gamut"), ["srgb", "displayp3", "bt2020"], current.Gamut);
-        var transfer = Choice("transfer", Labels.Translate("ui.ProjectSettings.output_transfer", "Output transfer"), ["srgb", "gamma22", "pq", "hlg"], current.Transfer);
-        var config = new TextBox { Text = current.Config, PlaceholderText = Labels.Translate("ui.ProjectSettings.empty_for_bundled_config", "Empty for bundled config") };
-        Add(Labels.Translate("ui.ProjectSettings.ocio_configuration_file", "OCIO configuration file"), config);
-
-        settings.Section(Labels.Translate("ui.ProjectSettings.cache", "Cache"));
-        string[] modes = [Labels.Translate("ui.ProjectSettings.default", "Default"), Labels.Translate("ui.ProjectSettings.beside_saved_copy", "Beside saved copy"), Labels.Translate("ui.ProjectSettings.custom_directory", "Custom directory")];
-        var cache = Choice("cache", Labels.Translate("ui.ProjectSettings.cache_location", "Cache location"), modes, modes[Math.Clamp(current.CacheMode, 0, 2)]);
-        var path = new TextBox { Text = current.CachePath, IsEnabled = cache.SelectedIndex == 2 };
-        Add(Labels.Translate("ui.ProjectSettings.cache_directory", "Cache directory"), path);
-        cache.SelectionChanged += (_, _) => path.IsEnabled = cache.SelectedIndex == 2;
-        settings.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Labels.Translate("ui.ProjectSettings.apply_only_trusted_paths_confirm_external", "Apply only trusted paths. Confirm external OCIO and cache paths again after reopening. Project-relative caches use the default until a copy is saved.") });
-
-        var submit = new Button { Content = Labels.Translate("ui.Cameras.ok", "OK"), IsDefault = true };
-        var cancel = new Button { Content = Labels.Translate("ui.CameraWizard.cancel", "Cancel"), IsCancel = true };
-        var footer = new StackPanel
-        {
-            Margin = new Thickness(14, 0, 14, 14),
-            Spacing = 8,
-            Children = { error, Row(submit, cancel) }
-        };
-        var content = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        var scroll = new ScrollViewer { Content = settings };
-        Grid.SetRow(footer, 1);
-        content.Children.Add(scroll);
-        content.Children.Add(footer);
-        dialog.Content = content;
+        var submit = dialog.Confirm;
+        var cancel = dialog.Dismiss;
         cancel.Click += (_, _) => dialog.Close();
         submit.Click += (_, _) =>
         {
             try
             {
-                static string Selected(ComboBox box) => box.SelectedItem as string ?? throw new InvalidOperationException(Labels.Select);
-                var next = new ProjectSettings("acescg", Selected(gamut), Selected(transfer),
-                    config.Text?.Trim() ?? "", cache.SelectedIndex, cache.SelectedIndex == 2 ? path.Text?.Trim() ?? "" : "");
+                var next = model.BuildSettings();
                 Change(() =>
                 {
                     document.ApplySettings(next);
@@ -187,11 +137,13 @@ internal sealed partial class Workspace
         _ = dialog.ShowDialog(this);
     }
 
+    /// <summary>Propagate project path mappings to media resolution.</summary>
     private static void ApplyPathMappings()
     {
         EditorSession.SetPathMappings(JsonSerializer.Serialize(MediaPaths.Load(), MediaPathJson.Default.MediaPathMappingArray));
     }
 
+    /// <summary>Locate a replacement for missing footage.</summary>
     private async Task LocateMedia()
     {
         var sources = document.Sources;

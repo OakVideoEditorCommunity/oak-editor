@@ -15,6 +15,7 @@ internal sealed class ScopeView : DockPanel
     private WriteableBitmap? bitmap;
     internal int Samples { get; private set; }
 
+    /// <summary>Prepare the video scope display.</summary>
     public ScopeView()
     {
         SetDock(signal, Dock.Bottom);
@@ -23,6 +24,7 @@ internal sealed class ScopeView : DockPanel
         IsVisible = false;
     }
 
+    /// <summary>Clear scope data when the source changes.</summary>
     public void Reset()
     {
         plot.Source = null;
@@ -32,6 +34,7 @@ internal sealed class ScopeView : DockPanel
         signal.Text = "";
     }
 
+    /// <summary>Check visibility of sparse histogram bins.</summary>
     internal void VerifySparseHistogram()
     {
         float[] rgba = new float[1024 * 4];
@@ -47,6 +50,7 @@ internal sealed class ScopeView : DockPanel
         Reset();
     }
 
+    /// <summary>Choose the raster and counts for the requested scope.</summary>
     internal void Show(VideoScopes data, int mode)
     {
         var (width, height, counts) = mode switch

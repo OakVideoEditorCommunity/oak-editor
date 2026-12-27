@@ -5,6 +5,7 @@ public class ProjectSettingsTests
 {
     private readonly ProjectSettings defaults = new("acescg", "srgb", "srgb", "", 0, "");
 
+    /// <summary>Surface unsupported project configurations explicitly.</summary>
     [Fact]
     public void RejectsUnsupportedConfigWithoutFallback()
     {
@@ -18,6 +19,7 @@ public class ProjectSettingsTests
             Assert.Throws<ArgumentException>(bad.Validate);
     }
 
+    /// <summary>Preserve supported delivery settings and user cache locations.</summary>
     [Fact]
     public void SupportsDeliveryCombinationsAndCustomCache()
     {

@@ -7,6 +7,7 @@ internal static class GenerationChecks
 {
     // A fake service returns real encoded media. Keep the native import, frame
     // lookup, placement and undo paths intact, with no network or paid calls.
+    /// <summary>Exercise generated media import and placement.</summary>
     public static void Run(string png, string mp4) => SpeechChecks.RunOnEditorThread(async root =>
     {
         AssistantEnvironmentChecks.Run(Directory.CreateDirectory(Path.Combine(root, "environment")).FullName, mp4);
@@ -27,6 +28,7 @@ internal static class GenerationChecks
             return Task.FromResult<byte[]?>(File.ReadAllBytes(request.Video ? mp4 : png));
         }, (frame, token) => Task.FromResult(new AssistantFrame("0", File.ReadAllBytes(png))),
             destination: _ => Task.FromResult<string?>(cancelFolder ? null : folder), saved: saved.Add);
+        // Invoke a generation tool with fixture arguments.
         Task<JsonObject> Call(string name, JsonObject args) => tools.CallAsync(name, args);
         try { await Call("generate_image", new() { ["prompt"] = "shot", ["url"] = "file:///test" }); throw new Exception("URL accepted"); }
         catch (System.Text.Json.JsonException) { }
@@ -75,6 +77,7 @@ internal static class GenerationChecks
 
     // A real still in a fresh project stays a single clip when placed past its
     // five-second default, trimmed to 30s and back to 5s, and each write undoes.
+    /// <summary>Check that an imported still can be extended.</summary>
     private static void StillTrimCheck(string png, string recovery)
     {
         using var doc = new ProjectDocument(EditorSession.Create(), recovery);
@@ -87,12 +90,15 @@ internal static class GenerationChecks
         if (tools.Call("media_list", new())["footages"]![0]!["still"]?.GetValue<bool>() != true)
             throw new Exception("media_list did not identify a still image");
         long history = EditHistory.Position;
+        // Collect the resulting timeline clips.
         TimelineBlock[] Clips() => doc.Tracks(id).SelectMany(t => t.Blocks).Where(b => b.IsClip).ToArray();
+        // Compare rational time to a frame index without rounding.
         bool At(Rational time, long frame) =>
             (Int128)time.Numerator * sequence.FrameRate.Numerator ==
             (Int128)frame * time.Denominator * sequence.FrameRate.Denominator;
         var placed = tools.Call("clip_place", new() { ["footage"] = footage, ["start"] = 0d, ["end"] = 12d });
         string clip = placed["clips"]!.AsArray().Single()!.GetValue<string>();
+        // Report failed generation invariants.
         void Require(long frames, string step)
         {
             var clips = Clips();
@@ -119,6 +125,7 @@ internal static class GenerationChecks
         private int round;
         public string? Video { get; private set; }
 
+        /// <summary>Return fixture media through a simulated HTTP response.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             string text = await request.Content!.ReadAsStringAsync(token);

@@ -4,6 +4,7 @@ namespace Oak.Application;
 
 public static class SubtitleFiles
 {
+    /// <summary>Map a subtitle suffix to its interchange format.</summary>
     public static string Extension(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".srt" => "srt",
@@ -12,6 +13,7 @@ public static class SubtitleFiles
         _ => throw new ArgumentException("SRT / WebVTT (.vtt) / ASS")
     };
 
+    /// <summary>Check length before opening so pipes cannot stall import.</summary>
     public static byte[] Read(string path)
     {
         // FIFOs and empty files report zero length. Avoid waiting for a writer.
@@ -24,6 +26,7 @@ public static class SubtitleFiles
         return data;
     }
 
+    /// <summary>Stage encoded subtitles before committing a new file or approved replacement.</summary>
     public static void WriteNew(string path, string text, CancellationToken cancellation = default,
         ExportReplacement? replacement = null)
     {

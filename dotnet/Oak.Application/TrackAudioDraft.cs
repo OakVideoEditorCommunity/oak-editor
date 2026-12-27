@@ -19,6 +19,7 @@ public sealed class TrackAudioEffectDraft
     public IReadOnlyDictionary<string, double> Values => readOnlyValues;
     public bool Known => AudioChain.Controls(Type).Count != 0;
 
+    /// <summary>Track the original index while editing a detached processor.</summary>
     internal TrackAudioEffectDraft(AudioEffect effect, int? originalIndex)
     {
         OriginalIndex = originalIndex;
@@ -31,6 +32,7 @@ public sealed class TrackAudioEffectDraft
         readOnlyValues = values.AsReadOnly();
     }
 
+    /// <summary>Start a processor row without an original chain position.</summary>
     internal static TrackAudioEffectDraft Added(string type)
     {
         var effect = new AudioEffect(type, true,
@@ -38,6 +40,7 @@ public sealed class TrackAudioEffectDraft
         return new(effect, null);
     }
 
+    /// <summary>Stage a field for later commit.</summary>
     internal void SetValue(string id, double value) => values[id] = value;
 }
 
@@ -54,6 +57,7 @@ public sealed class TrackAudioDraft
     public bool Locked { get; }
     public IReadOnlyList<TrackAudioEffectDraft> Rows => readOnlyRows;
 
+    /// <summary>Capture the initial lock state and a working copy of track effects.</summary>
     public TrackAudioDraft(ulong sequence, ulong track, bool locked, IEnumerable<AudioEffect> effects,
         IEnumerable<TimelineTrack> sequenceTracks)
     {
@@ -70,6 +74,7 @@ public sealed class TrackAudioDraft
         readOnlyRows = rows.AsReadOnly();
     }
 
+    /// <summary>Build routing options from timeline tracks.</summary>
     public static IReadOnlyList<TrackAudioSidechainOption> SidechainOptions(IEnumerable<TimelineTrack> tracks,
         ulong activeTrack, ulong? selected)
     {
@@ -82,6 +87,7 @@ public sealed class TrackAudioDraft
         return options.AsReadOnly();
     }
 
+    /// <summary>Resolve choices for a specific draft row.</summary>
     public IReadOnlyList<TrackAudioSidechainOption> SidechainOptions(int rowIndex)
     {
         var row = rows[(uint)rowIndex < (uint)rows.Count ? rowIndex : throw new ArgumentOutOfRangeException(nameof(rowIndex))];
@@ -89,6 +95,7 @@ public sealed class TrackAudioDraft
         return SidechainOptions(tracks, Track, row.SidechainTrack);
     }
 
+    /// <summary>Append a processor to an unlocked draft.</summary>
     public void Add(string type)
     {
         if (Locked) return;
@@ -97,6 +104,7 @@ public sealed class TrackAudioDraft
         rows.Add(TrackAudioEffectDraft.Added(type));
     }
 
+    /// <summary>Drop a row while preserving original indices.</summary>
     public void Remove(int index)
     {
         if (Locked) return;
@@ -104,12 +112,14 @@ public sealed class TrackAudioDraft
         rows.RemoveAt(index);
     }
 
+    /// <summary>Stage bypass state without removing parameters.</summary>
     public void SetEnabled(int index, bool enabled)
     {
         if (Locked) return;
         rows[index].Enabled = enabled;
     }
 
+    /// <summary>Stage a processor value without touching the live chain.</summary>
     public void SetValue(int index, string id, double value)
     {
         if (Locked) return;
@@ -121,6 +131,7 @@ public sealed class TrackAudioDraft
         row.SetValue(id, value);
     }
 
+    /// <summary>Set the draft’s sidechain or clear it with null.</summary>
     public void SetSidechain(int index, ulong? track)
     {
         if (Locked) return;
@@ -132,6 +143,7 @@ public sealed class TrackAudioDraft
         row.SidechainTrack = track;
     }
 
+    /// <summary>Compile staged differences into commands, leaving locked tracks untouched.</summary>
     public IReadOnlyList<TrackAudioEdit> BuildEdits()
     {
         if (Locked) return [];

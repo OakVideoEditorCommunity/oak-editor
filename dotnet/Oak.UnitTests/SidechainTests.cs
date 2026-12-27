@@ -7,6 +7,7 @@ namespace Oak.UnitTests;
 public sealed class SidechainTests
 {
 
+    /// <summary>Filter invalid sidechain sources and display lane names.</summary>
     [Fact]
     public void AvailableTracksExcludeInvalidSourcesAndFormatLabels()
     {
@@ -21,6 +22,7 @@ public sealed class SidechainTests
             Track(0, TrackMedia.Audio, 4),
             Track(2, TrackMedia.Audio, 1)
         };
+        // Read the user-facing option label.
         string Label(ulong id) => id switch
         {
             2 => "  Dialogue  ",
@@ -36,6 +38,7 @@ public sealed class SidechainTests
         Equal(new SidechainTrackOption(6, "A4"), options[2]);
     }
 
+    /// <summary>Prevent self-routing and cross-sequence references.</summary>
     [Fact]
     public void RouteValidationAcceptsOnlyOtherAudioTracksInTheSequence()
     {
@@ -52,6 +55,7 @@ public sealed class SidechainTests
             Throws<ArgumentException>(() => SidechainRouting.ValidateTrack(tracks, 1, invalid));
     }
 
+    /// <summary>Represent clearing and missing routes without losing selection.</summary>
     [Fact]
     public void PickerOptionsRoundTripClearAndPreserveStaleRoutes()
     {
@@ -83,15 +87,18 @@ public sealed class SidechainTests
         Equal(new SidechainChoice(1, "不可用音轨 (#1)", false), staleChinese[^1]);
     }
 
+    /// <summary>Build a candidate source lane.</summary>
     private static TimelineTrack Track(ulong id, TrackMedia media, int index) =>
         new(id, media, index, Array.Empty<TimelineBlock>(), false, false, false);
 
+    /// <summary>Compare the selected and expected route.</summary>
     private static void Equal<T>(T expected, T actual)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new InvalidOperationException($"Expected {expected}, got {actual}");
     }
 
+    /// <summary>Require invalid routing to fail.</summary>
     private static void Throws<T>(Action action) where T : Exception
     {
         try { action(); }

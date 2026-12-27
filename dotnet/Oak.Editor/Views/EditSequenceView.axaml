@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.EditSequenceView"
+        x:DataType="v:FormatDialogModel" Title="{Binding Title}"
+        Width="440" MinWidth="410" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="12">
+    <StackPanel Spacing="5">
+      <TextBlock Text="{Binding Name}"/>
+      <TextBox Name="{x:Static v:DialogNames.SequenceName}" AutomationProperties.Name="{Binding Name}"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Width}"/>
+        <TextBox x:Name="WidthInput" AutomationProperties.Name="{Binding Width}" Width="156"/>
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Height}"/>
+        <TextBox x:Name="HeightInput" AutomationProperties.Name="{Binding Height}" Width="156"/>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Numerator}"/>
+        <TextBox x:Name="NumeratorInput" AutomationProperties.Name="{Binding Numerator}" Width="156"/>
+      </StackPanel>
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Denominator}"/>
+        <TextBox x:Name="DenominatorInput" AutomationProperties.Name="{Binding Denominator}" Width="156"/>
+      </StackPanel>
+    </StackPanel>
+    <CheckBox x:Name="Interlace" Content="{Binding Interlaced}"/>
+    <TextBlock x:Name="ErrorMessage" Foreground="Orange" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True"/>
+      <Button x:Name="Confirm" Content="{Binding Accept}" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -8,6 +8,7 @@ internal sealed class ExportQueue
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private Task tail = Task.CompletedTask;
 
+    /// <summary>Queue a frozen export operation with optional start gating and cancellation.</summary>
     internal Task Enqueue(string path, Func<Action> freeze, Task? start = null, CancellationToken cancel = default)
     {
         foreach (string key in pending.Where(p => p.Value.IsCompleted).Select(p => p.Key).ToArray())

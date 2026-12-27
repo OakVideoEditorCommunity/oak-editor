@@ -10,6 +10,7 @@ internal static partial class DesktopLog
     private static Timer? maintenance;
     private static readonly List<AnonymousPipeServerStream> pipes = [];
 
+    /// <summary>Route managed and native diagnostics to persistent editor logs.</summary>
     internal static void Start(bool diagnostics, bool recovery)
     {
         var log = new EditorLog(OakPaths.Current.Logs, diagnostics ? "Debug" : Environment.GetEnvironmentVariable("OAK_LOG_LEVEL"));
@@ -35,13 +36,18 @@ internal static partial class DesktopLog
     private sealed class Destination(EditorLog log, int level) : TextWriter
     {
         public override Encoding Encoding => Encoding.UTF8;
+        /// <summary>Complete a log record at a line boundary.</summary>
         public override void WriteLine(string? value) => log.Write(level, value ?? "");
+        /// <summary>Forward nonempty text fragments at the writer’s configured severity.</summary>
         public override void Write(string? value) { if (!string.IsNullOrEmpty(value)) log.Write(level, value); }
+        /// <summary>Preserve single-character writes from TextWriter callers.</summary>
         public override void Write(char value) => log.Write(level, value.ToString());
     }
 
     // FFmpeg and third-party plugins may bypass both Console and the Quercus
     // log callback. Drain their descriptors independently of the UI thread.
+    /// <summary>Redirect process output so native libraries share the application’s log
+    /// destination.</summary>
     private static void Capture(EditorLog log, int fd)
     {
         try
@@ -66,8 +72,10 @@ internal static partial class DesktopLog
         catch (IOException e) { log.Write(2, e.Message); }
     }
 
+    /// <summary>Duplicate a descriptor onto a standard stream.</summary>
     [LibraryImport("libc", EntryPoint = "dup2")]
     private static partial int Dup2(int source, int target);
+    /// <summary>Replace the Windows standard handle used by native writers.</summary>
     [LibraryImport("kernel32.dll")]
     private static partial int SetStdHandle(int kind, nint handle);
 }

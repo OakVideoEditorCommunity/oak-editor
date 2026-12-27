@@ -20,6 +20,7 @@ public sealed unsafe class EditSubscription : IDisposable
     private readonly int owner = Environment.CurrentManagedThreadId;
     private ulong id;
 
+    /// <summary>Keep the native edit callback registered for the subscription lifetime.</summary>
     internal EditSubscription(SessionHandle session)
     {
         this.session = session;
@@ -32,6 +33,8 @@ public sealed unsafe class EditSubscription : IDisposable
         finally { if (id == 0) handle.Free(); }
     }
 
+    /// <summary>Receive a native edit notification without letting managed exceptions cross the
+    /// ABI.</summary>
     [UnmanagedCallersOnly]
     private static void Notify(nint token, uint op, long revision)
     {
@@ -40,11 +43,14 @@ public sealed unsafe class EditSubscription : IDisposable
         queue.Enqueue(new(op, revision));
     }
 
+    /// <summary>Release callback state when native notification delivery ends.</summary>
     [UnmanagedCallersOnly]
     private static void Drop(nint token) => GCHandle.FromIntPtr(token).Free();
 
+    /// <summary>Consume a pending notification without blocking the editor.</summary>
     public bool TryRead(out EditNotice notice) => pending.TryDequeue(out notice);
 
+    /// <summary>Unsubscribe before releasing the managed callback owner.</summary>
     public void Dispose()
     {
         if (owner != Environment.CurrentManagedThreadId) throw new InvalidOperationException("Wrong thread");
@@ -56,12 +62,14 @@ public sealed unsafe class EditSubscription : IDisposable
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Attach a managed consumer to the edit notification stream.</summary>
     public EditSubscription Subscribe()
     {
         CheckAccess();
         return new(session);
     }
 
+    /// <summary>Submit one typed command and translate the native outcome to an edit result.</summary>
     private QuercusEditResult RunEdit(EditOperation op, QuercusEditParams parameters, string text)
     {
         CheckAccess();
@@ -102,14 +110,18 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Create a project folder and return its node identity.</summary>
     public ulong CreateFolder(string name) => RunEdit(EditOperation.CreateFolder, default, name).primary;
 
+    /// <summary>Import footage and return its new bin ID.</summary>
     public ulong Import(string path) =>
         RunEdit(EditOperation.ImportFootage, default, Path.GetFullPath(path)).primary;
 
+    /// <summary>Derive the initial sequence format from a selected source.</summary>
     public ulong CreateSequenceFromFootage(ulong footage, string name) =>
         RunEdit(EditOperation.CreateSequenceFromFootage, new() { a = footage }, name).primary;
 
+    /// <summary>Create a sequence with an explicit frame rate, raster and field order.</summary>
     public ulong CreateSequence(string name, int width, int height, Rational frameRate, bool interlaced = false)
     {
         ValidateFormat(width, height, frameRate);
@@ -120,6 +132,7 @@ public sealed unsafe partial class EditorSession
         }, name).primary;
     }
 
+    /// <summary>Check the raster and rational rate before entering native code.</summary>
     private static void ValidateFormat(int width, int height, Rational rate)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -128,6 +141,7 @@ public sealed unsafe partial class EditorSession
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rate.Denominator);
     }
 
+    /// <summary>Apply format changes to a sequence identified by its existing ID.</summary>
     public void SetSequenceProperties(Sequence sequence)
     {
         ValidateFormat(sequence.Width, sequence.Height, sequence.FrameRate);
@@ -148,6 +162,7 @@ public sealed unsafe partial class EditorSession
         }, "").primary;
     }
 
+    /// <summary>Retrieve the full source path using the native UTF-8 length query.</summary>
     public string FootagePath(ulong id)
     {
         CheckAccess();
@@ -166,21 +181,26 @@ public static unsafe class EditHistory
 {
     public static bool CanUndo => Native.undo_can_undo() != 0;
     public static bool CanRedo => Native.undo_can_redo() != 0;
+    /// <summary>Distinguish valid nonnegative history positions from failure sentinels.</summary>
     private static long Check(long value) => value >= 0 ? value : throw new InvalidOperationException("History unavailable");
     public static long Position => Check(Native.undo_index());
     public static long Count => Check(Native.undo_count());
+    /// <summary>Revert the current history command and surface native refusal.</summary>
     public static void Undo()
     {
         if (Native.undo_undo() == 0) throw new InvalidOperationException("Undo failed");
     }
+    /// <summary>Replay the next command or report an unavailable redo.</summary>
     public static void Redo()
     {
         if (Native.undo_redo() == 0) throw new InvalidOperationException("Redo failed");
     }
+    /// <summary>Discard history when leaving its owning document.</summary>
     public static void Clear()
     {
         if (Native.undo_clear() == 0) throw new InvalidOperationException("Cannot clear history");
     }
+    /// <summary>Retrieve a history label using the byte count advertised by the native command.</summary>
     public static string Name(long row)
     {
         int len = Native.undo_command_name(row, null, 0);

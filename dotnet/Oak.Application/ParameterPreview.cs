@@ -7,6 +7,7 @@ public sealed class ParameterPreview(Func<Task> pending, Action<string> preview)
     private bool waiting, closed;
     private string? latest;
 
+    /// <summary>Replace any unrendered value and start a drain only if none is running.</summary>
     public void Update(string value)
     {
         if (closed) return;
@@ -14,6 +15,8 @@ public sealed class ParameterPreview(Func<Task> pending, Action<string> preview)
         if (!waiting) _ = Drain();
     }
 
+    /// <summary>Serialize preview work while allowing a newer input to supersede intermediate
+    /// values.</summary>
     private async Task Drain()
     {
         waiting = true;

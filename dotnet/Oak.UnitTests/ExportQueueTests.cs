@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class ExportQueueTests
 {
+    /// <summary>Preserve submission order and snapshot isolation across failures.</summary>
     [Fact]
     public async Task FreezesImmediatelyAndRunsInOrderDespiteFailureAndCancellation()
     {
@@ -39,12 +40,14 @@ public sealed class ExportQueueTests
         Assert.Equal(4, log.Last());
     }
 
+    /// <summary>Bound queued snapshots and reserve destinations.</summary>
     [Fact]
     public async Task ReservesPathsAndLimitsSnapshots()
     {
         var queue = new ExportQueue();
         using var gate = new ManualResetEventSlim();
         int frozen = 0;
+        // Capture the fixture revision for later execution.
         Action Freeze()
         {
             frozen++;
@@ -68,6 +71,7 @@ public sealed class ExportQueueTests
         await queue.Enqueue("excess", Freeze);
     }
 
+    /// <summary>Release held resources on cancellation before start.</summary>
     [Fact]
     public async Task HeldSnapshotWaitsForStartAndCancellationReleasesIt()
     {
@@ -99,6 +103,7 @@ public sealed class ExportQueueTests
         Assert.Equal(1, output);
     }
 
+    /// <summary>Preserve queue order when a later job is cancelled.</summary>
     [Fact]
     public async Task CancelBehindHeldJobDoesNotReleaseLaterEncoders()
     {

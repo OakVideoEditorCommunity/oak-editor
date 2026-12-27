@@ -16,6 +16,7 @@ internal sealed partial class Workspace
     private readonly Line dragWire = new() { Stroke = Panels.Text, StrokeThickness = 2, IsHitTestVisible = false };
     private bool graphMoved;
 
+    /// <summary>Attach node movement or port wiring to a graph handle.</summary>
     private void GraphHandle(Control handle, EffectGraph view, ulong id, Point anchor, bool wiring, Action? click = null)
     {
         handle.Cursor = new Cursor(wiring ? StandardCursorType.Cross : StandardCursorType.SizeAll);
@@ -30,6 +31,7 @@ internal sealed partial class Workspace
         }, RoutingStrategies.Tunnel);
     }
 
+    /// <summary>Repaint the graph after a layout or connection change.</summary>
     private void RedrawGraph(EffectGraph view)
     {
         nodeCanvas.Children.Clear();
@@ -40,6 +42,7 @@ internal sealed partial class Workspace
         DrawGraph(view, view.Nodes.ToDictionary(n => n.Id));
     }
 
+    /// <summary>Release unfinished wiring and movement state.</summary>
     private bool CancelGraphGesture()
     {
         if (gesture is not { } g) return false;
@@ -54,6 +57,7 @@ internal sealed partial class Workspace
         return true;
     }
 
+    /// <summary>Install graph pointer and cancellation handlers.</summary>
     private void InitializeGraphGestures()
     {
         nodeCanvas.Focusable = true;
@@ -98,6 +102,7 @@ internal sealed partial class Workspace
         };
     }
 
+    /// <summary>Lay out editable nodes and their connections.</summary>
     private void DrawGraph(EffectGraph view, Dictionary<ulong, GraphNode> nodes)
     {
         const double stride = 310, width = 210;
@@ -105,12 +110,14 @@ internal sealed partial class Workspace
         var inputs = new Dictionary<(ulong, string), Point>();
         var order = view.Chain.Append(view.Clip).Concat(view.Nodes.Select(n => n.Id)).Distinct().ToArray();
         nodeCanvas.Width = Math.Max(nodeCanvas.Width, stride * order.Length + 24);
+        // Position an element in canvas coordinates.
         void Place(Control c, double x, double y)
         {
             Canvas.SetLeft(c, x);
             Canvas.SetTop(c, y);
             nodeCanvas.Children.Add(c);
         }
+        // Insert a mixer into the current graph.
         void AddMixer(string label, string type, double x)
         {
             var add = ActionButton("+ " + label, () => Change(() => document.AddMixNode(view, type)));
@@ -212,6 +219,7 @@ internal sealed partial class Workspace
         {
             if (!output.TryGetValue(edge.From, out var a) || !inputs.TryGetValue((edge.To, edge.Input), out var b))
                 continue;
+            // Route a connection between the selected ports.
             void Wire(Point start, Point end)
             {
                 var line = new Line { StartPoint = start, EndPoint = end, Stroke = Panels.Accent,

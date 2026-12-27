@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class GraphChecks
 {
+    /// <summary>Verify effect graph edits against rendered pixels.</summary>
     public static void Run(string path)
     {
         GeneratorChecks.Run();
@@ -14,6 +15,7 @@ internal static class GraphChecks
         AudioEffectChecks.Run(editor, seq);
         var track = editor.Tracks(seq).Single(t => t.Media == TrackMedia.Video && t.Blocks.Count > 0);
         var clip = track.Blocks[0].Id;
+        // Read the graph for the current clip.
         EffectGraph Read() => editor.Graph(seq,clip);
         foreach (var type in EditorSession.VideoEffects())
         {
@@ -56,6 +58,7 @@ internal static class GraphChecks
         if (graph.Effects.Single() != effect) throw new Exception("Footage in effect stack");
         try { editor.ChangeEffect(graph, source, EditOperation.EffectRemove); throw new Exception("Removed source"); }
         catch (ArgumentException) {}
+        // Resolve the opacity parameter.
         EffectParameter Opacity() => editor.Parameters(Read(), effect).Single(f => f.Id == "opacity_in");
         var alpha = Opacity();
         editor.SetParameter(graph, effect, alpha.Id, alpha.Element, "0.3");
@@ -67,6 +70,7 @@ internal static class GraphChecks
         editor.SetParameter(Read(), effect, alpha.Id, alpha.Element, "0", zero);
         editor.SetParameter(Read(), effect, alpha.Id, alpha.Element, "1", last);
         if (Opacity().Keys.Count != 2) throw new Exception("Missing keys");
+        // Sample a rendered pixel.
         float Pixel(Rational time) => editor.RenderAsync(seq, time, 64, 32).GetAwaiter().GetResult().Pixels.Span[3];
         float start = Pixel(zero), middle = Pixel(new(1, 3)), end = Pixel(last);
         Console.WriteLine($"OPACITY {start} {middle} {end}");
@@ -186,6 +190,7 @@ internal static class GraphChecks
                 editor.SetParameter(connected, mix, control.Id, control.Element, "0.5");
             }
             float expected = type == EditorSession.Dissolve ? .8125f : .625f;
+            // Compare rendered transparency with the expected value.
             void CheckAlpha(float alpha)
             {
                 if (!float.IsFinite(alpha) || Math.Abs(alpha - expected) > .015)

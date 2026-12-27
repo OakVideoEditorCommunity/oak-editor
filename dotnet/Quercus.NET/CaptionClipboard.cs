@@ -11,12 +11,15 @@ public sealed partial class Captions
 
     // Read all source cues from the original snapshot even for an overlapping
     // paste on the same track. Clone and validate the destination only once.
+    /// <summary>Paste copied cues at the destination using the clipboard timing contract.</summary>
     public Captions PasteCues(Captions source, IEnumerable<(Guid Id, int Track, long Start)> placements)
         => PlaceCues(source, placements.Select(p => (p.Id, p.Track, p.Start, (long?)null)), false);
 
+    /// <summary>Translate clipboard cue ranges into the target track and time base.</summary>
     public Captions PasteCues(Captions source, IEnumerable<(Guid Id, int Track, long Start, long End)> placements)
         => PlaceCues(source, placements.Select(p => (p.Id, p.Track, p.Start, (long?)p.End)), false);
 
+    /// <summary>Map absolute boundaries between rates so adjacent cues share the same cut.</summary>
     public static long ConvertFrame(long frame, Rational sourceRate, Rational targetRate)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
@@ -29,6 +32,7 @@ public sealed partial class Captions
         return checked((long)((n + d / 2) / d));
     }
 
+    /// <summary>Open a gap for an inserted caption interval.</summary>
     public Captions InsertRange(long start, long length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -38,6 +42,7 @@ public sealed partial class Captions
         return tail.Count == 0 ? this : MoveCues(tail, length, 0);
     }
 
+    /// <summary>Reposition the selected cues together while preserving their relative timing.</summary>
     public Captions MoveCues(IReadOnlySet<Guid> ids, long shift, int trackOffset)
     {
         var placements = Tracks.SelectMany((track, i) => track.Cues.Where(c => ids.Contains(c.Id))
@@ -46,6 +51,7 @@ public sealed partial class Captions
             placements.Select(p => (p.Id, p.Track, p.Start, (long?)null)), true);
     }
 
+    /// <summary>Apply cue placement against existing intervals on each destination track.</summary>
     private Captions PlaceCues(Captions source, IEnumerable<(Guid Id, int Track, long Start, long? End)> placements, bool move)
     {
         ArgumentNullException.ThrowIfNull(source);

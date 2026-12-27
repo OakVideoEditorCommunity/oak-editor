@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Check that subsequent input survives an outstanding suggestion.</summary>
     private async Task VerifyPendingSuggestionQueue(ChatFixture fixture)
     {
         int before = fixture.Count;

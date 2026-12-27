@@ -6,6 +6,7 @@ namespace Oak.Application;
 /// <summary>Exact nonnegative seconds entered as a fraction or decimal.</summary>
 public static class FadeTime
 {
+    /// <summary>Convert fade input to rational duration before applying it to the clip.</summary>
     public static Rational Parse(string? text)
     {
         string s = text?.Trim() ?? "";

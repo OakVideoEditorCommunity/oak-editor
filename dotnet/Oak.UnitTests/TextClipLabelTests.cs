@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class TextClipLabelTests
 {
+    /// <summary>Present consistent title creation terminology across entry points.</summary>
     [Theory]
     [InlineData("zh-CN", "添加文字片段")]
     [InlineData("en-US", "Add text clip")]

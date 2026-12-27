@@ -5,6 +5,7 @@ internal sealed partial class Workspace
 {
     private static string LastLibrary => Path.Combine(WorkspaceState, "last-library");
 
+    /// <summary>Remember the library for the next launch.</summary>
     private static void RememberLibrary(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(LastLibrary)!);
@@ -17,6 +18,7 @@ internal sealed partial class Workspace
         finally { File.Delete(temporary); }
     }
 
+    /// <summary>Start the requested project workflow.</summary>
     internal async Task StartProject(string[]? args)
     {
         if (args is ["--open-ove", var path])
@@ -51,6 +53,7 @@ internal sealed partial class Workspace
         output.Flush();
     };
 
+    /// <summary>Handle project commands according to whether an editor is open.</summary>
     private void ProjectCommand(string command)
     {
         if (document == null)
@@ -70,6 +73,7 @@ internal sealed partial class Workspace
         launchProject(start, command == "--new-project" ? targetLibrary : null);
     }
 
+    /// <summary>Continue project creation handed off by another instance.</summary>
     private async Task NewProjectFromHandoff()
     {
         try
@@ -98,6 +102,7 @@ internal sealed partial class Workspace
         catch (Exception error) { status.Text = error.Message; }
     }
 
+    /// <summary>Restore the creation target before presenting the form.</summary>
     private async Task RestoreNewProjectLibrary()
     {
         if (picking || document != null || targetLibrary != null) return;
@@ -130,6 +135,7 @@ internal sealed partial class Workspace
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
+    /// <summary>Prepare a separate editor process.</summary>
     internal static System.Diagnostics.ProcessStartInfo EditorProcess()
     {
         var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
@@ -139,6 +145,7 @@ internal sealed partial class Workspace
         return start;
     }
 
+    /// <summary>Launch the editor with project-specific arguments.</summary>
     private static System.Diagnostics.ProcessStartInfo ProjectEditorProcess()
     {
         var start = EditorProcess();
@@ -148,6 +155,7 @@ internal sealed partial class Workspace
         return start;
     }
 
+    /// <summary>Reopen a previous library when available.</summary>
     internal async Task RestoreLibrary(bool useDefault = false, string? explicitPath = null)
     {
         if (picking || document != null) return;
@@ -206,6 +214,7 @@ internal sealed partial class Workspace
                 await TryLoad(Oak.Application.OakPaths.Current.Library)) return;
             await TryLoad(file);
 
+            // Only attempt restoration for an existing absolute path.
             async Task<bool> TryLoad(string path)
             {
                 if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) return false;

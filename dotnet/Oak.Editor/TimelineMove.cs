@@ -24,7 +24,7 @@ internal sealed partial class TimelineView
     private ClipMove.Transfer? transfer;
     private readonly List<ulong> trackRows = [];
     internal event Action<ulong?>? Inspect;
-    internal event Func<ulong, bool>? EditTitle;
+    internal event Func<ulong, bool>? ActivateClip;
     internal event Action<ulong, ulong[], Guid[], bool>? DeleteClips;
     internal event Action<ClipMove, long, ClipMove.Transfer?>? CommitMove;
     internal event Action<ClipTrim, long>? CommitTrim;
@@ -32,6 +32,7 @@ internal sealed partial class TimelineView
     internal int SelectedClipCount => selectedClips.Count;
     internal int PreviewCount => preview.Children.Count;
 
+    /// <summary>Initialize shared clip gesture handling.</summary>
     private void InitializeDrag()
     {
         ToolTip.SetTip(magnet, Labels.SnapHint);
@@ -69,6 +70,7 @@ internal sealed partial class TimelineView
         DetachedFromVisualTree += (_, _) => CancelDrag();
     }
 
+    /// <summary>Clear drag state and its visual preview.</summary>
     internal bool CancelDrag()
     {
         if (CancelCueDrag()) return true;
@@ -79,6 +81,7 @@ internal sealed partial class TimelineView
         return true;
     }
 
+    /// <summary>Replace clip selection with the specified IDs.</summary>
     internal void SelectClips(bool all)
     {
         if (drag != null || cueDrag != null) return;
@@ -95,8 +98,10 @@ internal sealed partial class TimelineView
         PaintSelection();
     }
 
+    /// <summary>Hide in-flight drag selection from unrelated commands.</summary>
     internal ulong[] Selection() => drag == null ? selectedClips.ToArray() : [];
 
+    /// <summary>Delete selected timeline items.</summary>
     internal void DeleteSelection(bool ripple = false)
     {
         if (current is not ulong seq || drag != null || cueDrag != null) return;
@@ -115,6 +120,7 @@ internal sealed partial class TimelineView
             DeleteClips?.Invoke(seq, selectedClips.ToArray(), selectedCues.ToArray(), ripple);
     }
 
+    /// <summary>Refresh clip highlighting after selection changes.</summary>
     private void PaintSelection()
     {
         if (selectedClips.Count != 0 || selectedCues.Count != 0) SelectedTransition = null;
@@ -138,8 +144,10 @@ internal sealed partial class TimelineView
         RefreshLinkMenu();
     }
 
+    /// <summary>Track a menu item whose action depends on link state.</summary>
     internal void RegisterLinkItem(MenuItem item) => linkItems.Add(item);
 
+    /// <summary>Offer link or unlink according to the current selection.</summary>
     internal void RefreshLinkMenu()
     {
         if (linkItems.Count == 0) return;
@@ -154,6 +162,7 @@ internal sealed partial class TimelineView
         }
     }
 
+    /// <summary>Attach move and trim gestures to one clip.</summary>
     private void WireMove(ProjectDocument project, Button button, ulong id)
     {
         clipButtons[id] = button;
@@ -172,6 +181,7 @@ internal sealed partial class TimelineView
             }
             catch (InvalidOperationException) { SelectClips(false); }
         }, RoutingStrategies.Tunnel);
+        // Resolve which edge the pointer can trim.
         bool? Edge(double x)
         {
             double zone = Math.Min(9, button.Bounds.Width * .3);
@@ -187,7 +197,7 @@ internal sealed partial class TimelineView
                 return;
             bool additive = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Meta)) != 0;
 
-            if (!additive && e.ClickCount == 2 && EditTitle?.Invoke(id) == true)
+            if (!additive && e.ClickCount == 2 && ActivateClip?.Invoke(id) == true)
             {
                 e.Handled = true;
                 return;
@@ -254,6 +264,7 @@ internal sealed partial class TimelineView
         }, RoutingStrategies.Tunnel);
     }
 
+    /// <summary>Preview the proposed placement before committing.</summary>
     private long? DrawMove(Drag d, Point point)
     {
         double dx = point.X - d.Origin.X;

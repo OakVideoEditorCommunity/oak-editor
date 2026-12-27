@@ -5,6 +5,7 @@ using Quercus;
 
 internal static class AutonomousChecks
 {
+    /// <summary>Verify a rough cut produced by assistant tools.</summary>
     public static void RoughCut(string path)
     {
         var root = Directory.CreateTempSubdirectory("oak-rough-cut-");
@@ -26,13 +27,15 @@ internal static class AutonomousChecks
             if (entry["id"]!.GetValue<string>() != source || entry.ContainsKey("path") ||
                 tools.Call("media_list", new() { ["offset"] = 1, ["limit"] = 1 })["footages"]!.AsArray().Count != 0)
                 throw new Exception("Unplaced bin media missing, duplicated or path exposed");
-            CheckFrames(doc, tools, item, source, 10);
+            CheckFrames(doc, tools, item, source, 12);
             foreach (var kind in new[] { "audio", "video" })
                 tools.Call("track_add", new() { ["kind"] = kind });
             tools.Call("clip_place_linked", new() { ["footage"] = source, ["start"] = 0, ["end"] = .8 });
             CheckFrames(doc, tools, seq.Id, null, 3);
+            // Read current clips after an assistant edit.
             TimelineBlock[] Clips(TrackMedia kind) => doc.Tracks(id).Where(t => t.Media == kind)
                 .SelectMany(t => t.Blocks).Where(b => b.IsClip).OrderBy(b => FrameTime.Count(b.Start, seq.FrameRate)).ToArray();
+            // Format the first matching clip ID for a tool argument.
             string Clip(TrackMedia kind) => Clips(kind)[0].Id.ToString(CultureInfo.InvariantCulture);
             string video = Clip(TrackMedia.Video), audio = Clip(TrackMedia.Audio);
             tools.Call("audio_gain", new() { ["clip"] = audio, ["gain"] = .5 });
@@ -93,6 +96,7 @@ internal static class AutonomousChecks
         finally { root.Delete(true); }
     }
 
+    /// <summary>Exercise autonomous tools against an actual editor session.</summary>
     public static void Run(string root)
     {
         using var document = new ProjectDocument(EditorSession.Create(), root);
@@ -103,9 +107,12 @@ internal static class AutonomousChecks
         if (names.Any(n => n.StartsWith("effect_", StringComparison.Ordinal)) ||
             !names.Contains("clip_place") || !names.Contains("clip_place_linked") || !names.Contains("media_list"))
             throw new Exception("Wrong default media or effect permissions");
+        // Count video lanes after tool-driven track edits.
         int Lanes() => document.Tracks(id).Count(t => t.Media == TrackMedia.Video);
+        // Collect clips for timeline assertions.
         TimelineBlock[] Clips() => document.Tracks(id).SelectMany(t => t.Blocks)
             .Where(b => b.IsClip).OrderBy(b => FrameTime.Count(b.Start, sequence.FrameRate)).ToArray();
+        // Convert fixture timings to frame counts.
         long Frames(Rational time) => FrameTime.Count(time, sequence.FrameRate);
         int lanes = Lanes();
         long before = EditHistory.Position;
@@ -132,6 +139,7 @@ internal static class AutonomousChecks
 
         tools.Call("clip_split", new JsonObject { ["clip"] = key, ["time"] = 1d });
         tools.Call("marker_add", new JsonObject { ["time"] = .5d, ["name"] = "Beat" });
+        // Check the resulting cut boundaries.
         void CheckCut()
         {
             var clips = Clips();
@@ -192,6 +200,7 @@ internal static class AutonomousChecks
         var observer = new AutonomousTools(document, sequence, false, false);
         var halves = Clips();
         ulong transition = document.AddTransition(id, halves[0].Id, halves[1].Id, new(3, 30), TransitionStyle.Wipe);
+        // Require a visible edit revision change.
         void AssertChange(string kind)
         {
             string value = observer.UserChanges() ?? throw new Exception("No transition notice");
@@ -234,12 +243,14 @@ internal static class AutonomousChecks
         Console.WriteLine("AUTONOMOUS_EDIT_OK");
     }
 
+    /// <summary>Verify handling of concurrent user changes.</summary>
     private static void CheckUserEdit(ProjectDocument document, Sequence sequence, bool preview)
     {
         int tracks = document.Tracks(sequence.Id).Count;
         int markers = document.Markers(sequence.Id).Count;
         var tools = new AutonomousTools(document, sequence, false, false);
         var direct = new AutonomousTools(document, sequence, false, false);
+        // Apply an edit outside the assistant.
         void ManualEdit()
         {
             document.AddTrack(sequence.Id, TrackMedia.Audio);
@@ -250,6 +261,7 @@ internal static class AutonomousChecks
             }
             catch (InvalidOperationException) { }
         }
+        // Simulate a concurrent user edit during frame capture.
         Task<AssistantFrame> Capture(AssistantPreview frame, CancellationToken cancel)
         {
             ManualEdit();
@@ -266,6 +278,7 @@ internal static class AutonomousChecks
             throw new Exception("User edit during autonomous HTTP wait was lost or accepted a stale write");
     }
 
+    /// <summary>Check the outgoing conversation payload.</summary>
     private static void CheckChat(ProjectDocument document, Sequence sequence)
     {
         var tools = new AutonomousTools(document, sequence, false, false);
@@ -286,6 +299,7 @@ internal static class AutonomousChecks
     {
         public int Rounds { get; private set; }
 
+        /// <summary>Supply a scripted tool response.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var payload = JsonNode.Parse(request.Content!.ReadAsStringAsync(token).GetAwaiter().GetResult())!;
@@ -307,6 +321,7 @@ internal static class AutonomousChecks
             else if (round == 3 && JsonNode.Parse(messages[^1]!["content"]!.GetValue<string>())!["frame"]?.GetValue<int>() != (preview ? 45 : 30))
                 throw new Exception("Assistant could not write after the user edit");
 
+            // Construct the fixture tool invocation.
             JsonObject Call(string name, JsonObject args) => new()
             {
                 ["tool_calls"] = new JsonArray(new JsonObject
@@ -340,6 +355,7 @@ internal static class AutonomousChecks
         public int Rounds { get; private set; }
         public string? Track { get; private set; }
 
+        /// <summary>Simulate another assistant round trip.</summary>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var payload = JsonNode.Parse(request.Content!.ReadAsStringAsync(token).GetAwaiter().GetResult())!;
@@ -347,7 +363,9 @@ internal static class AutonomousChecks
             if (messages[0]!["role"]!.GetValue<string>() != "system" ||
                 messages[1]!["content"]!.GetValue<string>() != "Add intro")
                 throw new Exception("Missing autonomous instructions");
+            // Retrieve a prior message from the request.
             JsonNode Previous() => JsonNode.Parse(messages[^1]!["content"]!.GetValue<string>())!;
+            // Prepare the next tool call.
             JsonObject Call(string name, JsonObject args) => new()
             {
                 ["tool_calls"] = new JsonArray(new JsonObject
@@ -390,6 +408,7 @@ internal static class AutonomousChecks
 
     // Ten source images together exceed 8 MiB after encoding. The last one
     // must still arrive with the oldest evicted and tool receipts preserved.
+    /// <summary>Extract image content from a multimodal request.</summary>
     private static byte[] ImagePayload(int index, bool large)
     {
         var bytes = new byte[large ? 700_000 : 1];
@@ -397,11 +416,14 @@ internal static class AutonomousChecks
         return bytes;
     }
 
+    /// <summary>Check the requested frame batch.</summary>
     private static void CheckFrames(ProjectDocument doc, AutonomousTools tools, ulong viewer, string? source, int count)
     {
         var mock = new FrameConversation(source, count);
-        using var service = new Assistant(k => k == "OAK_AI_BASE_URL" ? "https://example.invalid/v1" : "fixture", mock);
+        var settings = AiSettings.FromEnvironment(k => k == "OAK_AI_BASE_URL" ? "https://example.invalid/v1" : "fixture");
+        using var service = new Assistant(settings with { FrameLimit = count, RequestBudgetMiB = 8 }, mock);
         int seen = 0;
+        // Build a preview request for the chosen source.
         Task<AssistantFrame> Preview(AssistantPreview frame, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -411,9 +433,52 @@ internal static class AutonomousChecks
             seen++;
             return Task.FromResult(new AssistantFrame($"frame {frame.Index}", ImagePayload(seen, source != null && seen <= count)));
         }
+        // Stop after a real preview and resume on a fresh client without capturing it again.
+        var memory = new Assistant.Continuation();
+        using var stop = new CancellationTokenSource();
+        using var interrupted = new Assistant(settings, new FrameConversation(source, count));
+        try
+        {
+            interrupted.AskAsync("Inspect", true, false, doc.AssistantRead, stop.Token,
+                nodes: true, extended: true, autonomous: tools, preview: Preview, continuation: memory,
+                toolStatus: (_, done) => { if (done == true) stop.Cancel(); }).GetAwaiter().GetResult();
+            throw new Exception("Expected interruption");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        // Reopen from disk as a new application process would, with no shared memory.
+        var folder = Directory.CreateTempSubdirectory("oak-preview-chat-");
+        try
+        {
+            AssistantHistory Store() => new(folder.FullName, "preview", settings.Endpoint.AbsoluteUri);
+            var turn = new AssistantTurn("Inspect", "", ["preview_frame"], (int)AssistantGrants.AnyFrame, "paused");
+            var thread = Store().Append(null, turn);
+            Store().Checkpoint(thread.Id, "paused", turn, memory);
+            memory = Store().LoadContinuation(thread.Id, settings);
+        }
+        finally { folder.Delete(true); }
+        using var resumed = new Assistant(settings, new ResumeFrame(source));
+        if (resumed.AskAsync("Continue", true, false, doc.AssistantRead, default,
+            nodes: true, extended: true, autonomous: tools, preview: Preview, continuation: memory)
+            .GetAwaiter().GetResult() != "Resumed" || seen != 1)
+            throw new Exception("Resume recaptured the frame");
+        seen = 0;
         var answer = service.AskAsync("Inspect", true, false, doc.AssistantRead, default,
             nodes: true, extended: true, autonomous: tools, preview: Preview).GetAwaiter().GetResult();
         if (answer != "Checked" || seen != 2 * count) throw new Exception("Incomplete preview conversation");
+    }
+
+    private sealed class ResumeFrame(string? source) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var payload = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!;
+            var parts = payload["messages"]!.AsArray()[^1]!["content"]!.AsArray();
+            string expected = "data:image/png;base64," + Convert.ToBase64String(ImagePayload(1, source != null));
+            if (!parts.Any(p => (string?)p!["image_url"]?["url"] == expected) ||
+                !parts.Any(p => (string?)p!["text"] is string text && text.Contains("preview_frame") && text.Contains("frame 0")))
+                throw new Exception("Interrupted frame or its location was lost");
+            return new HttpResponseMessage { Content = new StringContent("""{"choices":[{"message":{"content":"Resumed"}}]}""") };
+        }
     }
 
     // Request one distinct frame per model turn. Each response must carry
@@ -422,6 +487,7 @@ internal static class AutonomousChecks
     {
         private int round;
 
+        /// <summary>Serve the frame inspection fixture.</summary>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var payload = JsonNode.Parse(request.Content!.ReadAsStringAsync(token).GetAwaiter().GetResult())!;
@@ -440,6 +506,8 @@ internal static class AutonomousChecks
             {
                 var receipt = JsonNode.Parse(messages[^2]!["content"]!.GetValue<string>())!;
                 var parts = messages[^1]!["content"]!.AsArray();
+                if (messages.Sum(m => (m!["content"] as JsonArray)?.Count(p => p!["image_url"] != null) ?? 0) != count)
+                    throw new Exception("Old previews exceeded the configured image limit");
                 if (parts.Count != count * 2 || receipt["results"]!.AsArray().Count != count)
                     throw new Exception("Incomplete frame batch");
                 for (int i = 0; i < count; i++)
@@ -473,7 +541,7 @@ internal static class AutonomousChecks
                 if (round == count + 2 || round == count + 3)
                 {
                     var batch = new JsonArray();
-                    for (int i = 0; i < (round == count + 2 ? count : 11); i++)
+                    for (int i = 0; i < (round == count + 2 ? count : count + 1); i++)
                     {
                         var item = i == 0 ? new JsonObject { ["time"] = 0 } : new JsonObject { ["frame"] = i };
                         if (source != null) item["footage"] = source;

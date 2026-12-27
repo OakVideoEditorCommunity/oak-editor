@@ -11,16 +11,21 @@ public sealed class SpeechSetupTests : IDisposable
         Path.Combine(root.FullName, "data"), Path.Combine(root.FullName, "state"),
         Path.Combine(root.FullName, "cache"), Path.Combine(root.FullName, "preview"));
 
+    /// <summary>Remove the isolated model directory.</summary>
     public void Dispose() => root.Delete(true);
 
+    /// <summary>Compute a fixture digest for download verification.</summary>
     private static string Sha(byte[] data) =>
         Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
+    /// <summary>Simulate model transfer.</summary>
     private static SpeechDownload Download(string? sha = null) =>
         new("tiny.bin", Payload.Length, sha ?? Sha(Payload));
 
+    /// <summary>Resolve the model storage directory.</summary>
     private string ModelDirectory() => Directory.CreateDirectory(Path.Combine(root.FullName, "models")).FullName;
 
+    /// <summary>Check the bundled model description and destination.</summary>
     [Fact]
     public void BaseMetadataUsesWhisperBaseModelAndDataLocation()
     {
@@ -33,6 +38,7 @@ public sealed class SpeechSetupTests : IDisposable
         Assert.Equal(Path.Combine(Paths.Data, "models", "ggml-base.bin"), model.Destination(Paths));
     }
 
+    /// <summary>Publish verified bytes and report transfer progress.</summary>
     [Fact]
     public async Task StoreWritesVerifiedBytesAndReportsProgress()
     {
@@ -46,6 +52,7 @@ public sealed class SpeechSetupTests : IDisposable
         Assert.Equal([destination], Directory.GetFiles(Path.GetDirectoryName(destination)!));
     }
 
+    /// <summary>Protect existing models against invalid downloads.</summary>
     [Theory]
     [InlineData("short")]
     [InlineData("long")]
@@ -66,6 +73,7 @@ public sealed class SpeechSetupTests : IDisposable
         Assert.Equal([destination], Directory.GetFiles(Path.GetDirectoryName(destination)!));
     }
 
+    /// <summary>Clean partial files and retain the original on cancellation.</summary>
     [Fact]
     public async Task StoreCancellationPreservesDestinationAndCleansTempFiles()
     {
@@ -83,16 +91,21 @@ public sealed class SpeechSetupTests : IDisposable
     private sealed class ProgressSink : IProgress<double>
     {
         public List<double> Values { get; } = [];
+        /// <summary>Capture transfer progress for assertions.</summary>
         public void Report(double value) => Values.Add(value);
     }
 
     private sealed class CancelingStream(CancellationTokenSource cancel) : MemoryStream(Payload)
     {
+        /// <summary>Cancel when the downloader starts reading into a span.</summary>
         public override int Read(Span<byte> buffer) { cancel.Cancel(); return base.Read(buffer); }
+        /// <summary>Cancel at the synchronous array read boundary.</summary>
         public override int Read(byte[] buffer, int offset, int count)
         { cancel.Cancel(); return base.Read(buffer, offset, count); }
+        /// <summary>Cancel during a memory-based asynchronous read.</summary>
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
         { cancel.Cancel(); return base.ReadAsync(buffer, token); }
+        /// <summary>Cancel during an array-based asynchronous read.</summary>
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
         { cancel.Cancel(); return base.ReadAsync(buffer, offset, count, token); }
     }

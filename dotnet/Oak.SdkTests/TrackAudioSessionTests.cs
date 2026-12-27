@@ -5,6 +5,7 @@ internal static class TrackAudioSessionTests
 {
     private const string Prefix = "org.olivevideoeditor.Olive.";
 
+    /// <summary>Exercise track audio effects through the editor session.</summary>
     public static void Run()
     {
         using var session = EditorSession.Create();
@@ -12,6 +13,7 @@ internal static class TrackAudioSessionTests
         finally { EditHistory.Clear(); }
     }
 
+    /// <summary>Check persistence, lock enforcement and rollback for sidechain routing.</summary>
     private static void RoundTripSidechainLocksAndRollback(EditorSession session)
     {
         ulong sequence = session.CreateSequence("Track audio", 64, 64, new Rational(30, 1));
@@ -24,6 +26,7 @@ internal static class TrackAudioSessionTests
         }
         if (audio.Length < 2) throw new Exception("Two audio tracks are required");
         ulong a1 = audio[0].Id, a2 = audio[1].Id;
+        // Read the current track effect chain.
         TrackAudioChain Chain(ulong track) => session.TrackAudioEffects(sequence, track);
         Equal(0, Chain(a1).Effects.Count, "Initial A1 chain");
         Equal(0, Chain(a2).Effects.Count, "Initial A2 chain");
@@ -105,12 +108,14 @@ internal static class TrackAudioSessionTests
         Equal<ulong?>(null, Chain(a2).Effects[0].SidechainTrack, "Self-sidechain rollback");
     }
 
+    /// <summary>Compare the restored and expected chains.</summary>
     private static void Equal<T>(T expected, T actual, string message)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new Exception($"{message}: expected {expected}, got {actual}");
     }
 
+    /// <summary>Require the expected mixer edit failure.</summary>
     private static void Throws<T>(Action action, string message) where T : Exception
     {
         try { action(); }

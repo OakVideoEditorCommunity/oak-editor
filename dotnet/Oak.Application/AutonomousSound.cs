@@ -8,10 +8,12 @@ public sealed partial class AutonomousTools
 {
     // Caption IDs are UUIDs, not graph node IDs. Publish the full 128 bits as
     // opaque decimal strings so reordering or deleting cues never retargets edits.
+    /// <summary>Represent a caption GUID as a decimal 128-bit value for the tool protocol.</summary>
     private static string SoundId(Guid id) =>
         UInt128.Parse(id.ToString("N"), NumberStyles.HexNumber, CultureInfo.InvariantCulture)
             .ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Register sound inspection and editing operations.</summary>
     private void RegisterSound()
     {
         Register("captions_list", "Read caption track IDs and cues on the active sequence. Times in seconds. Pass track to filter and offset for the next page (50 cues per track).",
@@ -60,6 +62,7 @@ public sealed partial class AutonomousTools
             """{"type":"object","properties":{"clip":{"type":"string"}},"required":["clip"],"additionalProperties":false}""", false, a =>
         {
             var v = document.AudioEffects(sequence.Id, Id(a, "clip"));
+            // Express a sound boundary as elapsed seconds.
             static double Seconds(Rational r) => r.Denominator > 0 ? (double)r.Numerator / r.Denominator : 0;
             return new JsonObject
             {
@@ -89,6 +92,7 @@ public sealed partial class AutonomousTools
         {
             var v = SoundClip(a);
             var block = document.Tracks(sequence.Id).Single(t => t.Id == v.Track).Blocks.Single(b => b.Id == v.Clip);
+            // Convert sound timing to the integer microsecond representation.
             long Micros(string key) => checked((long)Math.Round(Number(a[key]!) * 1_000_000, MidpointRounding.AwayFromZero));
             long head = Micros("fade_in"), tail = Micros("fade_out");
             double length = (double)block.End.Numerator / block.End.Denominator - (double)block.Start.Numerator / block.Start.Denominator;
@@ -98,6 +102,7 @@ public sealed partial class AutonomousTools
         });
     }
 
+    /// <summary>Resolve audio for the requested clip.</summary>
     private AudioChain SoundClip(JsonObject args)
     {
         // AudioEffects resolves the ID only among audio blocks in this sequence.
@@ -105,6 +110,7 @@ public sealed partial class AutonomousTools
         return !view.Locked ? view : throw new InvalidOperationException("Audio track locked");
     }
 
+    /// <summary>Build an insert, update or deletion against the current caption snapshot.</summary>
     private JsonObject SoundCaption(JsonObject a, bool insert = false, bool delete = false)
     {
         var before = document.ReadCaptions(sequence.Id);

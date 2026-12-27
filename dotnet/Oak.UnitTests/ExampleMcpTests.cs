@@ -9,6 +9,7 @@ public sealed class ExampleMcpTests
     private sealed class FakeHandler
     {
         public readonly List<(string Name, JsonObject Arguments)> Calls = [];
+        /// <summary>Handle reads against the test project.</summary>
         public JsonObject Read(string name, JsonObject arguments)
         {
             Calls.Add((name, arguments));
@@ -18,6 +19,7 @@ public sealed class ExampleMcpTests
 
     private sealed class FakeTransport(Func<JsonNode, string> respond) : HttpMessageHandler
     {
+        /// <summary>Simulate provider requests without external calls.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal("Bearer local-fixture", request.Headers.Authorization!.ToString());
@@ -32,6 +34,7 @@ public sealed class ExampleMcpTests
         ExampleMcpTools.MarkersList, ExampleMcpTools.EffectTypes, ExampleMcpTools.History
     ];
 
+    /// <summary>Construct an OpenAI-compatible function call.</summary>
     private static string ProviderCall(string name, string arguments, string id) =>
         new JsonObject
         {
@@ -48,6 +51,7 @@ public sealed class ExampleMcpTests
             })
         }.ToJsonString();
 
+    /// <summary>Match tool definitions to live argument schemas.</summary>
     [Fact]
     public void DefinitionsUseOpenAINamesAndCurrentDocumentSchemas()
     {
@@ -68,6 +72,7 @@ public sealed class ExampleMcpTests
         Assert.Single(timeline!["function"]!["parameters"]!["properties"]!.AsObject());
     }
 
+    /// <summary>Check compatibility with example proposal names.</summary>
     [Fact]
     public void ProposalAliasesMatchSupportedExampleSchemas()
     {
@@ -95,6 +100,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(128, marker["parameters"]!["properties"]!["name"]!["maxLength"]!.GetValue<int>());
     }
 
+    /// <summary>Route read operations to the injected project.</summary>
     [Theory]
     [InlineData(ExampleMcpTools.ProjectInfo)]
     [InlineData(ExampleMcpTools.TimelineGet)]
@@ -114,6 +120,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(name, result["tool"]!.GetValue<string>());
     }
 
+    /// <summary>Preserve track media kind during translation.</summary>
     [Fact]
     public void TrackAddTranslatesKindToTheLegacyProposal()
     {
@@ -129,6 +136,7 @@ public sealed class ExampleMcpTests
         Assert.Contains("not applied", result["note"]!.GetValue<string>());
     }
 
+    /// <summary>Avoid rounding split positions through floating-point frames.</summary>
     [Fact]
     public void ClipSplitTranslatesSecondsToAnExactRational()
     {
@@ -143,6 +151,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(2, translated.Count);
     }
 
+    /// <summary>Translate marker timing without losing its label.</summary>
     [Fact]
     public void MarkerAddTranslatesSecondsAndPreservesTheLabel()
     {
@@ -156,6 +165,7 @@ public sealed class ExampleMcpTests
         Assert.Equal("Intro", translated["name"]!.GetValue<string>());
     }
 
+    /// <summary>Validate timeline arguments before dispatch.</summary>
     [Theory]
     [InlineData("""{"session":"private"}""")]
     [InlineData("""{"sequence":7}""")]
@@ -167,6 +177,7 @@ public sealed class ExampleMcpTests
         Assert.Empty(handler.Calls);
     }
 
+    /// <summary>Keep invalid edits out of the handler.</summary>
     [Theory]
     [InlineData(ExampleMcpTools.TrackAdd, """{"type":"audio"}""")]
     [InlineData(ExampleMcpTools.TrackAdd, """{"kind":"subtitle"}""")]
@@ -180,6 +191,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(0, proposals);
     }
 
+    /// <summary>Exercise a full read and propose exchange.</summary>
     [Fact]
     public async Task AssistantRoundTripUsesFakeReadAndProposalHandlers()
     {
@@ -221,6 +233,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(3, round);
     }
 
+    /// <summary>Exclude unknown or unavailable operations.</summary>
     [Fact]
     public void UnavailableAndUnknownToolsDoNotCallHandlers()
     {
@@ -237,6 +250,7 @@ public sealed class ExampleMcpTests
         Assert.Equal(0, proposals);
     }
 
+    /// <summary>Keep grants scoped to the intended tools.</summary>
     [Theory]
     [InlineData(true, false, false, "media_list", 4)]
     [InlineData(false, true, false, "timeline_get", 1)]
@@ -259,6 +273,7 @@ public sealed class ExampleMcpTests
         Assert.DoesNotContain(denied, reads);
     }
 
+    /// <summary>Use the original sequence snapshot for deferred reads.</summary>
     [Fact]
     public async Task SequenceFilterOnlyUsesTheSnapshotTakenAtSend()
     {

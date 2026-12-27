@@ -4,8 +4,10 @@ using Xunit;
 public sealed class StorageTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
+    /// <summary>Remove temporary storage roots.</summary>
     public void Dispose() => root.Delete(true);
 
+    /// <summary>Fall back when XDG roots are not usable absolute paths.</summary>
     [Fact]
     public void RelativeAndEmptyXdgValuesUseDefaults()
     {
@@ -23,6 +25,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(Path.Combine(root.FullName, ".local", "share", "oak-nativeaot"), defaults.Preview);
     }
 
+    /// <summary>Limit migration to one pass per minor version and protect existing files.</summary>
     [Fact]
     public void MigrateOncePerMinorWithoutOverwritingOrFollowingLinks()
     {
@@ -54,6 +57,7 @@ public sealed class StorageTests : IDisposable
         Assert.False(File.Exists(Path.Combine(paths.Data, "obsolete")));
     }
 
+    /// <summary>Update remembered defaults only during the migration window.</summary>
     [Fact]
     public void RememberedDefaultMovesDuringTransitionOnly()
     {
@@ -70,6 +74,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(malformed, paths.ResolveRemembered(malformed, new(0, 6)));
     }
 
+    /// <summary>Respect user selection when libraries have diverged.</summary>
     [Fact]
     public void IndependentlyEditedLibrariesKeepTheExplicitSelection()
     {
@@ -90,6 +95,7 @@ public sealed class StorageTests : IDisposable
         }
     }
 
+    /// <summary>Retain preview and library preferences after migration ends.</summary>
     [Fact]
     public void PreviewCacheAndRememberedLibrarySurviveTheEndOfMigration()
     {
@@ -108,6 +114,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(old, File.ReadAllText(Path.Combine(paths.Preview, "last-library")));
     }
 
+    /// <summary>Prevent symlinks from redirecting migration.</summary>
     [Fact]
     public void LinkedRootsAndDanglingMarkersCannotRedirectMigration()
     {
@@ -127,10 +134,12 @@ public sealed class StorageTests : IDisposable
         Assert.False(File.Exists(outside));
     }
 
+    /// <summary>Deduplicate recent entries and cap absolute project paths.</summary>
     [Fact]
     public void RecentsAreBoundedUniqueAndOnlyTrackAbsoluteProjects()
     {
         var recent = new RecentProjects(root.FullName);
+        // Create a fixture project name.
         string Name(int i) => Path.Combine(root.FullName, $"项目 {i}.ove");
         Assert.Empty(recent.Read());
         for (int i = 0; i < 14; i++) recent.Remember(Name(i));
@@ -149,6 +158,7 @@ public sealed class StorageTests : IDisposable
         Assert.Empty(recent.Read());
     }
 
+    /// <summary>Preserve the last valid preference file on validation failure.</summary>
     [Fact]
     public void InvalidPreferencesCannotReplaceLastGoodProfile()
     {
@@ -174,6 +184,7 @@ public sealed class StorageTests : IDisposable
         }
     }
 
+    /// <summary>Protect new data from unexpected preview layouts.</summary>
     [Fact]
     public void NonstandardPreviewFilesDoNotEraseNewData()
     {
@@ -197,6 +208,7 @@ public sealed class StorageTests : IDisposable
         Assert.True(File.Exists(Path.Combine(paths.Cache, "proxy", "fileproxy")));
     }
 
+    /// <summary>Keep failed imports retryable without damaging preferences.</summary>
     [Fact]
     public void RetryFailedImportAndPreservePreferencesOnInvalidEdit()
     {

@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class OpenFxChecks
 {
+    /// <summary>Verify assistant access to installed OpenFX effects.</summary>
     private static void CheckAssistant(string plugin)
     {
         var root = Directory.CreateTempSubdirectory("oak-agent-ofx-");
@@ -16,6 +17,7 @@ internal static class OpenFxChecks
                 throw new Exception("Assistant omitted OFX filter");
             string clip = doc.Tracks(id).SelectMany(t => t.Blocks).Single(b => b.IsClip).Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string fx = tools.Call("effect_add", new() { ["clip"] = clip, ["type_id"] = plugin })["effect"]!.GetValue<string>();
+            // Look for the installed effect in the assistant's clip chain.
             bool Listed() => tools.Call("effect_chain", new() { ["clip"] = clip })["effects"]!.AsArray()
                 .Any(f => f!["effect"]!.GetValue<string>() == fx && f["enabled"]!.GetValue<bool>());
             if (!Listed()) throw new Exception("OFX missing from assistant stack");
@@ -35,6 +37,7 @@ internal static class OpenFxChecks
         finally { root.Delete(true); }
     }
 
+    /// <summary>Exercise the host against the available plug-in fixtures.</summary>
     public static void Run(string worker)
     {
         try
@@ -61,8 +64,10 @@ internal static class OpenFxChecks
             if (duration != 2) throw new Exception($"OFX duration {duration}");
             EditorSession.PublishOpenFxTime(.5, duration);
             if (EditorSession.TakeOpenFxSeek() != null) throw new Exception("Unrequested seek");
+            // Read the active plug-in state.
             EffectGraph Read() => session.Graph(sequence, clip);
             var node = session.InsertEffect(Read(), type.Id);
+            // Sample a pixel after plug-in processing.
             float Pixel()
             {
                 var frame = session.RenderAsync(sequence, new(1, 2), 64, 32).GetAwaiter().GetResult();
@@ -123,6 +128,7 @@ internal static class OpenFxChecks
         }
     }
 
+    /// <summary>Exercise shader-based OpenFX rendering.</summary>
     public static void Shadertoy(string worker)
     {
         try
@@ -132,9 +138,11 @@ internal static class OpenFxChecks
             ulong sequence = session.CreateSequence("GL", 128, 72, new(30, 1));
             var clip = session.PlaceTitle(sequence, null, 0, 60, "Test");
             EditorSession.PublishOpenFxTime(.5, session.PublishOpenFxProject(sequence));
+            // Read the effect graph after changing the shader fixture.
             EffectGraph Read() => session.Graph(sequence, clip);
             var node = session.InsertEffect(Read(), "net.sf.openfx.Shadertoy");
 
+            // Compare the rendered result with the expected signal.
             void Check(string color, int channel)
             {
                 string shader = "void mainImage(out vec4 pixel, in vec2 uv) { pixel=vec4(" + color + ",1.0); }";
@@ -160,6 +168,7 @@ internal static class OpenFxChecks
         }
     }
 
+    /// <summary>Verify interactive overlay behavior.</summary>
     private static void CheckOverlay(EditorSession session, Func<EffectGraph> read, ulong ordinary)
     {
         if (session.OpenOverlay(read(), ordinary) != null) throw new Exception("Unexpected custom UI");
@@ -195,14 +204,17 @@ internal static class OpenFxChecks
     {
         internal readonly ManualResetEventSlim Started = new();
         internal readonly ManualResetEventSlim Continue = new();
+        /// <summary>Receive progress during the plug-in operation.</summary>
         public void Report(double value)
         {
             Started.Set();
             if (!Continue.Wait(10000)) throw new TimeoutException("Preview failed to release export");
         }
+        /// <summary>Release resources held by the fixture.</summary>
         public void Dispose() { Started.Dispose(); Continue.Dispose(); }
     }
 
+    /// <summary>Exercise preview and export using the same plug-in.</summary>
     private static void CheckConcurrentExport(EditorSession session, ulong sequence)
     {
         var dir = Directory.CreateTempSubdirectory();
@@ -233,6 +245,7 @@ internal static class OpenFxChecks
         finally { dir.Delete(true); }
     }
 
+    /// <summary>Cancel an export while the slow fixture is running.</summary>
     private static void CancelSlowExport(EditorSession session, ulong sequence)
     {
         var dir = Directory.CreateTempSubdirectory();

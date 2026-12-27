@@ -18,6 +18,7 @@ internal sealed partial class Workspace
     private readonly Dictionary<(ulong Clip, int Node), Point> audioNodePositions = [];
     private (ulong Clip, int Node)? audioSelection;
 
+    /// <summary>Build the audio signal path for the selected clip.</summary>
     private void DrawAudioNodeCanvas(AudioChain chain)
     {
         var canvas = new AudioNodeCanvas(this, chain);
@@ -26,6 +27,7 @@ internal sealed partial class Workspace
         nodeCanvas.Height = canvas.Height;
     }
 
+    /// <summary>Synchronize canvas selection with the processor inspector.</summary>
     private void SelectAudioNode(AudioChain chain, int node, bool jump = false)
     {
         audioSelection = (chain.Clip, node);
@@ -33,6 +35,7 @@ internal sealed partial class Workspace
         if (jump) JumpToParameters(node == AudioSourceNode ? ClipMixTarget : (ulong)node);
     }
 
+    /// <summary>Provide an inspector action for the selected audio node.</summary>
     private Button AudioInspectorButton(AudioChain chain, int node, string hint)
     {
         var button = ActionButton("↗", () => SelectAudioNode(chain, node, jump: true), hint);
@@ -45,9 +48,11 @@ internal sealed partial class Workspace
         return button;
     }
 
+    /// <summary>Expose editing actions appropriate to this position in the audio chain.</summary>
     private StackPanel AudioCanvasActions(AudioChain chain, int index)
     {
         var effect = chain.Effects[index];
+        // Size the button and bind its accessible label and click handler.
         Button Action(string glyph, string hint, Action apply)
         {
             var button = ActionButton(glyph, apply, hint);
@@ -62,6 +67,7 @@ internal sealed partial class Workspace
             audioSelection = (chain.Clip, index);
             ChangeAudio(() => document.EnableAudio(chain, index, !effect.Enabled));
         });
+        // Change processor order relative to the selected index.
         Button Move(string glyph, int destination, string hint)
         {
             var button = Action(glyph, hint, () =>
@@ -91,6 +97,7 @@ internal sealed partial class Workspace
         private Gesture? gesture;
         private bool moved;
 
+        /// <summary>Initialize the canvas for a snapshot of the clip’s audio chain.</summary>
         internal AudioNodeCanvas(Workspace owner, AudioChain chain)
         {
             this.owner = owner;
@@ -120,9 +127,11 @@ internal sealed partial class Workspace
             Redraw();
         }
 
+        /// <summary>Construct a consistently styled node label.</summary>
         private static string Text(string key, string english, string chinese) =>
             Labels.Translate("avalonia." + key, Labels.Chinese ? chinese : english);
 
+        /// <summary>Keep selection valid after effects are reordered or removed.</summary>
         private void NormalizeSelection()
         {
             if (owner.audioSelection is not { } selected || selected.Clip != chain.Clip)
@@ -135,9 +144,11 @@ internal sealed partial class Workspace
             if (!valid) owner.audioSelection = (chain.Clip, AudioSourceNode);
         }
 
+        /// <summary>Resolve the displayed position for a signal-chain node.</summary>
         private Point Location(int node, int slot) =>
             owner.audioNodePositions.GetValueOrDefault((chain.Clip, node), new Point(24 + slot * AudioNodeStride, 64));
 
+        /// <summary>Reserve space for the processor’s visible details.</summary>
         private double EffectHeight(int index)
         {
             var effect = chain.Effects[index];
@@ -145,6 +156,7 @@ internal sealed partial class Workspace
             return 108 + rows * 22 + (effect.Type == AudioEffect.Ducking ? 62 : 0);
         }
 
+        /// <summary>Rebuild cards and connections from the current chain.</summary>
         internal void Redraw()
         {
             Children.Clear();
@@ -173,6 +185,7 @@ internal sealed partial class Workspace
             }
         }
 
+        /// <summary>Connect corresponding ports in canvas coordinates.</summary>
         private void DrawWire(Node from, Node to)
         {
             Point a = new(from.Location.X + AudioNodeWidth, from.Location.Y + 17);
@@ -198,6 +211,7 @@ internal sealed partial class Workspace
             Children.Add(path);
         }
 
+        /// <summary>Place a connection point on a node boundary.</summary>
         private void DrawPort(Node node, bool input)
         {
             bool enabled = node.Id < 0 || chain.Effects[node.Id].Enabled;
@@ -212,6 +226,7 @@ internal sealed partial class Workspace
             Place(port, x, node.Location.Y + 12);
         }
 
+        /// <summary>Represent the input clip at the start of the chain.</summary>
         private Border SourceCard(Node node)
         {
             string gain = chain.Gain.ToString("0.###", CultureInfo.InvariantCulture) + "×";
@@ -227,6 +242,7 @@ internal sealed partial class Workspace
             return Card(node, Labels.ClipMix, true, details, Labels.ClipMix);
         }
 
+        /// <summary>Represent the final output after all processors.</summary>
         private Border OutputCard(Node node)
         {
             var details = Details();
@@ -237,6 +253,7 @@ internal sealed partial class Workspace
             return Card(node, Text("AudioOutput", "Audio output", "音频输出"), true, details);
         }
 
+        /// <summary>Show one indexed processor and its current bypass state.</summary>
         private Border EffectCard(Node node)
         {
             int index = node.Id;
@@ -265,6 +282,7 @@ internal sealed partial class Workspace
                 Labels.EditParameters, effectName);
         }
 
+        /// <summary>Create a shared card surface for audio graph nodes.</summary>
         private Border Card(Node node, string title, bool enabled, StackPanel details,
             string? inspectorHint = null, string? type = null)
         {
@@ -308,8 +326,10 @@ internal sealed partial class Workspace
             return card;
         }
 
+        /// <summary>Build the per-processor detail rows.</summary>
         private static StackPanel Details() => new() { Margin = new Thickness(10, 6, 10, 9), Spacing = 3 };
 
+        /// <summary>Summarize current settings within a node card.</summary>
         private static TextBlock SummaryLine(string text, string tip, IBrush? foreground = null)
         {
             var line = new TextBlock
@@ -322,6 +342,7 @@ internal sealed partial class Workspace
             return line;
         }
 
+        /// <summary>Show the automation state associated with the selected processor.</summary>
         private static TextBlock KeyLine(int count, IEnumerable<string> values)
         {
             string label = Text("AudioKeyframes", "Keyframes", "关键帧");
@@ -329,6 +350,7 @@ internal sealed partial class Workspace
                 Panels.Icon);
         }
 
+        /// <summary>Shorten labels to fit the node surface.</summary>
         private static string CompactLabel(string label)
         {
             foreach (string suffix in new[] { " (dB)", " (ms)", " (×)", "（dB）", "（ms）", "（×）" })
@@ -336,6 +358,7 @@ internal sealed partial class Workspace
             return label;
         }
 
+        /// <summary>Format a control value for compact display.</summary>
         private static string Value(string id, double value)
         {
             string number = value.ToString("0.###", CultureInfo.InvariantCulture);
@@ -346,9 +369,11 @@ internal sealed partial class Workspace
             return number;
         }
 
+        /// <summary>Represent fade timing in the audio node summary.</summary>
         private static string Fade(Rational value) =>
             (value.Numerator / (double)value.Denominator).ToString("0.###", CultureInfo.InvariantCulture) + " s";
 
+        /// <summary>Capture node movement independently of the processing order.</summary>
         private void AttachDrag(Control handle, Node node)
         {
             handle.Cursor = new Cursor(StandardCursorType.SizeAll);
@@ -364,6 +389,7 @@ internal sealed partial class Workspace
             }, RoutingStrategies.Tunnel);
         }
 
+        /// <summary>Update the card position while the drag owns the pointer.</summary>
         private void OnMoved(object? sender, PointerEventArgs e)
         {
             if (gesture is not { } current || current.Pointer != e.Pointer) return;
@@ -382,6 +408,7 @@ internal sealed partial class Workspace
             e.Handled = true;
         }
 
+        /// <summary>End the drag and release pointer ownership.</summary>
         private void OnReleased(object? sender, PointerReleasedEventArgs e)
         {
             if (gesture is not { } current || current.Pointer != e.Pointer ||
@@ -394,6 +421,7 @@ internal sealed partial class Workspace
             if (click && owner.audioChain == chain) owner.SelectAudioNode(chain, current.Node);
         }
 
+        /// <summary>Place a card using its canvas coordinates.</summary>
         private void Place(Control control, double x, double y)
         {
             Canvas.SetLeft(control, x);

@@ -1,0 +1,39 @@
+<Menu xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="Oak.Views.EditorMenu">
+  <MenuItem x:Name="FileMenu">
+    <MenuItem x:Name="NewProject"/>
+    <MenuItem x:Name="OpenProject"/>
+  </MenuItem>
+  <MenuItem x:Name="EditMenu">
+    <Separator/>
+    <MenuItem x:Name="SelectAll"/>
+    <MenuItem x:Name="Deselect"/>
+    <Separator/>
+    <MenuItem x:Name="ToggleEnabled"/>
+    <MenuItem x:Name="ToggleLinks"/>
+    <MenuItem x:Name="DeleteClips"/>
+  </MenuItem>
+  <MenuItem x:Name="ViewMenu">
+    <MenuItem x:Name="ZoomIn"/>
+    <MenuItem x:Name="ZoomOut"/>
+    <MenuItem x:Name="ListMode"/>
+    <MenuItem x:Name="GridMode"/>
+    <MenuItem x:Name="FitGraph"/>
+    <MenuItem x:Name="FullScreen"/>
+  </MenuItem>
+  <MenuItem x:Name="SequenceMenu">
+    <MenuItem x:Name="CreateCameras"/>
+    <MenuItem x:Name="SequenceSettings"/>
+    <MenuItem x:Name="CreateSequence"/>
+    <MenuItem x:Name="CloseSequence"/>
+  </MenuItem>
+  <MenuItem x:Name="PlaybackMenu"/>
+  <MenuItem x:Name="WindowMenu"/>
+  <MenuItem x:Name="ToolsMenu"/>
+  <MenuItem x:Name="HelpMenu">
+    <MenuItem x:Name="ActionSearch"/>
+    <MenuItem x:Name="Report"/>
+    <MenuItem x:Name="Feedback"/>
+    <MenuItem x:Name="About"/>
+  </MenuItem>
+</Menu>

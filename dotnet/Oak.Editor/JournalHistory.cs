@@ -16,6 +16,7 @@ internal sealed partial class Workspace
     private bool CanUndo => EditHistory.CanUndo || HasWriterLease && historyCursor > 1;
     private bool CanRedo => EditHistory.CanRedo || HasWriterLease && historyCursor + NativeSteps < historyLimit;
 
+    /// <summary>Navigate one entry in the edit journal.</summary>
     private void HistoryStep(bool forward)
     {
         if (forward ? EditHistory.CanRedo : EditHistory.CanUndo)
@@ -28,6 +29,7 @@ internal sealed partial class Workspace
             opening = ReplayRevision(forward);
     }
 
+    /// <summary>Restore the requested revision for history navigation.</summary>
     private async Task ReplayRevision(bool forward)
     {
         long desired = historyCursor + (forward ? 1 : -1);
@@ -69,6 +71,10 @@ internal sealed partial class Workspace
             selectionRevision++;
             editBoundary = null;
             mediaSelection.Clear();
+            folderSelection.Clear();
+            chosenFolder = null;
+            binClipboard = null;
+            drawnDocument = null;
             timeline.Load(null, [], default);
             timeline.Thumbnails.ClearImages();
             Refresh();
@@ -78,9 +84,11 @@ internal sealed partial class Workspace
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
+    /// <summary>Decode journal records for the history panel.</summary>
     private static void ReadHistory(string path, string value, string destination)
     {
         if (value.Split('/') is not [var uuid, var row, var head, var sequence]) throw new InvalidDataException();
+        // Extract a numeric field from the journal representation.
         static long Number(string text) => long.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
         using var project = EditorSession.OpenRevision(path, new(uuid, Number(row), Number(head)), Number(sequence));
         using var output = File.Open(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);

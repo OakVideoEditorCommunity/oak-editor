@@ -6,6 +6,7 @@ public sealed record AudioRouting(int Inputs, int Outputs, double[] Gains, bool 
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Read a source’s input-to-output channel mapping.</summary>
     public AudioRouting AudioRouting(ulong source)
     {
         CheckAccess();
@@ -23,6 +24,7 @@ public sealed unsafe partial class EditorSession
         return new(inputs, outputs, gains, rows == 0);
     }
 
+    /// <summary>Apply a routing matrix to the selected source.</summary>
     public void SetAudioRouting(ulong source, AudioRouting routing)
     {
         if (AudioRouting(source).Inputs != routing.Inputs || routing.Outputs is < 1 or > 8 ||

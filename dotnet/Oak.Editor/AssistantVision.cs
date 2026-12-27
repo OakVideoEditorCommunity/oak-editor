@@ -6,28 +6,14 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
-    private readonly CheckBox shareFrame = new()
-    {
-        Content = new TextBlock { Text = Labels.Translate("ui.AssistantVision.send_the_sequence_frame_at_the", "Send the sequence frame at the playhead"), TextWrapping = TextWrapping.Wrap }
-    };
-    private readonly CheckBox shareShots = new()
-    {
-        Content = new TextBlock { Text = Labels.Translate("ui.AssistantVision.send_sequence_shot_samples_up_to", "Send sequence shot samples (up to 8 frames)"), TextWrapping = TextWrapping.Wrap }
-    };
+    private CheckBox shareFrame => assistantView.ShareFrame;
+    private CheckBox shareShots => assistantView.ShareShots;
     private bool loadingGrants;
     private string? loadedGrantsEndpoint;
     private static string GrantDirectory => Path.Combine(OakPaths.Current.Config, "assistant-context");
-    private AssistantGrants Grants =>
-        (shareProject.IsChecked == true ? AssistantGrants.Project : 0) |
-        (shareMedia.IsChecked == true ? AssistantGrants.Media : 0) |
-        (shareNodes.IsChecked == true ? AssistantGrants.Nodes : 0) |
-        (allowEdit.IsChecked == true ? AssistantGrants.Suggest : 0) |
-        (shareFrame.IsChecked == true ? AssistantGrants.Frame : 0) |
-        (shareAnyFrame.IsChecked == true ? AssistantGrants.AnyFrame : 0) |
-        (shareShots.IsChecked == true ? AssistantGrants.Shots : 0) |
-        (autoEdit.IsChecked == true ? AssistantGrants.Autonomous : 0) |
-        (shareSpeech.IsChecked == true ? AssistantGrants.Speech : 0);
+    private AssistantGrants Grants => assistantState.Grants;
 
+    /// <summary>Restore context permissions associated with the active service.</summary>
     private void LoadGrants(string? endpoint)
     {
         loadingGrants = true;
@@ -60,6 +46,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Persist current context choices for the service that owns them.</summary>
     private void SaveGrants()
     {
         UpdateAssistantContextSummary();
@@ -70,8 +57,9 @@ internal sealed partial class Workspace
 
     // Render from the same sequence graph as the viewer, without seeking it,
     // taking a screen capture, or persisting frames to the user's filesystem.
+    /// <summary>Gather selected playhead and shot samples for the request.</summary>
     private async Task<(List<AssistantFrame> Frames, List<string> Notices)> AssistantFrames(
-        AssistantGrants grants, long playhead, CancellationToken token, bool autonomous)
+        AssistantGrants grants, long playhead, CancellationToken token, bool autonomous, AiSettings settings)
     {
         var frames = new List<AssistantFrame>();
         var notices = new List<string>();
@@ -105,13 +93,15 @@ internal sealed partial class Workspace
                 notices.Add(Labels.Translate("ui.AssistantVision.out_of_range_shot_samples_skipped", "Out-of-range shot samples skipped."));
             indices.AddRange(valid);
         }
-        foreach (var index in indices.Distinct())
+        var samplesToSend = indices.Distinct().Take(settings.FrameLimit).ToArray();
+        foreach (var index in samplesToSend)
         {
             token.ThrowIfCancellationRequested();
             int limit = index == playhead && grants.HasFlag(AssistantGrants.Frame) ? 768 : 448;
             try
             {
-                frames.Add(await CaptureAssistantFrame(new(seq.Id, index, seq.FrameRate, seq.Width, seq.Height), token, limit));
+                frames.Add(await CaptureAssistantFrame(new AssistantPreview(seq.Id, index, seq.FrameRate, seq.Width, seq.Height)
+                    { BatchSize = samplesToSend.Length, RequestBudgetMiB = settings.RequestBudgetMiB }, token, limit));
             }
             catch (InvalidOperationException) when (autonomous && document == project &&
                 selectionStamp == selectionRevision && project.Revision != revision)
@@ -128,14 +118,20 @@ internal sealed partial class Workspace
         return (frames, notices);
     }
 
+    /// <summary>Render one requested frame for model inspection.</summary>
     private async Task<AssistantFrame> CaptureAssistantFrame(AssistantPreview target, CancellationToken token, int limit = 768)
     {
         var project = document;
         long revision = project.Revision, selectionStamp = selectionRevision;
+        // Choose preview dimensions that preserve the source aspect ratio.
         double scale = Math.Min(1, (double)limit / Math.Max(target.Width, target.Height));
         // Reserve enough space for PNG overhead and base64 even on noisy frames.
-        if (target.BatchSize > 1)
-            scale = Math.Min(scale, Math.Sqrt(1_450_000d / target.BatchSize / target.Width / target.Height));
+        if (target.RequestBudgetMiB is int mib)
+        {
+            // RGBA pixels need four bytes before Base64 expansion. Leave room for PNG metadata.
+            double pngBudget = Math.Min(2_000_000, (mib - 0.5) * 1024d * 1024 * 0.75 / target.BatchSize);
+            scale = Math.Min(scale, Math.Sqrt(pngBudget * 0.92 / 4 / target.Width / target.Height));
+        }
         int Size(int n) => Math.Max(2, (int)Math.Round(n * scale / 2) * 2);
         var time = new Rational(checked(target.Index * target.Rate.Denominator), target.Rate.Numerator);
         var frame = await project.RenderAsync(target.Viewer, time, Size(target.Width), Size(target.Height), token);
@@ -151,10 +147,12 @@ internal sealed partial class Workspace
 
     // Network reads may complete off the dispatcher. Coalesce into UI ticks
     // and accelerate long bursts without splitting a UTF-16 surrogate pair.
+    /// <summary>Reveal the response progressively while keeping the UI responsive.</summary>
     private async Task<string> TypeAnswer(Func<Action<string>, Task<string>> send,
         SelectableTextBlock block, Func<bool> current, CancellationToken token, Action? checkpoint = null)
     {
         var received = new StringBuilder();
+        // Add the next visible fragment to this reply.
         void Append(string part) { lock (received) received.Append(part); }
         var request = send(Append);
         int shown = 0;

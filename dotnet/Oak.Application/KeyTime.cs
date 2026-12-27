@@ -24,6 +24,7 @@ public static class KeyTime
         1_000_000_000L,
     };
 
+    /// <summary>Parse time input into an exact ratio before passing it to the engine.</summary>
     public static Rational Parse(string? text)
     {
         string s = text?.Trim() ?? "";
@@ -81,6 +82,8 @@ public static class KeyTime
         throw new FormatException(InvalidMessage);
     }
 
+    /// <summary>Represent rational time for editing without first converting it to floating
+    /// point.</summary>
     public static string Format(Rational value)
     {
         long numerator = value.Numerator;
@@ -97,6 +100,7 @@ public static class KeyTime
                denominator.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Reject signs and localized grouping in a nonnegative time component.</summary>
     private static bool TryParseNonNegativeLong(string text, out long value) =>
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }

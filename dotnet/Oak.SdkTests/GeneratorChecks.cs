@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class GeneratorChecks
 {
+    /// <summary>Exercise generated clip types through the SDK.</summary>
     internal static void Run()
     {
         var folder = Directory.CreateTempSubdirectory();

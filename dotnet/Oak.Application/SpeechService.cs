@@ -21,6 +21,7 @@ public sealed class SpeechService
     public string Language { get; private set; } = "auto";
     public bool Ready => File.Exists(ModelPath);
     private readonly SemaphoreSlim worker = new(1);
+    /// <summary>Resolve the local model and recognition preferences.</summary>
     internal SpeechService(OakPaths paths)
     {
         this.paths = paths;
@@ -34,9 +35,11 @@ public sealed class SpeechService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Accept automatic detection or a short language code.</summary>
     private static bool ValidLanguage(string code) => code == "auto" ||
         code.Length is 2 or 3 && code.All(char.IsAsciiLetterLower);
 
+    /// <summary>Validate and persist model and language choices.</summary>
     public void Configure(string modelPath, string language)
     {
         language = language.Trim().ToLowerInvariant();
@@ -47,6 +50,7 @@ public sealed class SpeechService
         (ModelPath, Language) = (modelPath, language);
     }
 
+    /// <summary>Publish speech data through a temporary file.</summary>
     private static void AtomicWrite(string path, byte[] bytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -61,6 +65,7 @@ public sealed class SpeechService
         finally { File.Delete(temp); }
     }
 
+    /// <summary>Install the chosen model with progress and cancellation.</summary>
     public async Task DownloadAsync(SpeechDownload model, IProgress<double> progress, CancellationToken cancel, bool activate = true)
     {
         if (model != SpeechDownload.Base && model != SpeechDownload.Turbo)
@@ -74,6 +79,7 @@ public sealed class SpeechService
 
     // Hash the actual mix so edits, proxy changes and external media replacements
     // cannot return an obsolete transcript. Never persist the PCM or source paths.
+    /// <summary>Key transcript reuse by audio, model and language.</summary>
     internal static string Key(float[] samples, string model, string language)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -82,6 +88,7 @@ public sealed class SpeechService
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
+    /// <summary>Map recognizer millisecond boundaries into the requested window.</summary>
     internal static SpeechSegment[] Normalize(IEnumerable<(long StartMs, long EndMs, string Text)> cues, double length)
     {
         var result = new List<SpeechSegment>();
@@ -96,6 +103,7 @@ public sealed class SpeechService
         return result.ToArray();
     }
 
+    /// <summary>Recognize audio for one document revision and reuse matching cached data.</summary>
     public async Task<SpeechSegment[]> TranscribeAsync(ProjectDocument document, ulong viewer,
         double startSeconds, double durationSeconds, IProgress<double>? progress, CancellationToken cancel)
     {
@@ -115,6 +123,7 @@ public sealed class SpeechService
         var result = new List<SpeechSegment>();
         await worker.WaitAsync(cancel);
         SpeechModel? engine = null;
+        // Abort if a timeline edit invalidates captured audio.
         void Check()
         {
             cancel.ThrowIfCancellationRequested();

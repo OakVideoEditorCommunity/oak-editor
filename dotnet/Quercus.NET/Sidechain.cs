@@ -4,6 +4,7 @@ public sealed record SidechainTrackOption(ulong Id, string Label);
 
 public static class SidechainRouting
 {
+    /// <summary>Enumerate tracks eligible to feed the sidechain.</summary>
     public static SidechainTrackOption[] AvailableTracks(IEnumerable<TimelineTrack> tracks, ulong ownTrack,
         Func<ulong, string> nodeLabel)
     {
@@ -21,6 +22,7 @@ public static class SidechainRouting
         return options.ToArray();
     }
 
+    /// <summary>Check a proposed source against the processor’s routing context.</summary>
     public static void ValidateTrack(IEnumerable<TimelineTrack> tracks, ulong ownTrack, ulong? track)
     {
         ArgumentNullException.ThrowIfNull(tracks);
@@ -37,6 +39,7 @@ public static class SidechainRouting
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Expose available routing choices for the current chain.</summary>
     public IReadOnlyList<SidechainTrackOption> SidechainTracks(AudioChain view)
     {
         CheckAccess();
@@ -44,6 +47,7 @@ public sealed unsafe partial class EditorSession
         return SidechainRouting.AvailableTracks(Tracks(view.Sequence), view.Track, NodeLabel);
     }
 
+    /// <summary>Resolve the optional native sidechain reference for a processor.</summary>
     private ulong? ReadSidechain(ulong clip, int index)
     {
         ulong source;

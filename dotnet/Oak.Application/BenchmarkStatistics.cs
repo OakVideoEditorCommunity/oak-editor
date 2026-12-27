@@ -3,6 +3,7 @@ namespace Oak.Application;
 /// <summary>Pure timing-sample statistics. Inputs are validated and never mutated.</summary>
 public static class BenchmarkStatistics
 {
+    /// <summary>Average frame durations after validating the complete sample set.</summary>
     public static double Mean(ReadOnlySpan<double> samples)
     {
         Validate(samples);
@@ -11,6 +12,7 @@ public static class BenchmarkStatistics
         return sum / samples.Length;
     }
 
+    /// <summary>Take the midpoint of sorted durations without changing acquisition order.</summary>
     public static double Median(ReadOnlySpan<double> samples)
     {
         double[] sorted = Sorted(samples);
@@ -33,8 +35,11 @@ public static class BenchmarkStatistics
         return sorted[rank - 1];
     }
 
+    /// <summary>Convert mean milliseconds per frame to throughput rather than averaging instantaneous frame
+    /// rates.</summary>
     public static double FramesPerSecond(ReadOnlySpan<double> samples) => 1000 / Mean(samples);
 
+    /// <summary>Copy before sorting so percentile queries leave the caller’s time series intact.</summary>
     private static double[] Sorted(ReadOnlySpan<double> samples)
     {
         Validate(samples);
@@ -43,6 +48,7 @@ public static class BenchmarkStatistics
         return sorted;
     }
 
+    /// <summary>Reject empty or unusable timing samples before computing statistics.</summary>
     private static void Validate(ReadOnlySpan<double> samples)
     {
         if (samples.Length == 0)

@@ -81,6 +81,7 @@ public readonly record struct VideoQuality(VideoQualityMode Mode, double Value)
         }
     }
 
+    /// <summary>Round a high-precision ratio using its quotient and remainder.</summary>
     private static long RoundQuotient(BigInteger numerator, BigInteger denominator)
     {
         BigInteger quotient = BigInteger.DivRem(numerator, denominator, out BigInteger remainder);
@@ -91,6 +92,7 @@ public readonly record struct VideoQuality(VideoQualityMode Mode, double Value)
     }
 
     // Exact binary rational representation of a finite double.
+    /// <summary>Recover the exact binary rational represented by a floating-point input.</summary>
     private static (BigInteger Numerator, BigInteger Denominator) ToRational(double value)
     {
         long bits = BitConverter.DoubleToInt64Bits(value);

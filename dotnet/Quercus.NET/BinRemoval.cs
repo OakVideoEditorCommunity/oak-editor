@@ -1,23 +1,37 @@
 namespace Quercus;
 
-public sealed record BinRemovalPlan(string[] ItemNames, string[] SequenceNames, bool Locked, bool NonEmptyFolder)
+public sealed record BinRemovalPlan(string[] ItemNames, string[] SequenceNames, bool Locked, bool IncludesDescendants)
 {
     internal ulong[] Targets { get; init; } = [];
     internal ulong[] Clips { get; init; } = [];
     internal (ulong To, string Input)[] Edges { get; init; } = [];
     public int ClipCount => Clips.Length;
+    public bool Includes(ulong id) => Targets.Contains(id);
 }
 
 public sealed unsafe partial class EditorSession
 {
     // Freeze the exact affected set for confirmation. Do not follow A/V links
     // to unrelated media, or cross a sequence boundary into its parent edits.
+    /// <summary>Collect bin dependencies before deciding which project references must be
+    /// removed.</summary>
     public BinRemovalPlan BinRemoval(ulong[] ids)
     {
-        var entries = BinEntries().ToDictionary(e => e.Id);
-        var targets = ids.Distinct().Order().ToArray();
-        if (targets.Length == 0 || targets.Any(id => !entries.ContainsKey(id)))
+        var tree = BinEntries();
+        var entries = tree.ToDictionary(e => e.Id);
+        var selected = ids.ToHashSet();
+        if (selected.Count == 0 || selected.Any(id => !entries.ContainsKey(id)))
             throw new ArgumentException("Missing project item");
+        // WalkBin is parent-first. Expand once, even for overlapping selections.
+        // A path may belong to several independent footage nodes.
+        bool recursive = false;
+        foreach (var entry in tree)
+            if (entry.Parent is ulong parent && selected.Contains(parent))
+            {
+                recursive = true;
+                selected.Add(entry.Id);
+            }
+        var targets = tree.Where(e => selected.Contains(e.Id)).Select(e => e.Id).ToArray();
         var sources = MediaItems().ToDictionary(f => f.Id, f => Path.GetFileName(f.Path));
         var sequences = VideoSequences();
         var downstream = targets.ToHashSet();
@@ -57,10 +71,13 @@ public sealed unsafe partial class EditorSession
         bool locked = false;
         foreach (var seq in sequences)
         {
+            // Detached sequences retain graph nodes for undo. Remove their clips
+            // too, or they keep unrelated source entries permanently in use.
+            bool removingSequence = selected.Contains(seq.Id);
             int before = clips.Count;
             foreach (var track in Tracks(seq.Id))
                 foreach (var block in track.Blocks)
-                    if (block.IsClip && (downstream.Contains(block.Id) ||
+                    if (block.IsClip && (removingSequence || downstream.Contains(block.Id) ||
                         block.FootageId is ulong source && downstream.Contains(source)))
                     {
                         clips.Add(block.Id);
@@ -69,14 +86,15 @@ public sealed unsafe partial class EditorSession
             if (before != clips.Count) names.Add(seq.Name);
         }
         return new(targets.Select(id => entries[id].Folder ?? sources.GetValueOrDefault(id) ?? NodeLabel(id)).ToArray(),
-            names.ToArray(), locked, entries.Values.Any(e => e.Parent is ulong parent && targets.Contains(parent)))
+            names.ToArray(), locked, recursive)
             { Targets = targets, Clips = clips.ToArray(), Edges = edges.ToArray() };
     }
 
+    /// <summary>Apply a reviewed removal plan without deleting source files.</summary>
     public void RemoveFromBin(ulong[] ids, BinRemovalPlan confirmed)
     {
         var plan = BinRemoval(ids);
-        if (plan.Locked || plan.NonEmptyFolder || !plan.Targets.SequenceEqual(confirmed.Targets) ||
+        if (plan.Locked || plan.IncludesDescendants != confirmed.IncludesDescendants || !plan.Targets.SequenceEqual(confirmed.Targets) ||
             !plan.Clips.SequenceEqual(confirmed.Clips) || !plan.Edges.SequenceEqual(confirmed.Edges) ||
             !plan.ItemNames.SequenceEqual(confirmed.ItemNames) || !plan.SequenceNames.SequenceEqual(confirmed.SequenceNames))
             throw new InvalidOperationException("Project selection changed");
@@ -88,7 +106,8 @@ public sealed unsafe partial class EditorSession
             // Deleting a clip leaves its upstream effects in the graph.
             foreach (var edge in plan.Edges)
                 RunEdit(EditOperation.Disconnect, new() { a = edge.To }, edge.Input);
-            foreach (var id in plan.Targets)
+            // Remove children before their parent. Undo restores parents first.
+            foreach (var id in plan.Targets.Reverse())
                 RunEdit(EditOperation.DeleteEntry, new() { a = id }, "");
         }
         catch { FinishEditGroup(false); throw; }

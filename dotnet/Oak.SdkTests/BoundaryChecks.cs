@@ -3,6 +3,7 @@ using Quercus;
 
 internal static class BoundaryChecks
 {
+    /// <summary>Require the specified boundary failure.</summary>
     private static void Throws<T>(Action action) where T : Exception
     {
         try { action(); }
@@ -10,6 +11,7 @@ internal static class BoundaryChecks
         throw new Exception($"Expected {typeof(T).Name}");
     }
 
+    /// <summary>Exercise native API boundary conditions.</summary>
     public static void Run(string fixture)
     {
         using var session = EditorSession.Create();

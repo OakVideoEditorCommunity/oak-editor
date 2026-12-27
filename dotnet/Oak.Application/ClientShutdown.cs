@@ -6,6 +6,7 @@ public sealed class ClientShutdown
     private bool started;
     private bool success;
 
+    /// <summary>Run shutdown steps once and retain the result for repeat calls.</summary>
     public bool Stop(params Action[] steps)
     {
         if (started) return success;

@@ -14,6 +14,7 @@ internal sealed partial class Workspace
         internal Action<bool> End { get; } = end;
     }
 
+    /// <summary>Install workspace-level color sampling gestures.</summary>
     private void AttachEyedropperInput(Window window)
     {
         window.AddHandler(KeyDownEvent, (_, e) =>
@@ -42,6 +43,7 @@ internal sealed partial class Workspace
         window.Closed += (_, _) => EndEyedropper(false);
     }
 
+    /// <summary>Activate the chosen viewer as the color source.</summary>
     private void BeginEyedropper(Func<bool> begin, Action<RgbaColor> preview, Action<bool> end)
     {
         if (eyedropper != null || eyedropperPreparation != null) return;
@@ -55,6 +57,7 @@ internal sealed partial class Workspace
         _ = PrepareEyedropper(playing, begin, preview, end, cancel);
     }
 
+    /// <summary>Prepare viewer pixels for an asynchronous sampling request.</summary>
     private async Task PrepareEyedropper(Viewer? playing, Func<bool> begin, Action<RgbaColor> preview,
         Action<bool> end, CancellationTokenSource cancel)
     {
@@ -102,9 +105,11 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Read a color from the active sampling target.</summary>
     private bool TryEyedropperColor(PointerEventArgs e, out RgbaColor color) =>
         sourceViewer.TryEyedropperColor(e, out color) || sequenceViewer.TryEyedropperColor(e, out color);
 
+    /// <summary>Finish sampling and restore workspace input.</summary>
     private void EndEyedropper(bool commit)
     {
         var preparing = eyedropperPreparation;

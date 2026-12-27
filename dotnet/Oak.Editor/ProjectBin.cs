@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia;
@@ -8,12 +9,14 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Prompt for a folder under the current bin.</summary>
     private void NewBinFolder()
     {
         var parent = (bins.SelectedItem as Folder)?.Id;
         AskValue(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), "", name => Change(() => document.NewFolder(name.Trim(), parent)));
     }
 
+    /// <summary>Build parent navigation and the clickable folder path.</summary>
     private Control BuildBinNavigation()
     {
         binParent.Content = "↑";
@@ -21,6 +24,7 @@ internal sealed partial class Workspace
         binParent.Padding = new Thickness(0);
         binParent.FontSize = 16;
         binParent.VerticalAlignment = VerticalAlignment.Center;
+        BinDropTarget(binParent, () => entries.FirstOrDefault(entry => entry.Id == (bins.SelectedItem as Folder)?.Id)?.Parent);
         binParent.Click += (_, _) => SelectParentBinFolder();
         binPathScroll.Content = binBreadcrumbs;
         Grid.SetColumn(binPathScroll, 1);
@@ -29,9 +33,11 @@ internal sealed partial class Workspace
         return binNavigation;
     }
 
+    /// <summary>Resolve the displayed folder name including the root.</summary>
     private static string BinDisplayName(EditorSession.BinEntry entry) =>
         string.IsNullOrEmpty(entry.Folder) ? $"#{entry.Id}" : entry.Folder;
 
+    /// <summary>Trace the current folder back through its ancestors.</summary>
     private IReadOnlyList<Folder> BinTrail(ulong? folder)
     {
         var trail = new List<Folder> { new(null, Labels.AllMedia) };
@@ -49,6 +55,7 @@ internal sealed partial class Workspace
         return trail;
     }
 
+    /// <summary>Style a breadcrumb for the current theme.</summary>
     private static void ApplyBinButtonStyle(Button button)
     {
         button.Background = Brushes.Transparent;
@@ -67,6 +74,7 @@ internal sealed partial class Workspace
         button.Resources["ButtonBorderBrushDisabled"] = Brushes.Transparent;
     }
 
+    /// <summary>Rebuild the path and parent button for the selected bin.</summary>
     private void DrawBinNavigation(ulong? folder)
     {
         ApplyBinButtonStyle(binParent);
@@ -96,6 +104,7 @@ internal sealed partial class Workspace
             ApplyBinButtonStyle(button);
             AutomationProperties.SetName(button, crumb.Name);
             ToolTip.SetTip(button, crumb.Name);
+            BinDropTarget(button, () => crumb.Id);
             button.Click += (_, _) => SelectBinFolder(crumb.Id);
             binBreadcrumbs.Children.Add(button);
         }
@@ -103,37 +112,84 @@ internal sealed partial class Workspace
         Avalonia.Threading.Dispatcher.UIThread.Post(() => binPathScroll.Offset = new Vector(Math.Max(0, binPathScroll.Extent.Width - binPathScroll.Viewport.Width), 0), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
+    /// <summary>Navigate to a bin by identity.</summary>
     private void SelectBinFolder(ulong? id)
     {
         if ((bins.SelectedItem as Folder)?.Id == id) return;
         bins.SelectedItem = bins.Items.OfType<Folder>().First(folder => folder.Id == id);
+        mediaScroll.Focus();
     }
 
+    /// <summary>Navigate one level up unless already at the root.</summary>
     private void SelectParentBinFolder()
     {
         if ((bins.SelectedItem as Folder)?.Id is not ulong id) return;
         SelectBinFolder(entries.FirstOrDefault(entry => entry.Id == id && entry.Folder != null)?.Parent);
     }
 
+    private readonly HashSet<ulong> folderSelection = [];
+
+    private void SelectFolder(ulong id, KeyModifiers modifiers)
+    {
+        chosenSequence = null;
+        bool additive = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (!additive) mediaSelection.Clear();
+        var order = folderButtons.Keys.ToList();
+        int from = chosenFolder is ulong anchor ? order.IndexOf(anchor) : -1;
+        int to = order.IndexOf(id);
+        if (modifiers.HasFlag(KeyModifiers.Shift) && from >= 0 && to >= 0)
+        {
+            if (!additive) folderSelection.Clear();
+            folderSelection.UnionWith(order.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1));
+        }
+        else
+        {
+            BoxSelection.Update(folderSelection, [id], modifiers & ~KeyModifiers.Shift);
+            chosenFolder = id;
+        }
+        RefreshSelection();
+    }
+
+    // Only act on the selection when the context item belongs to it.
+    private ulong[] BinTargets(ulong id)
+    {
+        if (folderSelection.Count == 0 && mediaButtons.ContainsKey(id))
+            return BrowserMediaTargets(id, mediaSelection, mediaButtons.Keys);
+        return folderSelection.Contains(id) || mediaSelection.Contains(id) ? SelectedEntries() : [id];
+    }
+
     // A folder is a project bin, never a directory on the media volume.
+    /// <summary>Render subfolders for the selected view.</summary>
     private void DrawFolders(ulong? parent, string query)
     {
         foreach (var item in entries.Where(e => e.Folder != null && e.Parent == parent &&
             e.Folder.Contains(query, StringComparison.OrdinalIgnoreCase)))
         {
+            // Enter the folder chosen in the browser.
             void OpenFolder() => SelectBinFolder(item.Id);
             var symbol = FolderSymbol();
-            var button = MediaEntry(item.Folder!, symbol, Labels.Translate("ui.ProjectBin.folder", "Folder"), () =>
+            var modifiers = KeyModifiers.None;
+            var button = MediaEntry(item.Folder!, symbol, Labels.Translate("ui.ProjectBin.folder", "Folder"),
+                () => SelectFolder(item.Id, modifiers));
+            button.AddHandler(PointerPressedEvent, (_, e) =>
             {
-                mediaSelection.Clear();
-                chosenSequence = null;
-                chosenFolder = item.Id;
-                RefreshSelection();
-            });
+                modifiers = e.KeyModifiers;
+                if (e.GetCurrentPoint(button).Properties.IsRightButtonPressed && !folderSelection.Contains(item.Id))
+                    SelectFolder(item.Id, KeyModifiers.None);
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            button.KeyDown += (_, e) => modifiers = e.KeyModifiers;
             WireMediaActivation(button, OpenFolder);
+            WireDrag(button, () =>
+            {
+                if (!folderSelection.Contains(item.Id)) SelectFolder(item.Id, modifiers);
+                return DataTransferItem.Create(BinFormat, new BinTransfer(document, BinTargets(item.Id)));
+            }, DragDropEffects.Move);
+            BinDropTarget(button, () => item.Id);
             button.ContextMenu = new ContextMenu { Items = {
-                MoveEntryMenu(() => [item.Id]),
-                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries([item.Id]))
+                CutBinMenu(item.Id), CopyBinMenu(item.Id), PasteBinMenu(item.Id),
+                MoveEntryMenu(() => BinTargets(item.Id)),
+                ProxyMenu(() => BinTargets(item.Id)),
+                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries(BinTargets(item.Id)))
             } };
             folderButtons[item.Id] = button;
             folderSymbols[item.Id] = symbol;
@@ -141,6 +197,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Offer destinations for moving project entries.</summary>
     private MenuItem MoveEntryMenu(Func<ulong[]> targets)
     {
         var menu = new MenuItem { Header = Labels.Translate("ui.ProjectBin.move_to_folder", "Move to folder") };
@@ -164,24 +221,19 @@ internal sealed partial class Workspace
         return menu;
     }
 
+    /// <summary>Preview reference consequences before removing project entries.</summary>
     private void RequestRemoveEntries(ulong[] ids)
     {
         if (ids.Length == 0) return;
         var plan = document.BinRemoval(ids);
         var title = Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project");
-        var body = new StackPanel { Margin = new Thickness(16), Spacing = 12 };
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 460,
-            MaxHeight = 520,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = body
-        };
+        var dialog = new Oak.Views.RemoveMediaView { DataContext = new Oak.Views.DialogHeading(title) };
+        var body = dialog.Groups;
 
+        // Wrap explanatory text in the confirmation window.
         static TextBlock Paragraph(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
+        // Summarize entries affected by removal.
         static ScrollViewer NameList(string[] names) => new()
         {
             MaxHeight = 110,
@@ -194,6 +246,7 @@ internal sealed partial class Workspace
             }
         };
 
+        // Append names for one affected group.
         void AddNames(string label, string[] names)
         {
             if (names.Length == 0) return;
@@ -201,6 +254,7 @@ internal sealed partial class Workspace
             body.Children.Add(NameList(names));
         }
 
+        // Offer dismissal when removal cannot proceed.
         void ShowCloseOnly(string message)
         {
             body.Children.Clear();
@@ -211,14 +265,9 @@ internal sealed partial class Workspace
             close.Focus();
         }
 
-        if (plan.Locked || plan.NonEmptyFolder)
+        if (plan.Locked)
         {
-            var reasons = new List<string>();
-            if (plan.Locked)
-                reasons.Add(Labels.Translate("ui.ProjectBin.unlock_the_tracks_using_these_items", "Unlock the tracks using these items before removing them."));
-            if (plan.NonEmptyFolder)
-                reasons.Add(Labels.Translate("ui.ProjectBin.the_selected_folder_is_not_empty", "The selected folder is not empty and cannot be removed. Move its contents out first."));
-            body.Children.Add(Paragraph(string.Join("\n\n", reasons)));
+            body.Children.Add(Paragraph(Labels.Translate("ui.ProjectBin.unlock_the_tracks_using_these_items", "Unlock the tracks using these items before removing them.")));
             AddNames(Labels.Translate("ui.ProjectBin.affected_sequences", "Affected sequences:"), plan.SequenceNames);
             AddNames(Labels.Translate("ui.ProjectBin.selected_items", "Selected items:"), plan.ItemNames);
             var close = new Button { Content = Labels.Translate("ui.ProjectBin.close", "Close"), IsDefault = true, IsCancel = true };
@@ -231,6 +280,9 @@ internal sealed partial class Workspace
 
         body.Children.Clear();
         int count = plan.ItemNames.Length > 0 ? plan.ItemNames.Length : ids.Length;
+        if (plan.IncludesDescendants)
+            body.Children.Add(Paragraph(Labels.Translate("ui.ProjectBin.remove_contents",
+                "All items in the selected folders and subfolders will be removed from the project. Files on disk will be kept.")));
         string confirmLabel;
         if (plan.ClipCount > 0)
         {
@@ -264,7 +316,7 @@ internal sealed partial class Workspace
                 if (message.Contains("locked", StringComparison.OrdinalIgnoreCase))
                     message = Labels.Translate("ui.ProjectBin.unlock_the_tracks_using_these_items", "Unlock the tracks using these items before removing them.");
                 else if (message.Contains("not empty", StringComparison.OrdinalIgnoreCase))
-                    message = Labels.Translate("ui.ProjectBin.the_selected_folder_is_not_empty", "The selected folder is not empty and cannot be removed. Move its contents out first.");
+                    message = "Project selection changed";
                 else if (message.Contains("in use", StringComparison.OrdinalIgnoreCase) ||
                     message.Contains("timeline", StringComparison.OrdinalIgnoreCase))
                     message = Labels.Translate("ui.ProjectBin.a_timeline_still_uses_the_selection", "A timeline still uses the selection, so it cannot be removed.");

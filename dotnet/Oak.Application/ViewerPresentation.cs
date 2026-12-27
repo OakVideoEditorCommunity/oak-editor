@@ -14,6 +14,7 @@ public sealed partial class ViewerPresentation
 
     public ViewerFpsReading? Reading { get; private set; }
 
+    /// <summary>Forget both measurement windows when the playback clock changes epoch.</summary>
     public void Reset()
     {
         presentation.Reset();
@@ -22,6 +23,8 @@ public sealed partial class ViewerPresentation
         lastElapsed = nextRefresh = double.NaN;
     }
 
+    /// <summary>Prefer compositor feedback and fall back to delivered frames. Refresh the displayed
+    /// estimate at most four times per second.</summary>
     public ViewerFpsReading? Sample(long presentationTag, long deliveredTag, double elapsedSeconds, long presentationCount = 0)
     {
         if (!double.IsFinite(elapsedSeconds) || elapsedSeconds < 0)
@@ -48,6 +51,8 @@ public sealed partial class ViewerPresentation
         private double last;
         private long total;
 
+        /// <summary>Discard the baseline as well as arrivals so a new counter starts without a spurious
+        /// jump.</summary>
         public void Reset()
         {
             arrivals.Clear();
@@ -57,6 +62,8 @@ public sealed partial class ViewerPresentation
             last = 0;
         }
 
+        /// <summary>Record distinct positive tags and use the compositor count to recover presentations
+        /// between UI samples.</summary>
         public void Observe(long tag, double elapsedSeconds, long count = 0)
         {
             // The compositor can report multiple frames between two UI ticks.
@@ -79,6 +86,8 @@ public sealed partial class ViewerPresentation
             last = elapsedSeconds;
         }
 
+        /// <summary>Measure the slope between actual arrivals over the last second, withholding estimates
+        /// below a quarter second.</summary>
         public double? Measure(double elapsedSeconds)
         {
             while (arrivals.TryPeek(out var first) && elapsedSeconds - first.Time > WindowSeconds)

@@ -10,6 +10,7 @@ public sealed class AssistantReasoningHistoryTests : IDisposable
     {
         public string Payload { get; private set; } = "";
 
+        /// <summary>Serve reasoning-bearing fixture responses.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Payload = await request.Content!.ReadAsStringAsync(token);
@@ -24,13 +25,16 @@ public sealed class AssistantReasoningHistoryTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(),
         "oak-reasoning-history-tests-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Discard the temporary history directory.</summary>
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Create a scoped reasoning history store.</summary>
     private AssistantHistory History() => new(root, "project", "https://example.invalid/v1");
 
+    /// <summary>Round-trip returned reasoning through partial saves.</summary>
     [Fact]
     public void ReasoningSurvivesCheckpointsAndHistoryRestore()
     {
@@ -48,6 +52,7 @@ public sealed class AssistantReasoningHistoryTests : IDisposable
         Assert.Equal("first thought\nsecond thought", restored.Reasoning);
     }
 
+    /// <summary>Accept records written before reasoning support.</summary>
     [Fact]
     public void LegacyHistoryWithoutReasoningStillLoads()
     {
@@ -64,6 +69,7 @@ public sealed class AssistantReasoningHistoryTests : IDisposable
         Assert.Null(restored.Reasoning);
     }
 
+    /// <summary>Keep previous reasoning local during follow-up requests.</summary>
     [Fact]
     public async Task FollowUpRequestsOmitHistoricalReasoning()
     {

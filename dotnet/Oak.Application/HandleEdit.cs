@@ -6,6 +6,8 @@ public sealed partial class ProjectDocument
 {
     // Corners can change two crop margins at once. Both writes belong to
     // one undo step, and no intermediate state may reach the journal.
+    /// <summary>Apply coupled handle parameters together so dragging a corner does not expose a partially
+    /// updated rectangle.</summary>
     public void ApplyHandleEdit(EffectGraph view, ulong node, string label,
         IReadOnlyDictionary<string, string> changes)
     {

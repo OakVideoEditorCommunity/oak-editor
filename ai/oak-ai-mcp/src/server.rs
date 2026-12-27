@@ -87,16 +87,33 @@ impl Server {
 	/// Exposed separately so the zero-drift test can compare it against
 	/// `dispatch::tool_names()` and `ai/schema/tools/*.json` without
 	/// going through the wire.
-	pub fn tool_list(&self) -> Vec<Value> {
-		let schemas = dispatch::default_schemas();
-		let mut tools = Vec::with_capacity(dispatch::registry().len());
-		for def in dispatch::registry() {
-			// The registry and the compiled schemas are kept in lockstep by
-			// `oak-ai-tools`'s own drift test; a mismatch here is a build
-			// defect, not a runtime condition.
-			let schema = schemas.get(def.name).unwrap_or_else(|| {
-				panic!("registry tool '{}' has no compiled frozen schema", def.name)
-			});
+	pub fn tool_list(&self) -> Result<Vec<Value>, ToolError> {
+		// `try_default_schemas` (not `default_schemas`): a packaged build
+		// without `ai/schema/tools` must surface as a JSON-RPC error.
+		// Returning `Err` also keeps this panic-free while the caller
+		// holds the server mutex — a panic there would poison it and take
+		// every later request down with it (P0 review).
+		Self::build_tool_list(dispatch::registry(), dispatch::try_default_schemas()?)
+	}
+
+	/// The `tools/list` payload from an explicit registry + schema set.
+	///
+	/// Split out so a registry/schema mismatch is a **returned** error
+	/// rather than a panic: the caller may be holding a lock, and the
+	/// failure mode of a packaged build (schemas missing) is a runtime
+	/// condition, not a build defect.
+	pub fn build_tool_list(
+		registry: &[oak_ai_tools::dispatch::ToolDef],
+		schemas: &oak_ai_tools::schema::SchemaRegistry,
+	) -> Result<Vec<Value>, ToolError> {
+		let mut tools = Vec::with_capacity(registry.len());
+		for def in registry {
+			let Some(schema) = schemas.get(def.name) else {
+				return Err(ToolError::new(
+					oak_ai_tools::error::CODE_SCHEMA_LOAD,
+					format!("registry tool '{}' has no compiled frozen schema", def.name),
+				));
+			};
 			let description = schema
 				.schema
 				.get("description")
@@ -108,7 +125,25 @@ impl Server {
 				"inputSchema": schema.schema.clone(),
 			}));
 		}
-		tools
+		Ok(tools)
+	}
+
+	/// The `tools/list` reply for one request id: the success payload, or
+	/// a JSON-RPC error carrying the structured tool code in `data`.
+	///
+	/// Split out so the error arm is reachable from a test — the real
+	/// path only fails when the frozen schemas are absent, which the
+	/// test tree never is.
+	fn tools_list_reply(id: Value, result: Result<Vec<Value>, ToolError>) -> Value {
+		match result {
+			Ok(tools) => rpc::success(id, json!({ "tools": tools })),
+			Err(err) => rpc::error(
+				id,
+				rpc::INTERNAL_ERROR,
+				format!("tools/list failed: {err}"),
+				Some(json!({ "code": err.code })),
+			),
+		}
 	}
 
 	/// Handles one parsed JSON-RPC document.
@@ -176,7 +211,7 @@ impl Server {
 		match method {
 			"initialize" => self.initialize(id, params),
 			"ping" => rpc::success(id, json!({})),
-			"tools/list" => rpc::success(id, json!({ "tools": self.tool_list() })),
+			"tools/list" => Self::tools_list_reply(id, self.tool_list()),
 			"tools/call" => self.tools_call(id, params),
 			other => rpc::error(
 				id,

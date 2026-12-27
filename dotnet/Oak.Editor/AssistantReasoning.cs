@@ -32,11 +32,13 @@ internal sealed partial class Workspace
             Header = Labels.Translate("ui.AssistantSessions.reasoning", "Reasoning")
         };
 
+        /// <summary>Initialize paged provider reasoning from saved text or a live stream.</summary>
         internal ReasoningView(string? history = null)
         {
             saved = history;
             Panel.IsVisible = !string.IsNullOrEmpty(history);
             follow = history == null;
+            // Expose the navigation action through its tooltip and accessible name.
             static void Describe(Button button, string name)
             {
                 ToolTip.SetTip(button, name);
@@ -61,6 +63,7 @@ internal sealed partial class Workspace
             latest.Click += (_, _) => Navigate(int.MaxValue);
         }
 
+        /// <summary>Select a page without following the growing tail automatically.</summary>
         internal void Navigate(int destination)
         {
             page = Math.Max(0, destination);
@@ -68,17 +71,20 @@ internal sealed partial class Workspace
             Refresh(true);
         }
 
+        /// <summary>Buffer a provider fragment without forcing a full text layout.</summary>
         internal void Append(string part)
         {
             if (string.IsNullOrEmpty(part)) return;
             lock (gate) stream.Append(part);
         }
 
+        /// <summary>Capture accumulated text under the stream lock for history persistence.</summary>
         internal string? Snapshot()
         {
             lock (gate) return saved ?? (stream.Length == 0 ? null : stream.ToString());
         }
 
+        /// <summary>Seal the live text for later navigation without forcing the panel open.</summary>
         internal void Finish()
         {
             if (!Panel.IsExpanded) follow = false;
@@ -92,9 +98,11 @@ internal sealed partial class Workspace
 
         // Never split a surrogate pair at the boundary. Compute the same
         // boundary for both adjacent pages, including during live updates.
+        /// <summary>Move page breaks off the low surrogate of a UTF-16 pair.</summary>
         private int Boundary(int offset) => offset > 0 && char.IsLowSurrogate(
             saved != null ? saved[offset] : stream[offset]) ? offset - 1 : offset;
 
+        /// <summary>Refresh only the visible reasoning page and avoid rebuilding unchanged text.</summary>
         internal bool Refresh(bool force = false)
         {
             int length;
@@ -112,6 +120,8 @@ internal sealed partial class Workspace
             next.IsEnabled = page < last;
             latest.IsEnabled = !follow;
             counter.Text = $"{page + 1} / {last + 1}";
+            // Once the visible page is full, later deltas affect the page count only.
+            // Avoid laying out the same text on every token while the user reads back.
             if (!force && oldLength >= (page + 1) * PageSize) return true;
             string text;
             lock (gate)

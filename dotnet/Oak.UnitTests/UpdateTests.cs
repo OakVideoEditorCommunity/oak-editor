@@ -5,6 +5,7 @@ using Xunit;
 
 public sealed class UpdateTests
 {
+    /// <summary>Order release versions for update selection.</summary>
     [Theory]
     // Stable users never see pre-releases; pre-release users see newer
     // pre-releases and stables.
@@ -39,6 +40,7 @@ public sealed class UpdateTests
     public void NewerOrdersReleases(string remote, string current, bool expected) =>
         Assert.Equal(expected, UpdateCheck.Newer(remote, current));
 
+    /// <summary>Remove build metadata from the installed version.</summary>
     [Fact]
     public void CurrentUsesInformationalVersionWithoutBuildMetadata()
     {
@@ -49,6 +51,7 @@ public sealed class UpdateTests
         Assert.DoesNotContain('+', UpdateCheck.Current);
     }
 
+    /// <summary>Handle release channels with no candidate.</summary>
     [Fact]
     public async Task ChannelSelectionAndEmptyRelease()
     {
@@ -64,6 +67,7 @@ public sealed class UpdateTests
     private sealed class Stub(string body, HttpStatusCode code = HttpStatusCode.OK) : HttpMessageHandler
     {
         public int Calls;
+        /// <summary>Serve a simulated update response.</summary>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
@@ -75,6 +79,7 @@ public sealed class UpdateTests
         }
     }
 
+    /// <summary>Avoid network traffic when checks are disabled.</summary>
     [Fact]
     public async Task NoContactWhenDisabled()
     {
@@ -87,6 +92,7 @@ public sealed class UpdateTests
         Assert.Null(await UpdateCheck.Fetch(failure, true, default));
     }
 
+    /// <summary>Ignore unusable and outdated release records.</summary>
     [Theory]
     [InlineData("offline")]
     [InlineData("{")]
@@ -103,6 +109,7 @@ public sealed class UpdateTests
         Assert.Null(await UpdateCheck.Fetch(client, true, default));
     }
 
+    /// <summary>Keep release messages free of active markup.</summary>
     [Fact]
     public async Task OnlyDisplaysPlainText()
     {
@@ -116,6 +123,7 @@ public sealed class UpdateTests
         Assert.Equal("https://www.oakvideoeditor.org/download", UpdateCheck.Downloads);
     }
 
+    /// <summary>Record version decisions and failure reasons.</summary>
     [Fact]
     public async Task DiagnosticsReportFailuresAndVersions()
     {
@@ -140,6 +148,7 @@ public sealed class UpdateTests
         Assert.Contains(log, line => line.Contains("update available: v99", StringComparison.Ordinal));
     }
 
+    /// <summary>Keep server payloads out of update diagnostics.</summary>
     [Fact]
     public async Task DiagnosticsNeverLeakResponseBodies()
     {

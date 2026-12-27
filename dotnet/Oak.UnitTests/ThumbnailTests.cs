@@ -4,6 +4,7 @@ using Xunit;
 
 public class ThumbnailTests
 {
+    /// <summary>Fit thumbnails without distorting the source.</summary>
     [Fact]
     public void FitKeepsAspectInsideStrip()
     {
@@ -15,6 +16,7 @@ public class ThumbnailTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ThumbnailPixels.Fit(1, -1));
     }
 
+    /// <summary>Validate pixel shape and bound packed channels.</summary>
     [Fact]
     public void BgraClampAndShape()
     {

@@ -8,6 +8,7 @@ public sealed class LibraryDeleteFeedbackTests
     private static readonly Guid ProjectId = Guid.Parse("3f6b2a1c-1111-4222-8333-444455556666");
     private static LibraryRevision Head => new(ProjectId.ToString(), 7, 12);
 
+    /// <summary>Only report an open project when a lease confirms it.</summary>
     [Fact]
     public void StateCodeIsCloseProjectOnlyWhenLeaseProbeConfirmsHeld()
     {
@@ -21,10 +22,12 @@ public sealed class LibraryDeleteFeedbackTests
             LibraryDeleteFeedback.ClassifyFailure(LibraryDeleteFeedback.StateCode, () => throw new IOException("probe offline")));
     }
 
+    /// <summary>Avoid lease queries for unrelated library errors.</summary>
     [Fact]
     public void NotFoundIsStaleAndNonStateCodesDoNotProbeLeases()
     {
         int probes = 0;
+        // Simulate a lease probe.
         WriterLeasePresence Probe() { probes++; return WriterLeasePresence.Held; }
 
         Assert.Equal(LibraryDeleteFailure.Stale, LibraryDeleteFeedback.ClassifyFailure(LibraryDeleteFeedback.NotFoundCode, Probe));
@@ -36,6 +39,7 @@ public sealed class LibraryDeleteFeedbackTests
         }
     }
 
+    /// <summary>Decode stable worker outcomes instead of exception messages.</summary>
     [Fact]
     public void ExitCodeProtocolMapsSpecificOutcomesWithoutUsingRawExceptionText()
     {
@@ -80,6 +84,7 @@ public sealed class LibraryDeleteFeedbackTests
         }
     }
 
+    /// <summary>Distinguish close and refresh guidance in both languages.</summary>
     [Fact]
     public void MessagesProvideBothChineseAndEnglishCloseOrStaleGuidance()
     {
@@ -110,6 +115,7 @@ public sealed class LibraryDeleteFeedbackTests
         Assert.DoesNotContain("locked", staleEn, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Protect another writer's lease and identity.</summary>
     [Fact]
     public void ProbeDetectsHeldLeaseWithoutReleasingOrLeakingOwner()
     {
@@ -129,6 +135,7 @@ public sealed class LibraryDeleteFeedbackTests
         Assert.NotEqual(Guid.Empty, call.Session);
     }
 
+    /// <summary>Release only the lease acquired by this probe.</summary>
     [Fact]
     public void ProbeReleasesOnlyItsOwnTransientLeaseWithSameSession()
     {
@@ -155,6 +162,7 @@ public sealed class LibraryDeleteFeedbackTests
         Assert.NotEqual(calls[0].Session, calls[3].Session);
     }
 
+    /// <summary>Avoid releasing a lease after refused acquisition.</summary>
     [Theory]
     [InlineData(LibraryDeleteFeedback.StateCode)]
     [InlineData(LibraryDeleteFeedback.NotFoundCode)]
@@ -171,6 +179,7 @@ public sealed class LibraryDeleteFeedbackTests
         Assert.Equal(1, calls);
     }
 
+    /// <summary>Keep unavailable lease information distinct from a definite result.</summary>
     [Fact]
     public void ProbeTransportErrorsDoNotClaimLeaseIsFreeOrLocked()
     {
@@ -196,6 +205,7 @@ public sealed class LibraryDeleteFeedbackTests
             (_, _, _) => throw new InvalidOperationException("Must not lease a missing row")));
     }
 
+    /// <summary>Finish the probe even when transient cleanup fails.</summary>
     [Fact]
     public void ProbeReleaseFailureStillReturnsAbsentAndEndsCleanly()
     {

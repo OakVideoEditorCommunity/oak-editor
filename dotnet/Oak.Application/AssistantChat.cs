@@ -55,6 +55,8 @@ public static class AssistantChat
         return null;
     }
 
+    /// <summary>Select the user-facing failure category, distinguishing an explicit stop from transport
+    /// cancellation.</summary>
     public static AssistantFailure Classify(Exception error, bool stopRequested)
     {
         ArgumentNullException.ThrowIfNull(error);
@@ -106,6 +108,7 @@ public static class AssistantChat
         return new(AssistantFailureKind.Unknown, Detail(error));
     }
 
+    /// <summary>Bound the exception detail added to the status display.</summary>
     private static string Detail(Exception error)
     {
         string message = error.Message.Trim();

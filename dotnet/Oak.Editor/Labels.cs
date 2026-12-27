@@ -5,15 +5,19 @@ internal static class Labels
     internal static Oak.Application.LanguagePacks Packs { get; set; } = null!;
     internal static bool Chinese => Packs?.Active.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ??
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+    /// <summary>Format a localized message with a fallback for invalid translations.</summary>
     internal static string Format(string key, string fallback, params object?[] args)
     {
         try { return string.Format(Translate(key, fallback), args); }
         catch (FormatException) { return string.Format(fallback, args); }
     }
 
+    /// <summary>Resolve a resource key with caller-supplied fallback text.</summary>
     internal static string Translate(string key, string fallback) => Packs?.Get(key, fallback) ?? fallback;
+    /// <summary>Display the translated effect name when available.</summary>
     internal static string EffectName(string typeId, string fallback) =>
         Oak.Application.EffectLabels.Name(Packs, typeId, fallback);
+    /// <summary>Resolve a parameter label in its effect context.</summary>
     internal static string ParameterName(string typeId, string parameterId, string fallback) =>
         Oak.Application.EffectLabels.Parameter(Packs, typeId, parameterId, fallback);
 
@@ -106,6 +110,7 @@ internal static class Labels
     public static string FadeOut => Translate("avalonia.FadeOut", Chinese ? "淡出（秒）" : "Fade out (seconds)");
     public static string ApplyFades => Translate("avalonia.ApplyFades", Chinese ? "应用淡入淡出" : "Apply fades");
     public static string AudioEffects => Translate("avalonia.AudioEffects", Chinese ? "音频效果" : "Audio effects");
+    /// <summary>Translate a built-in audio effect name.</summary>
     public static string AudioName(string id)
     {
         string name = id.Split('.').Last();
@@ -132,6 +137,7 @@ internal static class Labels
             _ => id
         };
     }
+    /// <summary>Resolve an audio parameter label within its effect.</summary>
     public static string AudioParameter(string type, string id) => ParameterName(type, id, AudioName(id));
     public static string Effects => Translate("panel.effect_library", Chinese ? "效果库" : "Effects");
     public static string Nodes => Translate("panel.node_editor", Chinese ? "节点编辑器" : "Node editor");
@@ -282,6 +288,7 @@ internal static class Labels
     public static string FullScreen => Translate("menu.view.full_screen", Chinese ? "切换全屏" : "Toggle full screen");
     public static string SelectAll => Translate("menu.edit.select_all", Chinese ? "全选片段" : "Select all clips");
     public static string SelectNone => Translate("menu.edit.deselect_all", Chinese ? "取消选择" : "Deselect all");
+    /// <summary>Localize the library category heading.</summary>
     public static string EffectGroup(Quercus.EffectCategory category) => category switch
     {
         Quercus.EffectCategory.Color => Translate("effect_library.group.color", Chinese ? "色彩" : "Color"),
@@ -306,7 +313,7 @@ internal static class Labels
     public static string SearchMedia => Translate("avalonia.SearchMedia", Chinese ? "搜索素材和序列" : "Search media and sequences");
     public static string ListView => Translate("avalonia.ListView", Chinese ? "列表" : "List");
     public static string GridView => Translate("avalonia.GridView", Chinese ? "缩略图" : "Thumbnails");
-    public static string AllMedia => Translate("avalonia.AllMedia", Chinese ? "全部" : "All");
+    public static string AllMedia => Translate("avalonia.AllMedia", Chinese ? "项目根目录" : "Project root");
     public static string ParentFolder => Translate("avalonia.ParentFolder", Chinese ? "上级文件夹" : "Parent folder");
     public static string MediaBins => Translate("avalonia.MediaBins", Chinese ? "素材箱" : "Bins");
     public static string OpenMedia => Translate("avalonia.OpenMedia", Chinese ? "打开素材" : "Open source");
@@ -327,8 +334,9 @@ internal static class Labels
     public static string Open => Translate("avalonia.Open", Chinese ? "打开 OVE / OTIO / FCPXML 副本" : "Open OVE / OTIO / FCPXML copy");
     public static string Recover => Translate("avalonia.Recover", Chinese ? "恢复工程" : "Recover project");
     public static string AutoSave => Translate("avalonia.AutoSave", Chinese ? "已自动备份" : "Backed up");
+    public static string ImportSequences => Translate("avalonia.ImportSequences", "Import as sequences…");
     public static string Import => Translate("menu.file.import_footage", Chinese ? "导入素材" : "Import media");
-    public static string SaveCopy => Translate("avalonia.SaveCopy", Chinese ? "另存副本" : "Save a copy");
+    public static string ExportProject => Translate("menu.file.export_project", "Export Project File…");
     public static string Properties => Translate("seqprops.title", Chinese ? "序列属性" : "Sequence properties");
     public static string Name => Translate("manager.col.name", Chinese ? "名称" : "Name");
     public static string Width => Translate("seqprops.width", Chinese ? "宽度" : "Width");
@@ -342,7 +350,6 @@ internal static class Labels
     public static string History => Translate("panel.history", Chinese ? "历史" : "History");
     public static string Pending => Translate("avalonia.Pending", Chinese ? "请先确定、新建序列或取消" : "OK, create a sequence or cancel first");
     public static string Changed => Translate("avalonia.Changed", Chinese ? "更改已应用" : "Changes applied");
-    public static string ChooseNew => Translate("avalonia.ChooseNew", Chinese ? "另存副本（请选择新文件）" : "Save a copy to a new file");
     public static string LocalOnly => Translate("avalonia.LocalOnly", Chinese ? "需要本地路径" : "Choose a local path");
     public static string Imported => Translate("avalonia.Imported", Chinese ? "已导入" : "Imported");
     public static string Saved => Translate("avalonia.Saved", Chinese ? "已另存" : "Saved copy");

@@ -6,6 +6,7 @@ public sealed partial class GenerationClient
 {
     // Gemini Omni uses Interactions. The SDK-only output_video property
     // isn't present on the wire. Ignore echoed inputs and intermediate steps.
+    /// <summary>Handle Omni output according to the requested duration.</summary>
     private async Task<byte[]> OmniAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         if (r.Seconds is < 3 or > 15) throw new ArgumentOutOfRangeException(nameof(r.Seconds));

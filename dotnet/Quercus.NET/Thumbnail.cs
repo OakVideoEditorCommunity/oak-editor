@@ -13,6 +13,7 @@ public sealed unsafe partial class EditorSession
         return RenderAsync(footage, null, time, width, height, cancel, thumbnail: true);
     }
 
+    /// <summary>Reuse SDR input and use caller storage for PQ conversion.</summary>
     public static DisplayFrame MapToSdr(DisplayFrame frame, Memory<float> scratch)
     {
         if (!frame.IsPq) return frame;
@@ -24,6 +25,7 @@ public sealed unsafe partial class EditorSession
         return new(frame.Width, frame.Height, false, pixels);
     }
 
+    /// <summary>Convert the preview signal in place for an SDR thumbnail.</summary>
     private static void MapThumbnail(Span<float> pixels)
     {
         fixed (float* data = pixels)
@@ -33,6 +35,7 @@ public sealed unsafe partial class EditorSession
 
         // D65 XYZ to linear sRGB. Preserve midtones, compress highlights
         // above 75% of reference white, and leave alpha untouched.
+        // Encode linear intensity for SDR display.
         static float Encode(float linear)
         {
             float v = Math.Clamp(linear, 0, 1);

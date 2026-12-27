@@ -1,0 +1,14 @@
+<DockPanel xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.MediaPanel" x:DataType="v:MediaPanelModel" Background="Transparent" Margin="6">
+  <StackPanel DockPanel.Dock="Top" Spacing="4" x:Name="Tools">
+    <Border x:Name="ProjectHeader" Padding="6,3" CornerRadius="3">
+      <TextBlock x:Name="ProjectTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    </Border>
+    <WrapPanel x:Name="Actions">
+      <TextBlock x:Name="CountLabel" Foreground="Silver" VerticalAlignment="Center"/>
+    </WrapPanel>
+    <TextBox x:Name="SearchBox" PlaceholderText="{Binding SearchHint}" Text="{Binding Query, Mode=TwoWay}"/>
+  </StackPanel>
+  <StackPanel x:Name="BottomActions" DockPanel.Dock="Bottom"><WrapPanel x:Name="SelectionActions"/></StackPanel>
+  <ScrollViewer x:Name="MediaViewport" Focusable="True" HorizontalScrollBarVisibility="Disabled"/>
+</DockPanel>

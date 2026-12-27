@@ -15,6 +15,7 @@ public enum RemoteLibraryFailure
 public sealed class RemoteLibraryException : Exception
 {
     public RemoteLibraryFailure Kind { get; }
+    /// <summary>Preserve a failure category without including connection details.</summary>
     internal RemoteLibraryException(RemoteLibraryFailure kind) : base(kind.ToString()) => Kind = kind;
 }
 
@@ -29,6 +30,7 @@ public sealed class RemoteLibrary
     public string Password { get; }
     public int SchemaVersion { get; }
 
+    /// <summary>Associate returned database credentials with one library and schema version.</summary>
     internal RemoteLibrary(string database, string connectionString, string username, string password, int schemaVersion)
     {
         Database = database;
@@ -46,8 +48,10 @@ public static class RemoteLibraryService
 {
     public const string Route = "/api/v2/connect";
 
+    /// <summary>Normalize the control-plane address before appending API paths.</summary>
     public static string NormalizeAddress(string address)
     {
+        // Report invalid service input without echoing the supplied URI.
         static ArgumentException Invalid() => new("Invalid service address", nameof(address));
         if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || address.Trim().Length == 0 ||
             address.Any(char.IsControl) || address.Trim().Any(char.IsWhiteSpace)) throw Invalid();
@@ -63,11 +67,14 @@ public static class RemoteLibraryService
         return path.Length == 0 ? root : root + path;
     }
 
+    /// <summary>Append the connection route to the normalized base.</summary>
     public static Uri ConnectUri(string address) => new(NormalizeAddress(address) + Route);
 
+    /// <summary>Resolve host addresses before warning about unprotected access.</summary>
     public static Task<bool> NeedsInsecureWarningAsync(string address, CancellationToken token) =>
         NeedsInsecureWarningAsync(address, Dns.GetHostAddressesAsync, token);
 
+    /// <summary>Check service exposure with an injectable resolver.</summary>
     internal static async Task<bool> NeedsInsecureWarningAsync(string address,
         Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken token)
     {
@@ -121,6 +128,7 @@ public static class RemoteLibraryService
         }
     }
 
+    /// <summary>Validate the library list before offering connections in the editor.</summary>
     private static async Task<IReadOnlyList<RemoteLibrary>> ReadLibraries(HttpResponseMessage response,
         string username, CancellationToken token)
     {
@@ -183,6 +191,7 @@ public static class RemoteLibraryService
     /// password, and the TLS policies <see cref="PostgresLibrary"/> allows.</summary>
     public static string ValidateConnectionString(string connectionString, string username)
     {
+        // Reject invalid connection metadata without exposing passwords.
         static RemoteLibraryException Invalid() => new(RemoteLibraryFailure.InvalidResponse);
         if (string.IsNullOrWhiteSpace(connectionString) || connectionString.Length > 8192)
             throw new ArgumentException("Invalid connection string", nameof(connectionString));

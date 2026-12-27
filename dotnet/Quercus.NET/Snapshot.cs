@@ -19,6 +19,7 @@ public sealed unsafe partial class EditorSession
         finally { Monitor.Exit(renderLock); }
     }
 
+    /// <summary>Size and copy the serialized project while holding exclusive session access.</summary>
     private byte[] CaptureExclusive()
     {
         int size = Native.editor_save_to_bytes(session, null, 0);
@@ -68,6 +69,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Insert a named marker at a nonnegative rational position.</summary>
     public void AddMarker(Rational time, string name)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(time.Numerator);
@@ -75,6 +77,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(EditOperation.MarkerAdd, new() { rate = time }, name);
     }
 
+    /// <summary>Copy marker labels out of native storage for the current session.</summary>
     public IReadOnlyList<string> MarkerNames()
     {
         CheckAccess();

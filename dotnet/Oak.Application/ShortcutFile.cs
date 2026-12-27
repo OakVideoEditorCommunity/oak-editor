@@ -12,6 +12,7 @@ public sealed class ShortcutFile
     public string? this[string id] => bindings.GetValueOrDefault(id);
     public IEnumerable<KeyValuePair<string, string>> Entries => bindings;
 
+    /// <summary>Replace a command binding or explicitly unbind it.</summary>
     public void Set(string id, string? gesture)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -21,6 +22,7 @@ public sealed class ShortcutFile
         else bindings[id] = gesture.Trim();
     }
 
+    /// <summary>Parse shortcut pairs using optional caller validation.</summary>
     public static ShortcutFile Parse(string body, Func<string, string, bool>? valid = null)
     {
         var file = new ShortcutFile();
@@ -37,6 +39,7 @@ public sealed class ShortcutFile
         return file;
     }
 
+    /// <summary>Apply the import parser to a saved file.</summary>
     public static ShortcutFile Read(string path, Func<string, string, bool>? valid = null)
     {
         using var stream = File.OpenRead(path);
@@ -45,8 +48,10 @@ public sealed class ShortcutFile
         return Parse(reader.ReadToEnd(), valid);
     }
 
+    /// <summary>Serialize one binding per line.</summary>
     public override string ToString() => string.Join("\n", bindings.Select(pair => $"{pair.Key}\t{pair.Value}"));
 
+    /// <summary>Honor the caller’s overwrite and export policies.</summary>
     public void Save(string path, bool overwrite, bool export = false)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(path))!;

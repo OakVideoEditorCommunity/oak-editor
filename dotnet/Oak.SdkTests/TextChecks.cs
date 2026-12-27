@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class TextChecks
 {
+    /// <summary>Exercise generated text against rendered output.</summary>
     public static void Run()
     {
         using var session = EditorSession.Create();
@@ -26,6 +27,7 @@ internal static class TextChecks
         catch (InvalidOperationException) { }
         try { session.ReviseTitle(graph, "stale", "changed"); throw new Exception("Stale title"); }
         catch (InvalidOperationException) { }
+        // Count illuminated text pixels.
         bool Lit(int frame)
         {
             var pixels = session.RenderAsync(seq, new(frame, 30), 640, 360).GetAwaiter().GetResult().Pixels.Span;
@@ -34,7 +36,9 @@ internal static class TextChecks
             return false;
         }
         if (Lit(9) || !Lit(10) || !Lit(69)) throw new Exception("Text render range");
+        // Find a title parameter.
         string Field(string name) => session.Parameters(session.Graph(seq, id), generator).Single(f => f.Id == name).Value;
+        // Apply a title parameter edit.
         void Set(string name, string value) => session.SetParameter(session.Graph(seq, id), generator, name, -1, value);
         var extent = session.TitleExtent(generator, new(0, 1));
         if (Field("auto_size_in") != "1" || extent.Width <= 0 || extent.Height <= 0 ||
@@ -50,6 +54,7 @@ internal static class TextChecks
         if (Field("auto_size_in") != "1" || session.TitleExtent(generator, new(0, 1)) != small)
             throw new Exception("Resize undo");
         EditHistory.Redo();
+        // Locate the first visible pixel for alignment checks.
         (int X, int Y) FirstPixel(string alignment)
         {
             Set("halign_in", alignment);

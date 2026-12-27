@@ -21,6 +21,7 @@ public sealed unsafe partial class EditorSession
         if (width is < 16 or > 8192 || height is < 16 or > 8192 || ((width | height) & 1) != 0 ||
             divider is not (1 or 2 or 4 or 8) || crf is < 0 or > 51)
             throw new ArgumentException("Invalid proxy parameters");
+        // Pin the native configuration key while writing a proxy default.
         static void Set(ReadOnlySpan<byte> key, int value)
         {
             fixed (byte* name = key)

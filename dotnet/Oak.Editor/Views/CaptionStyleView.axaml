@@ -1,0 +1,8 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.CaptionStyleView"
+        x:DataType="v:DialogHeading" Title="{Binding Title}"
+        Width="450" Height="630" MinWidth="430" MinHeight="280" WindowStartupLocation="CenterOwner">
+  <ScrollViewer x:Name="Scroller">
+    <StackPanel x:Name="Fields" Spacing="10" Margin="16"/>
+  </ScrollViewer>
+</Window>

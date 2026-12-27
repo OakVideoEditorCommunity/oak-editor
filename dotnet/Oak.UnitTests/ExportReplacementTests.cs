@@ -5,8 +5,10 @@ using Xunit;
 public sealed class ExportReplacementTests : IDisposable
 {
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
+    /// <summary>Remove temporary replacement targets.</summary>
     public void Dispose() => directory.Delete(true);
 
+    /// <summary>Bind overwrite approval to the confirmed file.</summary>
     [Fact]
     public void ApprovalOnlyAppliesToTheDisplayedTarget()
     {
@@ -25,6 +27,7 @@ public sealed class ExportReplacementTests : IDisposable
         Assert.Equal(2, directory.GetFileSystemInfos().Length);
     }
 
+    /// <summary>Invalidate confirmation after replacement or removal.</summary>
     [Fact]
     public void ChangedOrMissingFileInvalidatesApproval()
     {
@@ -41,6 +44,7 @@ public sealed class ExportReplacementTests : IDisposable
         Assert.Empty(directory.GetFileSystemInfos());
     }
 
+    /// <summary>Protect newly arrived files and cancelled exports.</summary>
     [Fact]
     public void LateCancellationAndUnapprovedArrivalNeverReplace()
     {

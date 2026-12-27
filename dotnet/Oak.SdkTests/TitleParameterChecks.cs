@@ -25,6 +25,7 @@ internal static class TitleParameterChecks
         ("caption_duration_in", "1.5")
     ];
 
+    /// <summary>Check editable title fields against native metadata.</summary>
     public static void Run(string root)
     {
         Directory.CreateDirectory(root);
@@ -42,6 +43,7 @@ internal static class TitleParameterChecks
             if (addSchema["parameters"]!["properties"]![id] == null) throw new Exception($"title_add omitted {id}");
 
         var fields = tools.Call("title_params", new() { ["clip"] = clip })["params"]!.AsArray();
+        // Find a title field by its identifier.
         JsonObject Field(string id)
         {
             int element = id == "args_in" ? 1 : -1;

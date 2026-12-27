@@ -4,6 +4,7 @@ namespace Oak.Application;
 
 public sealed partial class GenerationClient
 {
+    /// <summary>Follow the Black Forest Labs submission and result protocol.</summary>
     private async Task<byte[]> BflAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         if (r.Video) throw new ArgumentException("BFL supports image generation only");

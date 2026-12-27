@@ -13,6 +13,7 @@ public class RemoteLibraryServiceTests
         public string? Body;
         public HttpStatusCode Status = HttpStatusCode.OK;
         public string Response = "";
+        /// <summary>Capture management service traffic.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -22,6 +23,7 @@ public class RemoteLibraryServiceTests
         }
     }
 
+    /// <summary>Assert the expected asynchronous service error.</summary>
     private static async Task<RemoteLibraryException> FetchFailsAsync(HttpStatusCode status, string body)
     {
         var handler = new StubHandler { Status = status, Response = body };
@@ -32,6 +34,7 @@ public class RemoteLibraryServiceTests
         return ex;
     }
 
+    /// <summary>Canonicalize accepted control-plane addresses.</summary>
     [Theory]
     [InlineData("https://svc.example.com", "https://svc.example.com")]
     [InlineData("https://svc.example.com/", "https://svc.example.com")]
@@ -42,6 +45,7 @@ public class RemoteLibraryServiceTests
     public void NormalizesServiceAddresses(string input, string expected) =>
         Assert.Equal(expected, RemoteLibraryService.NormalizeAddress(input));
 
+    /// <summary>Restrict service URLs to supported forms.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -61,6 +65,7 @@ public class RemoteLibraryServiceTests
         Assert.DoesNotContain("pass", ex.Message);
     }
 
+    /// <summary>Submit credentials to the login route.</summary>
     [Fact]
     public async Task PostsLoginToServiceRoute()
     {
@@ -85,6 +90,7 @@ public class RemoteLibraryServiceTests
         Assert.Equal(2, body.RootElement.EnumerateObject().Count());
     }
 
+    /// <summary>Preserve the administrator's library ordering.</summary>
     [Fact]
     public async Task MultipleLibrariesAreReturnedInServerOrder()
     {
@@ -98,6 +104,7 @@ public class RemoteLibraryServiceTests
         Assert.All(result, library => Assert.Equal("db-secret", library.Password));
     }
 
+    /// <summary>Connect with database credentials returned by the service.</summary>
     [Fact]
     public async Task ReturnedAddressConnectsDirectlyWithServiceIssuedDatabasePassword()
     {
@@ -123,6 +130,7 @@ public class RemoteLibraryServiceTests
         }
     }
 
+    /// <summary>Distinguish authentication failure from service errors.</summary>
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
@@ -130,11 +138,13 @@ public class RemoteLibraryServiceTests
         Assert.Equal(RemoteLibraryFailure.Unauthorized,
             (await FetchFailsAsync(status, "")).Kind);
 
+    /// <summary>Identify temporary maintenance responses.</summary>
     [Fact]
     public async Task MaintenanceMapsToUnavailable() =>
         Assert.Equal(RemoteLibraryFailure.Unavailable,
             (await FetchFailsAsync(HttpStatusCode.ServiceUnavailable, "")).Kind);
 
+    /// <summary>Keep login credentials on the original endpoint.</summary>
     [Theory]
     [InlineData(HttpStatusCode.MovedPermanently)]
     [InlineData(HttpStatusCode.Found)]
@@ -143,11 +153,13 @@ public class RemoteLibraryServiceTests
         Assert.Equal(RemoteLibraryFailure.Redirected,
             (await FetchFailsAsync(status, """{"connection_string":"postgresql://alice@h/db"}""")).Kind);
 
+    /// <summary>Map remaining HTTP failures to rejected requests.</summary>
     [Fact]
     public async Task OtherStatusesMapToRejected() =>
         Assert.Equal(RemoteLibraryFailure.Rejected,
             (await FetchFailsAsync(HttpStatusCode.InternalServerError, "")).Kind);
 
+    /// <summary>Report unusable response structure.</summary>
     [Theory]
     [InlineData("not json")]
     [InlineData("""{"other":1}""")]
@@ -160,6 +172,7 @@ public class RemoteLibraryServiceTests
         Assert.Equal(RemoteLibraryFailure.InvalidResponse,
             (await FetchFailsAsync(HttpStatusCode.OK, body)).Kind);
 
+    /// <summary>Reject unsafe connection metadata.</summary>
     [Theory]
     [InlineData("http://alice@h/db")]
     [InlineData("https://alice@h/db")]
@@ -180,6 +193,7 @@ public class RemoteLibraryServiceTests
         Assert.Equal(RemoteLibraryFailure.InvalidResponse, ex.Kind);
     }
 
+    /// <summary>Avoid ambiguity between returned library names.</summary>
     [Fact]
     public async Task DuplicateDatabaseNamesAreRefused()
     {
@@ -188,11 +202,13 @@ public class RemoteLibraryServiceTests
         Assert.Equal(RemoteLibraryFailure.InvalidResponse, ex.Kind);
     }
 
+    /// <summary>Require an approved database scheme.</summary>
     [Fact]
     public void ValidationRejectsUnexpectedSchemes() =>
         Assert.Throws<RemoteLibraryException>(() =>
             RemoteLibraryService.ValidateConnectionString("http://alice@h/db", "alice"));
 
+    /// <summary>Match the returned database user to the login.</summary>
     [Fact]
     public void ValidationAcceptsOnlyTheRequestedUser()
     {
@@ -206,6 +222,7 @@ public class RemoteLibraryServiceTests
             RemoteLibraryService.ValidateConnectionString("postgres://alice:p@h/db", "alice"));
     }
 
+    /// <summary>Limit plain HTTP warnings to external destinations.</summary>
     [Theory]
     [InlineData("https://svc.example.com", false)]
     [InlineData("http://127.0.0.1", false)]
@@ -223,6 +240,7 @@ public class RemoteLibraryServiceTests
             Task.FromResult(Array.Empty<System.Net.IPAddress>()), default));
     }
 
+    /// <summary>Evaluate all IPs behind a service name.</summary>
     [Fact]
     public async Task WarningChecksEveryResolvedAddress()
     {
@@ -234,6 +252,7 @@ public class RemoteLibraryServiceTests
             (_, _) => Task.FromResult(new[] { local, external }), default));
     }
 
+    /// <summary>Isolate saved credentials by user and service.</summary>
     [Fact]
     public void ServicePasswordKeyIsBoundToAddressAndUsername()
     {
@@ -255,6 +274,7 @@ public class RemoteLibraryServiceTests
         Assert.Throws<ArgumentException>(() => PostgresPasswords.ServiceKey("postgres://u@h/db", "alice"));
     }
 
+    /// <summary>Keep reusable connection metadata separate from secrets.</summary>
     [Fact]
     public void ServiceBookmarkRoundTripsWithoutSecrets()
     {
@@ -278,6 +298,7 @@ public class RemoteLibraryServiceTests
         finally { directory.Delete(true); }
     }
 
+    /// <summary>Restore both the selected database and startup workflow.</summary>
     [Fact]
     public void LibraryStartupModeAndDatabaseRoundTrip()
     {

@@ -11,12 +11,15 @@ internal sealed class Loop : IDisposable
 {
     private readonly VideoFrame[] frames = new VideoFrame[12];
     private readonly FrameStream? stream;
+    /// <summary>Check streaming readiness or immediately accept a predecoded loop.</summary>
     public bool Prepare(int tick) => stream?.Prepare(tick) ?? true;
+    /// <summary>Return a frame together with its upload slot for this presentation tick.</summary>
     public (VideoFrame Frame, int Slot) Next(int tick) => stream is null
         ? (frames[tick % frames.Length], tick % frames.Length)
         : (stream.Next(tick), -1 - tick % 3);
     public readonly int Width, Height;
 
+    /// <summary>Select the test raster and choose live decode or reusable frame storage.</summary>
     public Loop(int fps, bool streaming)
     {
         Width = fps == 30 ? 1920 : 3840;
@@ -43,6 +46,7 @@ internal sealed class Loop : IDisposable
         catch { Dispose(); throw; }
     }
 
+    /// <summary>Release the active streaming or predecoded playback resources.</summary>
     public void Dispose()
     {
         stream?.Dispose();
@@ -54,11 +58,16 @@ internal sealed partial class Playback : Application
 {
     private sealed partial class Gpu : IWaylandSubsurfaceRenderer
     {
+        /// <summary>Attach the GPU presenter to the Wayland surface.</summary>
         [LibraryImport("oakgpu")] private static partial nint gpu_open(nint display, nint surface);
+        /// <summary>Drain the presenter and return its remaining presentation count.</summary>
         [LibraryImport("oakgpu")] private static partial int gpu_close(nint handle);
+        /// <summary>Submit a selected GPU slot to the native presenter.</summary>
         [LibraryImport("oakgpu")] private static partial int gpu_draw(nint handle, int index, nint data, int stride, int w, int h);
         private readonly nint handle;
         private readonly Playback owner;
+        /// <summary>Initialize native presentation using the owning probe’s playback
+        /// configuration.</summary>
         public Gpu(Playback owner, nint display, nint surface)
         {
             this.owner = owner;
@@ -81,8 +90,10 @@ internal sealed partial class Playback : Application
                 throw;
             }
         }
+        /// <summary>Keep the buffer at source resolution independently of window layout.</summary>
         public PixelSize GetBufferSize(PixelSize suggestedSize) => new(clip.Width, clip.Height);
         public bool CommitsSurface => true;
+        /// <summary>Read the current clock tick and submit its matching frame.</summary>
         public unsafe void Draw(PixelSize size)
         {
             int tick = Volatile.Read(ref owner.tick);
@@ -102,6 +113,8 @@ internal sealed partial class Playback : Application
             Interlocked.Increment(ref owner.drawn);
             Volatile.Write(ref owner.completed, tick);
         }
+        /// <summary>Include pending presentations in the final count before tearing down
+        /// playback.</summary>
         public void Dispose()
         {
             try
@@ -121,6 +134,7 @@ internal sealed partial class Playback : Application
     private int active;
     private int opens, closes, presented, drawn, tick, completed = -1;
 
+    /// <summary>Start the timed Wayland playback experiment for the selected source mode.</summary>
     internal static int Run(int rate, int duration, bool streaming, WaylandPlatformOptions wayland)
     {
         if (rate is not (30 or 60) || duration is < 3 or > 7200) return 2;
@@ -132,6 +146,7 @@ internal sealed partial class Playback : Application
         return finished ? status : 1;
     }
 
+    /// <summary>Create the test window and playback surface on the application thread.</summary>
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)

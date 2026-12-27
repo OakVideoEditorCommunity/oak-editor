@@ -35,6 +35,7 @@ internal sealed partial class TimelineView
     internal Action<ulong, long>? AddAt, RecordAt;
 
     // Hit-test the lanes before the individual clip captures a move gesture.
+    /// <summary>Install pointer handling for precision edit tools.</summary>
     private void InitializeTools()
     {
         IPointer? pan = null;
@@ -72,6 +73,7 @@ internal sealed partial class TimelineView
         lanes.PointerCaptureLost += (_, e) => { if (e.Pointer == pan) pan = null; };
     }
 
+    /// <summary>Dispatch the active tool at the interaction point.</summary>
     internal bool ApplyTool(Point point, bool secondary)
     {
         if (ToolKey == Key.Z)
@@ -108,7 +110,7 @@ internal sealed partial class TimelineView
             PrimaryClip = clip.Id;
             PaintSelection();
             Inspect?.Invoke(clip.Id);
-            EditTitle?.Invoke(clip.Id);
+            ActivateClip?.Invoke(clip.Id);
             return true;
         }
         if (ToolKey == Key.T) Transition?.Invoke(clip.Id, point.X < (X(clip.Start) + X(clip.End)) / 2);
@@ -116,6 +118,7 @@ internal sealed partial class TimelineView
         return true;
     }
 
+    /// <summary>Update the current tool and its visual selection.</summary>
     internal bool SelectTool(Key key)
     {
         int index = Array.FindIndex(Tools, t => t.Key == key);
@@ -129,6 +132,7 @@ internal sealed partial class TimelineView
 
 internal sealed partial class Workspace
 {
+    /// <summary>Run the precision command at the current playhead.</summary>
     private void PrecisionAtPlayhead(bool head, bool roll)
     {
         var ids = timeline.Selection();
@@ -137,6 +141,7 @@ internal sealed partial class Workspace
     }
 
     // Keep text input and viewer transport shortcuts independent of the active tool.
+    /// <summary>Resolve keys scoped to timeline editing.</summary>
     private bool TimelineKey(Key key, KeyModifiers mods)
     {
         if (mods == KeyModifiers.None && timeline.SelectTool(key)) return true;

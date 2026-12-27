@@ -7,6 +7,7 @@ internal sealed partial class Workspace
     private readonly RecentProjects? recent = App.Smoke ? null : new(OakPaths.Current.State);
     private readonly MenuItem recentMenu = new() { Header = Labels.Translate("menu.file.open_recent", "Open recent") };
 
+    /// <summary>Rebuild recent project commands from saved entries.</summary>
     private void PopulateRecent()
     {
         recentMenu.Items.Clear();
@@ -25,6 +26,7 @@ internal sealed partial class Workspace
         })));
     }
 
+    /// <summary>Update recent history after opening a project.</summary>
     private void RememberProject(string path)
     {
         try { recent?.Remember(path); PopulateRecent(); }
@@ -32,6 +34,7 @@ internal sealed partial class Workspace
         { Console.Error.WriteLine(ex.Message); }
     }
 
+    /// <summary>Resolve and open a stored project reference.</summary>
     private void OpenRecent(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException(path);
@@ -45,6 +48,7 @@ internal sealed partial class Workspace
 
     private MenuItem? proxyPreview;
 
+    /// <summary>Switch preview use of proxy media.</summary>
     private void ToggleProxyPreview()
     {
         var next = preferences with { UseProxyMedia = !preferences.UseProxyMedia };
@@ -56,6 +60,7 @@ internal sealed partial class Workspace
         finally { if (proxyPreview != null) proxyPreview.IsChecked = preferences.UseProxyMedia; }
     }
 
+    /// <summary>Apply saved preview policy to the viewers.</summary>
     private void ApplyPreviewDefaults(EditorPreferences next)
     {
         bool changed = next.UseProxyMedia != preferences.UseProxyMedia;
@@ -73,23 +78,29 @@ internal sealed partial class Workspace
         ReloadProxy(sourceViewer.Id ?? 0);
     }
 
+    /// <summary>Change proxy use for eligible sources.</summary>
     private void ToggleProxies()
     {
         if (proxyCancel != null) throw new InvalidOperationException(Labels.CancelProxy);
         var ready = document.Sources.Where(s => document.Proxy(s.Id).State == ProxyState.Ready).ToArray();
         if (ready.Length == 0) { Preferences(true); return; }
-        bool enable = ready.Any(s => !document.Proxy(s.Id).Enabled);
+        SetProxies(ready.Any(s => !document.Proxy(s.Id).Enabled));
+    }
+
+    private void SetProxies(bool enable, IReadOnlySet<ulong>? targets = null)
+    {
         EnsureApplied();
         // UseProxies already records a grouped edit. Rebuilding the entire
         // workspace would unload the active viewer and stop its audio.
-        document.UseProxies(enable);
+        document.UseProxies(enable, targets);
         undoItem.IsEnabled = undo.IsEnabled = CanUndo;
         redoItem.IsEnabled = redo.IsEnabled = CanRedo;
         UpdateHistory();
         UpdateProxyButtons();
-        ReloadProxy(sourceViewer.Id ?? ready[0].Id);
+        ReloadProxy(sourceViewer.Id ?? 0);
     }
 
+    /// <summary>Begin caption entry from a menu command.</summary>
     private void StartCaption()
     {
         EnsureCueApplied();

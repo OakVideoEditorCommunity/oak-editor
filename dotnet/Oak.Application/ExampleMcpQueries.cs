@@ -19,6 +19,7 @@ public sealed partial class ProjectDocument
             });
     }
 
+    /// <summary>Dispatch an example-MCP query with the caller’s metadata visibility.</summary>
     private JsonObject ReadExampleMcp(string name, JsonObject args, bool includePrivateMetadata)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -38,12 +39,15 @@ public sealed partial class ProjectDocument
         };
     }
 
+    /// <summary>Require a live sequence for timeline-scoped queries.</summary>
     private Sequence CurrentExampleSequence()
     {
         if (session.CurrentSequence is not ulong id) throw new InvalidOperationException("No active sequence");
         return Sequences.Single(sequence => sequence.Id == id);
     }
 
+    /// <summary>Represent timeline time in the interchange format while handling an absent
+    /// denominator.</summary>
     private static JsonObject ExampleTime(Rational time)
     {
         long denominator = Math.Max(1, time.Denominator);
@@ -55,9 +59,11 @@ public sealed partial class ProjectDocument
         };
     }
 
+    /// <summary>Convert a rational timestamp to seconds for numeric tool fields.</summary>
     private static double ExampleSeconds(Rational time) => time.Denominator > 0
         ? Math.Round(time.Numerator / (double)time.Denominator, 6, MidpointRounding.AwayFromZero) : 0;
 
+    /// <summary>Describe the project subject to the current metadata grant.</summary>
     private JsonObject ExampleProjectInfo(bool includePrivateMetadata)
     {
         ulong? current = session.CurrentSequence;
@@ -91,6 +97,7 @@ public sealed partial class ProjectDocument
         return result;
     }
 
+    /// <summary>Page through imported sources while applying the requested path visibility.</summary>
     internal JsonObject ExampleMedia(bool includePrivateMetadata, int offset = 0, int limit = int.MaxValue)
     {
         var items = new JsonArray();
@@ -122,9 +129,11 @@ public sealed partial class ProjectDocument
         return page;
     }
 
+    /// <summary>Read a page of a specific sequence for the assistant.</summary>
     internal JsonObject AssistantTimeline(ulong sequence, int offset) =>
         ExampleTimeline(new JsonObject { ["sequence"] = Key(sequence) }, offset);
 
+    /// <summary>Describe timeline blocks for the requested sequence and page.</summary>
     private JsonObject ExampleTimeline(JsonObject args, int? offset = null)
     {
         int count = 0;
@@ -195,6 +204,7 @@ public sealed partial class ProjectDocument
         return result;
     }
 
+    /// <summary>Expose sequence markers as time-labelled tool results.</summary>
     private JsonObject ExampleMarkers()
     {
         var markers = new JsonArray();
@@ -208,6 +218,7 @@ public sealed partial class ProjectDocument
         return new JsonObject { ["count"] = markers.Count, ["markers"] = markers };
     }
 
+    /// <summary>Describe effect types that can be addressed by the example tool protocol.</summary>
     private static JsonObject ExampleEffectTypes()
     {
         var effects = new JsonArray();

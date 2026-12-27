@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OakEffects.LayerDialog" Title="{DynamicResource effects.edit_layer}" Width="640" Height="680"
+        MinWidth="420" MinHeight="380" WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+    <TextBlock Classes="heading" Text="{DynamicResource effects.layer_source_contours_keyframes_and_effects}"/>
+    <TextBox Grid.Row="1" x:Name="Source" AcceptsReturn="True" AcceptsTab="True"
+             FontFamily="monospace" FontSize="13" Padding="12" TextWrapping="Wrap"
+             VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+    <TextBlock Grid.Row="2" x:Name="Problem" Foreground="#FFAD9D" TextWrapping="Wrap"/>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="{DynamicResource effects.cancel}" Click="Cancel"/>
+      <Button Content="{DynamicResource effects.apply_changes}" Classes="primary" Click="Apply"/>
+    </StackPanel>
+  </Grid>
+</Window>

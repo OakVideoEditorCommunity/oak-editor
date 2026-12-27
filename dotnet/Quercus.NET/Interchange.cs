@@ -6,8 +6,10 @@ public sealed unsafe partial class EditorSession
     public sealed class ImportResult : IDisposable
     {
         private ProjectHandle? project;
+        /// <summary>Own the imported native project until a session accepts it.</summary>
         internal ImportResult(ProjectHandle project) => this.project = project;
 
+        /// <summary>Consume the imported project once when opening an editor session.</summary>
         public EditorSession Open()
         {
             using var handle = Interlocked.Exchange(ref project, null)
@@ -17,9 +19,11 @@ public sealed unsafe partial class EditorSession
             return new(address, 0);
         }
 
+        /// <summary>Release a result abandoned before opening.</summary>
         public void Dispose() => Interlocked.Exchange(ref project, null)?.Dispose();
     }
 
+    /// <summary>Resolve an absolute path and check its supported interchange suffix.</summary>
     private static string InterchangePath(string path)
     {
         string full = Path.GetFullPath(path);
@@ -28,8 +32,19 @@ public sealed unsafe partial class EditorSession
         return full;
     }
 
+    /// <summary>Import a timeline away from the UI and return a single-use project result.</summary>
     public static Task<ImportResult> ImportTimelineAsync(string source, CancellationToken cancel = default)
     {
+        if (Path.GetExtension(source).Equals(".ove", StringComparison.OrdinalIgnoreCase))
+        {
+            string file = Path.GetFullPath(source);
+            return Task.Run(() =>
+            {
+                using var input = Open(file);
+                cancel.ThrowIfCancellationRequested();
+                return new ImportResult(new ProjectHandle(Native.editor_project(input.session)));
+            }, cancel);
+        }
         string path = InterchangePath(source);
         return Task.Run(() =>
         {
@@ -43,6 +58,30 @@ public sealed unsafe partial class EditorSession
         }, cancel);
     }
 
+    // Consume only a detached loader result. The live project keeps its identity and history.
+    public ulong ImportSequences(ImportResult source, string name, ulong? parent = null)
+    {
+        CheckAccess();
+        using var input = source.Open();
+        var bytes = Utf8.GetBytes(name);
+        fixed (byte* p = bytes)
+        {
+            ulong folder = Native.editor_import_sequences(session, input.session,
+                parent ?? Native.project_root(project), p, (nuint)bytes.Length);
+            if (folder == uint.MaxValue) throw new InvalidDataException("Cannot import sequences into this folder.");
+            return folder;
+        }
+    }
+
+    // The engine follows the clip texture chain, including effects before the sequence.
+    public ulong? NestedSequence(ulong clip)
+    {
+        CheckAccess();
+        ulong id = Native.editor_multicam_connected_sequence(session, clip);
+        return Native.node_id_is_valid(id) != 0 ? id : null;
+    }
+
+    /// <summary>Export an isolated timeline snapshot under the destination replacement policy.</summary>
     public Task ExportTimelineAsync(string destination, CancellationToken cancel = default, ExportReplacement? replacement = null)
     {
         CheckAccess();
@@ -59,6 +98,8 @@ public sealed unsafe partial class EditorSession
         });
     }
 
+    /// <summary>Run native interchange with a project snapshot for export or no project for
+    /// import.</summary>
     private static nint Exchange(string path, ProjectHandle? snapshot, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();

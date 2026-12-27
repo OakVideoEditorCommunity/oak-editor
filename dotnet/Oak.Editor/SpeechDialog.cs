@@ -11,9 +11,11 @@ internal sealed partial class Workspace
     private sealed record SpeechSource(string Label, ulong Viewer, double Start, double Duration,
         ulong? Sequence, double CaptionOffset)
     {
+        /// <summary>Display the transcription source in the selector.</summary>
         public override string ToString() => Label;
     }
 
+    /// <summary>Configure speech analysis and review the resulting segments.</summary>
     private void SpeechDialog()
     {
         if (selected is not { } seq) return;
@@ -24,6 +26,7 @@ internal sealed partial class Workspace
         var speech = SpeechService.Default;
         long openedRevision = project.Revision;
 
+        // Convert source timing to seconds.
         static double Seconds(Rational time) => time.Denominator > 0
             ? (double)time.Numerator / time.Denominator : 0;
         ulong? primary = timeline.PrimaryClip;
@@ -64,12 +67,7 @@ internal sealed partial class Workspace
         var error = new TextBlock { Tag = "speech-error", Foreground = Brushes.Orange, TextWrapping = TextWrapping.Wrap };
         var search = new TextBox { Tag = "speech-search", PlaceholderText = Labels.Translate("ui.SpeechDialog.search_transcript_text_or_time", "Search transcript text or time") };
         var rows = new ListBox { Tag = "speech-results", Height = 230 };
-        var dialog = new Window
-        {
-            Tag = "speech-dialog", Title = Labels.Translate("ui.SpeechDialog.local_speech_transcription", "Local Speech Transcription"),
-            Width = 720, SizeToContent = SizeToContent.Height, MaxHeight = Math.Max(420, Bounds.Height - 40),
-            Background = Panels.Surface, WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var dialog = new Oak.Views.SpeechView { DataContext = new Oak.Views.DialogHeading(Labels.Translate("ui.SpeechDialog.local_speech_transcription", "Local Speech Transcription")), Tag = "speech-dialog", MaxHeight = Math.Max(420, Bounds.Height - 40), Background = Panels.Surface };
 
         bool busy = false, closed = false;
         int runVersion = 0;
@@ -79,27 +77,34 @@ internal sealed partial class Workspace
         long transcriptRevision = project.Revision;
         string transcriptLanguage = "und";
 
+        // Check project, sequence and revision after asynchronous work.
         bool Current(long revision) => ReferenceEquals(document, project) && selected?.Id == seq.Id && project.Revision == revision;
+        // Validate the target before applying transcript edits.
         void Check(long revision)
         {
             if (!Current(revision)) throw new InvalidOperationException(Labels.Translate("ui.SpeechDialog.the_project_or_active_sequence_changed", "The project or active sequence changed; reopen Speech Transcription."));
         }
+        // Require the displayed transcript to match its source.
         bool ActiveTranscript() => transcriptSource is { } origin &&
             source.SelectedItem is SpeechSource choice && choice == origin;
 
+        // Format a segment timestamp.
         static string Stamp(double seconds)
         {
             var time = TimeSpan.FromSeconds(seconds);
             return string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}.{3:000}",
                 (int)time.TotalHours, time.Minutes, time.Seconds, time.Milliseconds);
         }
+        // Display the recognized text beside its start and end times.
         static string Label(SpeechSegment segment) => $"{Stamp(segment.Start)} – {Stamp(segment.End)}  {segment.Text}";
+        // Convert segment timing to sequence frames.
         long Frame(double seconds)
         {
             if (!double.IsFinite(seconds) || seconds < 0) throw new InvalidDataException(Labels.Translate("ui.SpeechDialog.the_transcript_contains_invalid_timing", "The transcript contains invalid timing."));
             return checked((long)Math.Round(seconds * seq.FrameRate.Numerator / seq.FrameRate.Denominator,
                 MidpointRounding.AwayFromZero));
         }
+        // Filter recognized segments by search text.
         void Filter()
         {
             string query = search.Text?.Trim() ?? "";
@@ -114,6 +119,7 @@ internal sealed partial class Workspace
         bool configuring = false;
         Control setup = null!;
         setup = SpeechSetup(dialog, downloading => { configuring = downloading; Sync(); }, Sync);
+        // Update available actions as transcription state changes.
         void Sync()
         {
             bool ready = speech.Ready;
@@ -127,6 +133,7 @@ internal sealed partial class Workspace
         }
 
         // Start transcription on the UI thread: ProjectDocument mixing belongs to it.
+        // Run speech analysis for the chosen source.
         async Task Run(string message, Func<CancellationToken, IProgress<double>, Task> work)
         {
             if (busy || closed) return;
@@ -251,21 +258,15 @@ internal sealed partial class Workspace
         };
         close.Click += (_, _) => dialog.Close();
         dialog.Closed += (_, _) => { closed = true; operation?.Cancel(); };
-        dialog.Content = new ScrollViewer
-        {
-            Margin = new Thickness(16),
-            Content = new StackPanel
-            {
-                Spacing = 10,
-                Children =
-                {
-                    setup,
-                    Field(Labels.Translate("ui.SpeechDialog.language", "Language"), language),
-                    Field(Labels.Translate("ui.SpeechDialog.audio_source", "Audio source"), source),
-                    Row(transcribe, generate, cancelWork, close), bar, note, error, search, rows
-                }
-            }
-        };
+        dialog.Fields.Children.Insert(0, setup);
+        dialog.Fields.Children.Insert(1, Field(Labels.Translate("ui.SpeechDialog.language", "Language"), language));
+        dialog.Fields.Children.Insert(2, Field(Labels.Translate("ui.SpeechDialog.audio_source", "Audio source"), source));
+        dialog.Fields.Children.Insert(3, Row(transcribe, generate, cancelWork, close));
+        dialog.Fields.Children.Insert(4, bar);
+        dialog.Fields.Children.Insert(5, note);
+        dialog.Fields.Children.Insert(6, error);
+        dialog.Fields.Children.Insert(7, search);
+        dialog.Fields.Children.Insert(8, rows);
         Sync();
         _ = dialog.ShowDialog(this);
     }

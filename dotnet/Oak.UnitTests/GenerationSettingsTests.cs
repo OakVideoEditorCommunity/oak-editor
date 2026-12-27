@@ -8,17 +8,20 @@ public sealed class GenerationSettingsTests : IDisposable
     private readonly OakPaths paths;
     private string SettingsFile => Path.Combine(paths.Config, GenerationStore.FileName);
 
+    /// <summary>Create private temporary generation settings.</summary>
     public GenerationSettingsTests()
     {
         paths = new(root, Path.Combine(root, "config"), Path.Combine(root, "data"),
             Path.Combine(root, "state"), Path.Combine(root, "cache"), Path.Combine(root, "preview"));
     }
 
+    /// <summary>Clean up settings and workflow fixtures.</summary>
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Write a local workflow for profile validation.</summary>
     private string WriteWorkflow(string text, string name = "workflow.json")
     {
         Directory.CreateDirectory(root);
@@ -27,6 +30,7 @@ public sealed class GenerationSettingsTests : IDisposable
         return path;
     }
 
+    /// <summary>Build a valid provider profile.</summary>
     private static GenerationProfile Profile(string provider = "openai",
         string url = "https://api.example.invalid/v1", string model = "fixture-model",
         string key = "fixture-secret", string workflow = "") =>
@@ -47,6 +51,7 @@ public sealed class GenerationSettingsTests : IDisposable
         }
         """;
 
+    /// <summary>Preserve custom templates across recovery and restart.</summary>
     [Fact]
     public void CustomTemplatesSurviveRestartAndFailedUpdates()
     {
@@ -59,6 +64,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal(settings, GenerationStore.Load(paths));
     }
 
+    /// <summary>Check private atomic storage of both profiles.</summary>
     [Fact]
     public void RoundTripsProfilesAtomicallyWithOwnerOnlyPermissions()
     {
@@ -75,6 +81,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.DoesNotContain("video-secret", settings.Image!.ToString());
     }
 
+    /// <summary>Restore disabled adapters without configuration.</summary>
     [Fact]
     public void DisabledProfilesRoundTripAsNull()
     {
@@ -87,6 +94,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal(new GenerationSettings(null, null), GenerationStore.Load(paths));
     }
 
+    /// <summary>Invalidate credentials when the service identity changes.</summary>
     [Fact]
     public void ChangingEndpointOrProviderDropsSavedKey()
     {
@@ -117,6 +125,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal("new-secret", GenerationStore.Load(paths).Image!.ApiKey);
     }
 
+    /// <summary>Keep untouched profile credentials on incremental saves.</summary>
     [Fact]
     public void SequentialSetupSavesKeepUnchangedProfilesAndKeys()
     {
@@ -140,6 +149,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal("video-secret", afterVideo.Video!.ApiKey);
     }
 
+    /// <summary>Discard a credential with mismatched service metadata.</summary>
     [Fact]
     public void TamperedKeyBindingIsIgnoredOnLoad()
     {
@@ -150,6 +160,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal("", GenerationStore.Load(paths).Image!.ApiKey);
     }
 
+    /// <summary>Validate before replacing the last usable file.</summary>
     [Theory]
     [InlineData("openai", "http://example.invalid/v1", "model")]
     [InlineData("openai", "https://user:pass@example.invalid/v1", "model")]
@@ -171,6 +182,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Empty(Directory.GetFiles(paths.Config, "*.tmp"));
     }
 
+    /// <summary>Allow versioned service paths on supported transports.</summary>
     [Theory]
     [InlineData("openai", "http://127.0.0.1:11434/v1", "model")]
     [InlineData("openai", "http://localhost:11434/v1/", "model")]
@@ -185,6 +197,7 @@ public sealed class GenerationSettingsTests : IDisposable
         Assert.Equal(settings.Image, GenerationStore.Load(paths).Image);
     }
 
+    /// <summary>Respect provider-specific service root conventions.</summary>
     [Fact]
     public void ValidatesProviderSpecificVideoRootsAndComfyServerRoot()
     {
@@ -205,12 +218,14 @@ public sealed class GenerationSettingsTests : IDisposable
             Profile("openai", "https://api.example.invalid/v1", "model", "bad key"), video: false));
     }
 
+    /// <summary>Reload the saved profile for comparison.</summary>
     private GenerationProfile RoundTrip(GenerationProfile profile, bool video)
     {
         GenerationStore.Save(paths, video ? new(null, profile) : new(profile, null));
         return (video ? GenerationStore.Load(paths).Video : GenerationStore.Load(paths).Image)!;
     }
 
+    /// <summary>Check workflow availability and substitutions before use.</summary>
     [Fact]
     public void ValidatesComfyWorkflowPlaceholdersAndFile()
     {
@@ -249,6 +264,7 @@ public sealed class GenerationSettingsTests : IDisposable
             Profile("openai", "https://api.example.invalid/v1", "model", "", quoted), null)));
     }
 
+    /// <summary>Disable generation when stored settings cannot be read.</summary>
     [Fact]
     public void InvalidStoredFileLoadsAsDisabledProfiles()
     {

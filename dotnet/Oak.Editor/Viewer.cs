@@ -27,6 +27,7 @@ internal sealed partial class Viewer : DockPanel
     private readonly Slider seek = new() { Minimum = 0, Maximum = 0, IsEnabled = false, Focusable = false, Height = 22 };
     private bool seekUpdating;
 
+    /// <summary>Keep transport time readouts in a consistent font and color.</summary>
     private static TextBlock TimeLabel(string name, IBrush brush)
     {
         var text = new TextBlock { FontFamily = new FontFamily("Noto Sans Mono"), FontSize = 12,
@@ -41,6 +42,7 @@ internal sealed partial class Viewer : DockPanel
     private readonly ComboBox views = new() { ItemsSource = Labels.Views, SelectedIndex = 0 };
     private readonly ComboBox zoom = new() { ItemsSource = new[] { Labels.Translate("viewer.context.zoom_fit", "Fit"), "1:1" }, SelectedIndex = 0 };
     internal int ScopeSamples => scope.Samples;
+    /// <summary>Switch the preview mode through the same selection path as the viewer controls.</summary>
     internal void SelectView(int mode) => views.SelectedIndex = mode;
     private long totalSamples;
     private readonly Action<string> report;
@@ -57,6 +59,8 @@ internal sealed partial class Viewer : DockPanel
     private long retrySharedAt;
     private readonly object imageLock = new();
 
+    /// <summary>Swap the displayed picture under the image lock and close a displaced external image unless
+    /// it is reused.</summary>
     private void Publish(Picture? next)
     {
         lock (imageLock)
@@ -76,12 +80,14 @@ internal sealed partial class Viewer : DockPanel
     private double displayScale = 1;
     internal int PreviewSamples => width * height;
 
+    /// <summary>Read the current display scale for pixel-to-layout conversion.</summary>
     private double RenderScale()
     {
         double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         return double.IsFinite(scaling) && scaling > 0 ? scaling : 1;
     }
 
+    /// <summary>Recompute the presentation plane after a scale or raster change.</summary>
     private void UpdatePlaneGeometry()
     {
         displayScale = RenderScale();
@@ -92,6 +98,7 @@ internal sealed partial class Viewer : DockPanel
             width > 0 ? width : W, height > 0 ? height : H, displayScale);
     }
 
+    /// <summary>Detach the plane before reparenting it between fit and native-size containers.</summary>
     private void SetZoom()
     {
         fit.Child = null;
@@ -114,11 +121,14 @@ internal sealed partial class Viewer : DockPanel
     internal long PresentedTag => Volatile.Read(ref presented);
     internal long RequestedTag => tag;
     internal bool Presented => Displayed && Volatile.Read(ref presented) == tag;
+    /// <summary>Ask the presentation backend for a video frame callback.</summary>
     internal void RequestFeedback() => plane.RequestVideoFrame();
     internal event Action<long>? PositionChanged;
     internal long Position => position;
     public bool Displayed => image?.Tag == tag && ReferenceEquals(image, Volatile.Read(ref shown));
 
+    /// <summary>Connect a viewer’s presentation surface and transport controls to the shared playback
+    /// clock.</summary>
     public Viewer(PreviewTransport transport, string label, Action<string> report, bool scopes = false, Action<Point>? gridClick = null)
     {
         // Keep the viewing surround neutral across workspace themes.
@@ -236,6 +246,7 @@ internal sealed partial class Viewer : DockPanel
         Children.Add(screen);
     }
 
+    /// <summary>Refresh transport colors while preserving the primary playback action.</summary>
     internal void ApplyTheme()
     {
         foreach (var button in transportButtons)
@@ -260,6 +271,8 @@ internal sealed partial class Viewer : DockPanel
         }
     }
 
+    /// <summary>Center the multicam composite in the fixed grid and assign it a new presentation
+    /// tag.</summary>
     internal void ShowGrid(DisplayFrame grid)
     {
         Publish(new Picture(++tag, PreviewSurface.Center(grid)));
@@ -267,6 +280,7 @@ internal sealed partial class Viewer : DockPanel
         plane.RequestFrame();
     }
 
+    /// <summary>Bind the displayed transport symbol to a descriptive hint and click action.</summary>
     private static Button TransportButton(string label, string hint, Action action)
     {
         var button = new Button
@@ -281,6 +295,8 @@ internal sealed partial class Viewer : DockPanel
         return button;
     }
 
+    /// <summary>Retire preview work, overlays and transport ownership before releasing the current
+    /// source.</summary>
     public void Clear()
     {
         DiscardUpcoming();
@@ -308,6 +324,8 @@ internal sealed partial class Viewer : DockPanel
         Publish(null);
     }
 
+    /// <summary>Bind the source dimensions, rate and duration and prepare the initial viewer
+    /// position.</summary>
     public void Load(ProjectDocument project, ulong id, int w, int h, Rational fps, Rational length, bool audio, (int, int)? proxy = null)
     {
         long initial = id == Id ? position : 0;
@@ -345,8 +363,10 @@ internal sealed partial class Viewer : DockPanel
         Seek(initial);
     }
 
+    /// <summary>Stop playback only if this viewer owns the transport.</summary>
     internal void Pause() => transport.Stop(this);
 
+    /// <summary>Stop the shared transport and request a new frame with a fresh FPS baseline.</summary>
     public void Seek(long frame)
     {
         ResetPresentationFps();
@@ -354,6 +374,8 @@ internal sealed partial class Viewer : DockPanel
         Request(frame);
     }
 
+    /// <summary>Invalidate lookahead and timing samples whenever the viewer enters or leaves
+    /// playback.</summary>
     internal void Playing(bool active)
     {
         ResetPresentationFps();
@@ -371,17 +393,23 @@ internal sealed partial class Viewer : DockPanel
         Avalonia.Automation.AutomationProperties.SetName(play, hint);
     }
 
+    /// <summary>Expose the same buttons to menu actions so enabled state stays consistent.</summary>
     internal IEnumerable<(string Label, Button Control)> TransportCommands() =>
         [(Labels.Play + " / " + Labels.Pause, play), (Labels.First, first), (Labels.Previous, previous),
             (Labels.Next, next), (Labels.Last, final)];
 
+    /// <summary>Route keyboard playback through the button’s click handler.</summary>
     internal void ClickPlay() => play.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
     private (long First, long End)? sourceRange;
 
+    /// <summary>Convert marks only for the matching source, limiting the result to the available target
+    /// frames.</summary>
     internal (long Offset, long Length)? SourceSelection(ulong source, Rational target, long sourceLength) =>
         source == Id && sourceRange is { } r ? FrameTime.SourceRange(r.First, r.End, rate, target, sourceLength) : null;
 
+    /// <summary>Edit the source marks using an exclusive end even when the last displayed frame is
+    /// selected.</summary>
     internal void MarkSource(bool? first, bool reset = false)
     {
         if (!play.IsEnabled) return;
@@ -399,6 +427,7 @@ internal sealed partial class Viewer : DockPanel
             : Timecode.Format(last + 1, rate);
     }
 
+    /// <summary>Play or navigate the marked source interval when one exists.</summary>
     internal void SourceRangeCommand(Key key)
     {
         if (sourceRange is { } range)
@@ -409,6 +438,7 @@ internal sealed partial class Viewer : DockPanel
         else if (key == Key.Space) TransportKey(Key.L);
     }
 
+    /// <summary>Consume transport keys only when this viewer can play.</summary>
     internal bool TransportKey(Key key)
     {
         if (!play.IsEnabled) return false;
@@ -427,6 +457,7 @@ internal sealed partial class Viewer : DockPanel
         return true;
     }
 
+    /// <summary>Toggle ownership of the shared clock for the loaded document.</summary>
     private void TogglePlay()
     {
         if (document == null || Id is not ulong id || !play.IsEnabled) return;
@@ -437,6 +468,7 @@ internal sealed partial class Viewer : DockPanel
 
     internal bool LoopPlayback { get; set; }
 
+    /// <summary>Start a bounded playback pass whose end is the first excluded frame.</summary>
     internal void PlayRange(long firstFrame, long exclusiveEnd)
     {
         if (document == null || Id is not ulong id || !play.IsEnabled) return;
@@ -447,6 +479,8 @@ internal sealed partial class Viewer : DockPanel
         transport.Start(this, document, id, firstFrame, rate, end, hasAudio, report, loopFrame: firstFrame);
     }
 
+    /// <summary>Resume at a precise audio sample while retaining the displayed video frame and optional
+    /// bounds.</summary>
     internal void ResumeAt(long frame, long sample, PreviewTransport.Bounds? range = null)
     {
         if (document == null || Id is not ulong id || !play.IsEnabled) return;
@@ -455,6 +489,8 @@ internal sealed partial class Viewer : DockPanel
             hasAudio, report, sample, range?.LoopFrame ?? 0);
     }
 
+    /// <summary>Skip overdue intermediate requests while the previous render is still
+    /// outstanding.</summary>
     internal void Tick(long frame)
     {
         SamplePresentationFps();
@@ -463,6 +499,8 @@ internal sealed partial class Viewer : DockPanel
 
     // Replacing the image at the current time must not seek, reset the
     // insertion boundary, reschedule timeline edits or stop the audio clock.
+    /// <summary>Invalidate the current picture even when a live parameter edit has not advanced the
+    /// document revision.</summary>
     internal void Redraw()
     {
         // An in-progress grading gesture can change the rendered image
@@ -471,6 +509,8 @@ internal sealed partial class Viewer : DockPanel
         Request(position, notify: false);
     }
 
+    /// <summary>Supersede the previous render and give the new position a distinct presentation
+    /// tag.</summary>
     private void Request(long frame, bool notify = true)
     {
         if (document == null || Id is not ulong id) return;
@@ -493,11 +533,17 @@ internal sealed partial class Viewer : DockPanel
     }
 
     // Only presenters that can track all readers opt into buffer reuse.
+    /// <summary>Let the platform offer a reusable CPU destination for playback.</summary>
     partial void RentPlaybackBuffer(ref float[]? buffer);
+    /// <summary>Return an unused CPU destination to the platform pool.</summary>
     partial void ReturnPlaybackBuffer(float[] buffer);
+    /// <summary>Retire platform buffers after the raster or source changes.</summary>
     partial void ClearPlaybackBuffers();
+    /// <summary>Allow the backend to retain the current playback storage for reuse.</summary>
     partial void RememberPlaybackBuffer(DisplayFrame frame);
 
+    /// <summary>Choose cached, shared or CPU rendering and publish only a current result. Retire unclaimed
+    /// buffers on every exit.</summary>
     private async Task DrawAsync(ProjectDocument project, ulong id, CancellationTokenSource cancel)
     {
         float[]? buffer = null;
@@ -514,6 +560,8 @@ internal sealed partial class Viewer : DockPanel
             if (reuse && !share) RentPlaybackBuffer(ref buffer);
             var frame = share ? await PlaybackFrame(project, id, time, cancel.Token)
                               : await Preview(project, id, time, cancel.Token, buffer);
+            // Until Publish takes ownership, every early return must release the native
+            // image through finally. A cancelled render can still deliver a valid handle.
             pendingImage = frame.External;
             if (share && pendingImage == null)
             {

@@ -9,6 +9,7 @@ public sealed record Multicam(ulong Clip, ulong Node, ulong SourceSequence, int 
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Return the source’s embedded timecode when present.</summary>
     public Rational? SourceTimecode(ulong id)
     {
         CheckAccess();
@@ -16,6 +17,7 @@ public sealed unsafe partial class EditorSession
         return Native.footage_source_start_time(project, id, &value) != 0 ? value : null;
     }
 
+    /// <summary>Resolve the active camera and available angles at a sequence time.</summary>
     public Multicam? CameraAt(ulong sequence, Rational time)
     {
         CheckAccess();
@@ -42,6 +44,7 @@ public sealed unsafe partial class EditorSession
         return new(clip, state.multicam, state.sequence, state.current_source, rows, columns, angles) { HostSequence = sequence };
     }
 
+    /// <summary>Create a synchronized camera host using supplied sources and offsets.</summary>
     public ulong CreateMulticam(Sequence? format, ReadOnlySpan<ulong> footage, string name, double[]? offsets = null)
     {
         CheckAccess();
@@ -81,6 +84,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Place a camera group in an existing sequence.</summary>
     public ulong CreateMulticam(ulong host, ReadOnlySpan<ulong> footage, string name, double[]? offsets = null)
     {
         CheckAccess();
@@ -109,6 +113,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Switch the selected camera with optional linked cutting.</summary>
     public void SwitchAngle(ulong sequence, Rational time, int index, bool cut)
     {
         var camera = CameraAt(sequence, time) ?? throw new InvalidOperationException("Missing camera clip");

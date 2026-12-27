@@ -16,6 +16,7 @@ public sealed class GenerationComfyTests
     {
         public List<Captured> Requests { get; } = [];
 
+        /// <summary>Capture workflow service requests.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -33,31 +34,37 @@ public sealed class GenerationComfyTests
     {
         public string Path { get; }
 
+        /// <summary>Create a temporary generation workflow.</summary>
         public WorkflowFixture(string json)
         {
             Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"oak-comfy-{Guid.NewGuid():N}.json");
             File.WriteAllText(Path, json);
         }
 
+        /// <summary>Remove the fixture workflow.</summary>
         public void Dispose()
         {
             if (File.Exists(Path)) File.Delete(Path);
         }
     }
 
+    /// <summary>Return job metadata from the simulated server.</summary>
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    /// <summary>Serve the generated asset.</summary>
     private static HttpResponseMessage BytesResponse(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes)
     };
 
+    /// <summary>Configure a local workflow profile.</summary>
     private static GenerationProfile Profile(string workflow) =>
         new("comfyui", "http://127.0.0.1:8188", "", "fixture-secret", workflow);
 
+    /// <summary>Check typed substitution and the reference upload lifecycle.</summary>
     [Fact]
     public async Task ComfySubstitutesJsonValuesUploadsReferenceAndDownloadsOutput()
     {
@@ -118,6 +125,7 @@ public sealed class GenerationComfyTests
         Assert.DoesNotContain("fixture-secret", queued.ToJsonString());
     }
 
+    /// <summary>Poll video history through binary result delivery.</summary>
     [Fact]
     public async Task ComfyVideoPollsHistoryAndReturnsGifBytes()
     {
@@ -153,6 +161,7 @@ public sealed class GenerationComfyTests
         Assert.Equal(4, body["prompt"]!["1"]!["inputs"]!["seconds"]!.GetValue<int>());
     }
 
+    /// <summary>Validate server IDs before building polling paths.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("../other")]
@@ -172,6 +181,7 @@ public sealed class GenerationComfyTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Constrain output paths before requesting bytes.</summary>
     [Theory]
     [InlineData("../secret.png", "")]
     [InlineData("result.png", "../secret")]
@@ -208,6 +218,7 @@ public sealed class GenerationComfyTests
         Assert.DoesNotContain(handler.Requests, call => call.Url.Contains("/view?", StringComparison.Ordinal));
     }
 
+    /// <summary>Require a referenced image before submitting a dependent workflow.</summary>
     [Fact]
     public async Task ComfyImagePlaceholderRequiresReferenceBeforeNetworkTraffic()
     {

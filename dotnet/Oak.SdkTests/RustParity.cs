@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 // Compare working RGB before the editor's display transform with oak-cli PPM.
 internal static class RustParity
 {
+    /// <summary>Compare fixture behavior with the Rust editor path.</summary>
     public static unsafe void Run(string directory, bool mixEdits = false)
     {
         string file = Path.Combine(directory, "剪辑.ove");
@@ -19,6 +20,7 @@ internal static class RustParity
                 {
                     var clips = edit.Tracks(seq).Single(t => t.Media == TrackMedia.Audio && t.Index == 0)
                         .Blocks.Where(b => b.IsClip).ToArray();
+                    // Resolve a lane for timeline comparisons.
                     AudioChain Lane(int i) => edit.AudioEffects(seq, clips[i].Id);
                     edit.ClipGainKey(Lane(0), new(1, 10), .25, CurveMode.Hold);
                     edit.ClipGainKey(Lane(0), new(3, 10), .75, CurveMode.Hold);

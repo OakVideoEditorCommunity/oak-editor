@@ -6,6 +6,7 @@ public sealed class PreviewWhiteTests
 {
     // Quercus encodes linear ACEScg white at 203 cd/m² on a PQ surface.
     // The 10,000 nit endpoint should survive picking and text round-trip.
+    /// <summary>Check the reference white value shared with the native renderer.</summary>
     [Theory]
     [InlineData(false, 1, 1)]
     [InlineData(true, 0.58068888, 1)]

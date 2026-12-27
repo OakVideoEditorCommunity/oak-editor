@@ -24,12 +24,15 @@ public sealed class EffectHandles
     /// <summary>True for polygons whose last vertex connects back to the first.</summary>
     public bool Closed { get; }
 
+    /// <summary>Select crop or transform geometry for the legacy two-mode caller.</summary>
     public EffectHandles(bool crop, int width, int height, IReadOnlyDictionary<string, string> values)
         : this(crop ? "crop" : "transform", width, height, values) { }
 
+    /// <summary>Rebuild handle geometry from edited values using the current coordinate system.</summary>
     public EffectHandles Repositioned(IReadOnlyDictionary<string, string> values) =>
         new(kind, width, height, values, source);
 
+    /// <summary>Interpret the node’s fields in sequence space for hit testing and dragging.</summary>
     public EffectHandles(string kind, int width, int height, IReadOnlyDictionary<string, string> values,
         (int Width, int Height)? source = null)
     {
@@ -56,7 +59,9 @@ public sealed class EffectHandles
         extent = (source?.Width ?? width, source?.Height ?? height);
         this.width = width;
         this.height = height;
+        // Constrain a crop side to its normalized range.
         double Side(string key) => Math.Clamp(Number(values.GetValueOrDefault(key), 0), 0, 1);
+        // Read paired components with a fallback for missing coordinates.
         (double, double) Pair(string key, double fallback)
         {
             var parts = values.GetValueOrDefault(key)?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -122,6 +127,8 @@ public sealed class EffectHandles
 
     // Corner pins store offsets relative to their own corner. All other
     // point controls store offsets from the centre of the sequence.
+    /// <summary>Compute the displacement needed to align the selected position field with the canvas
+    /// center.</summary>
     public static (double X, double Y) CenterOffset(string field, int width, int height) => field switch
     {
         "top_left_in" => (width / 2d, height / 2d),
@@ -132,6 +139,7 @@ public sealed class EffectHandles
     };
 
     // Mask stores a contiguous vertex list points_in[0] .. points_in[N-1].
+    /// <summary>Identify the available mask coordinates in the parameter set.</summary>
     private static string[] MaskFields(IReadOnlyDictionary<string, string> values)
     {
         int count = 0;
@@ -139,10 +147,12 @@ public sealed class EffectHandles
         return count < 3 ? [] : Enumerable.Range(0, count).Select(i => $"points_in[{i}]").ToArray();
     }
 
+    /// <summary>Keep malformed or nonfinite field text out of handle geometry.</summary>
     private static double Number(string? text, double fallback) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) && double.IsFinite(n)
             ? n : fallback;
 
+    /// <summary>Calculate a set of parameter replacements from the initial drag position.</summary>
     public IReadOnlyDictionary<string, string> Drag(int index, double dx, double dy)
     {
         if ((uint)index >= Points.Count) throw new ArgumentOutOfRangeException(nameof(index));
@@ -167,6 +177,7 @@ public sealed class EffectHandles
         var (x, y) = Directions[index];
         if (crop)
         {
+            // Limit a moving crop edge relative to the opposite edge.
             void Change(string key, double initial, double delta, double opposite)
             {
                 if (delta == 0) return;

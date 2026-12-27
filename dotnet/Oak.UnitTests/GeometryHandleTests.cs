@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class GeometryHandleTests
 {
+    /// <summary>Preserve the fixed corner during absolute resizing.</summary>
     [Theory]
     [InlineData("text3")]
     [InlineData("text2")]
@@ -22,6 +23,7 @@ public sealed class GeometryHandleTests
         Assert.Empty(h.Drag(3, 0, 5));
     }
 
+    /// <summary>Keep native still dimensions as the scale basis.</summary>
     [Fact]
     public void StillTransformMaintainsNativeBasisAfterPreviewDrag()
     {
@@ -32,6 +34,7 @@ public sealed class GeometryHandleTests
         Assert.Equal((175d, 80d), h.Repositioned(resize).Points[4]);
     }
 
+    /// <summary>Interpret point positions in sequence coordinates.</summary>
     [Theory]
     [InlineData("swirl", "pos_in")]
     [InlineData("position", "offset_in")]
@@ -46,6 +49,7 @@ public sealed class GeometryHandleTests
         Assert.Equal("4 -1", h.Drag(h.Points.Count - 1, 2, -4)[field]);
     }
 
+    /// <summary>Use a separate local origin for each pin.</summary>
     [Theory]
     [InlineData(0, "top_left_in")]
     [InlineData(1, "top_right_in")]
@@ -59,6 +63,7 @@ public sealed class GeometryHandleTests
         Assert.Equal((100.5, 50.5), h.Repositioned(h.Drag(index, target.X, target.Y)).Points[index]);
     }
 
+    /// <summary>Resize the checker pattern around a fixed origin.</summary>
     [Fact]
     public void CheckerSizeChangesWithoutMovingOrigin()
     {

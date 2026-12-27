@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class WaveformTests
 {
+    /// <summary>Limit the envelope to real samples without smoothing away peaks.</summary>
     [Fact]
     public void EnvelopeClipsToSourceAndPreservesPeaks()
     {
@@ -16,6 +17,7 @@ public sealed class WaveformTests
         Assert.Equal(default, w.Range(double.NaN, 0));
     }
 
+    /// <summary>Translate the requested interval into source coordinates.</summary>
     [Theory]
     [InlineData(false, 2, 5)]
     [InlineData(true, 2, 11)]
@@ -23,6 +25,7 @@ public sealed class WaveformTests
     public void SourceMapping(bool backwards, double speed, double expected) =>
         Assert.Equal(expected, new AudioSource("clip", 3, 10, speed, backwards).Time(1));
 
+    /// <summary>Validate waveform requests before dispatch.</summary>
     [Fact]
     public void RejectInvalidRequestsBeforeSubmission()
     {
@@ -31,6 +34,7 @@ public sealed class WaveformTests
         Assert.Throws<OperationCanceledException>(() => Waveform.Extract("clip", cancel: new(true)));
     }
 
+    /// <summary>Preserve usable partial audio while rejecting invalid inputs.</summary>
     [Fact]
     public void SyncRejectsInvalidSourcesAndPreservesPartialWindow()
     {
@@ -43,6 +47,7 @@ public sealed class WaveformTests
         Assert.Throws<OperationCanceledException>(() => Synchronization.Envelope(source, wave, new(true)));
     }
 
+    /// <summary>Require enough sources and stop promptly on cancellation.</summary>
     [Fact]
     public void SyncNeedsTwoUsableSourcesAndHonoursCancellation()
     {
@@ -56,6 +61,7 @@ public sealed class WaveformTests
         Assert.Throws<OperationCanceledException>(() => Synchronization.Align(pair, _ => [1], false, new(true)));
     }
 
+    /// <summary>Identify failed inputs without retrying after cancellation.</summary>
     [Fact]
     public void CameraFailuresIdentifyTheSourceAndCancellationStopsFallback()
     {
@@ -63,6 +69,7 @@ public sealed class WaveformTests
             new(2, "second.mov", 1, 1, new(30,1), new(1,1), true)];
         Assert.Throws<ArgumentException>(() => Synchronization.CameraAudio(pair, default, [1]));
         var seen = new List<(int, int)>();
+        // Provide audio data to the synchronization fixture.
         double[] Read(int index, int stream)
         {
             seen.Add((index, stream));

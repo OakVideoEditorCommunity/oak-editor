@@ -4,6 +4,7 @@ namespace Oak.Application;
 
 public sealed partial class GenerationClient
 {
+    /// <summary>Traverse the configured response selector one component at a time.</summary>
     private static string ReadField(JsonNode? node, string selector)
     {
         foreach (string key in selector.Split('.'))
@@ -23,10 +24,12 @@ public sealed partial class GenerationClient
         throw new InvalidDataException("Missing generation response field");
     }
 
+    /// <summary>Submit the expanded payload and poll when required before retrieving the result.</summary>
     private async Task<byte[]> AdaptAsync(GenerationProfile p, GenerationRequest r,
         GenerationAdapter adapter, CancellationToken cancel)
     {
         string? id = null;
+        // Map placeholders to typed request values.
         JsonNode? Resolve(string token) => token switch
         {
             "{{prompt}}" => r.Prompt,
@@ -41,6 +44,7 @@ public sealed partial class GenerationClient
             _ => throw new InvalidDataException("Unknown adapter placeholder")
         };
 
+        // Send one adapter request with its configured headers.
         async Task<byte[]> Call(string route, JsonObject? body)
         {
             using var request = Request(p with { ApiKey = "" }, body == null ? HttpMethod.Get : HttpMethod.Post, route);

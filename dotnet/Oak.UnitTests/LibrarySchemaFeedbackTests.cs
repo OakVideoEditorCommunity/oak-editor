@@ -9,6 +9,7 @@ public sealed class LibrarySchemaFeedbackTests
     private const string Key = "ui.LibraryCommands.remote_library_schema_incompatible";
     private static readonly string[] RepoCodes = ["de", "en-US", "es", "fr", "ja", "pt", "ru", "zh-CN"];
 
+    /// <summary>Preserve schema mismatch across the worker boundary.</summary>
     [Fact]
     public void SchemaFailureUsesItsOwnSubprocessExitCode()
     {
@@ -21,6 +22,7 @@ public sealed class LibrarySchemaFeedbackTests
             new[] { 0, 1, LibraryDeleteFeedback.LockedExitCode, LibraryDeleteFeedback.StaleExitCode });
     }
 
+    /// <summary>Avoid mislabeling unrelated database errors.</summary>
     [Fact]
     public void OnlyTheSchemaCodeClassifiesAsSchemaFailure()
     {
@@ -33,6 +35,7 @@ public sealed class LibrarySchemaFeedbackTests
         Assert.Throws<ArgumentNullException>(() => LibrarySchemaFeedback.IsSchemaFailure(null!));
     }
 
+    /// <summary>Exclude connection credentials from schema diagnostics.</summary>
     [Fact]
     public void NativeSchemaErrorTravelsWithoutTheConnectionString()
     {
@@ -46,6 +49,7 @@ public sealed class LibrarySchemaFeedbackTests
         Assert.DoesNotContain("quercusdb", error.Message);
     }
 
+    /// <summary>Require complete schema guidance in every language.</summary>
     [Fact]
     public void EveryBundledPackLocalizesTheSchemaMessageWithoutPlaceholders()
     {
@@ -64,6 +68,7 @@ public sealed class LibrarySchemaFeedbackTests
         Assert.Contains("联系管理员", chinese);
     }
 
+    /// <summary>Locate bundled translations for the schema check.</summary>
     private static string RepoI18nDirectory()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

@@ -41,12 +41,14 @@ public sealed partial class Captions
         return OverwriteRange(root.DeepClone(), targetTrack, start, end, cue);
     }
 
+    /// <summary>Return a caption snapshot with the covered interval removed.</summary>
     private Captions OverwriteRange(JsonNode copy, int targetTrack, long start, long end, JsonNode cue)
     {
         ApplyOverwrite(copy, targetTrack, start, end, cue);
         return new(copy);
     }
 
+    /// <summary>Trim or split existing cues around the replacement interval.</summary>
     private void ApplyOverwrite(JsonNode copy, int targetTrack, long start, long end, JsonNode cue)
     {
         if (Tracks[targetTrack].Locked) throw new InvalidOperationException("Track locked");
@@ -91,6 +93,7 @@ public sealed partial class Captions
     // Quercus word times are relative to the cue. Preserve each word and
     // compress/expand its interval in frame units, reserving one frame per
     // remaining word. Refuse edits that would silently discard word timing.
+    /// <summary>Retain cue-local timing when changing its visible interval.</summary>
     private static void SetCueRange(JsonNode cue, long start, long end)
     {
         if (cue["words"] is JsonArray { Count: > 0 } words)
@@ -101,6 +104,7 @@ public sealed partial class Captions
                 throw new InvalidOperationException("Not enough frames for timed caption words");
             if (length != oldLength)
             {
+                // Round scaled offsets using the old duration as the denominator.
                 long Map(long offset) => (offset * length + oldLength / 2) / oldLength;
                 long cursor = 0;
                 for (int i = 0; i < words.Count; ++i)

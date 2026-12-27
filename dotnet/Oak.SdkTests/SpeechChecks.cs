@@ -7,9 +7,12 @@ using Quercus;
 internal sealed class SpeechChecks : SynchronizationContext
 {
     private readonly BlockingCollection<Action> queue = new();
+    /// <summary>Dispatch callbacks through the test synchronization context.</summary>
     public override void Post(SendOrPostCallback d, object? state) => queue.Add(() => d(state));
+    /// <summary>Exercise transcription from editor media.</summary>
     public static void Run(string model, string recording) => RunOnEditorThread(root => Check(model, recording, root));
 
+    /// <summary>Run session-bound operations on the owning thread.</summary>
     internal static void RunOnEditorThread(Func<string, Task> check)
     {
         var old = Current;
@@ -26,6 +29,7 @@ internal sealed class SpeechChecks : SynchronizationContext
         finally { SetSynchronizationContext(old); root.Delete(true); }
     }
 
+    /// <summary>Verify the expected speech result.</summary>
     private static async Task Check(string model, string recording, string root)
     {
         using var doc = new ProjectDocument(EditorSession.Create(), root);
@@ -76,6 +80,7 @@ internal sealed class SpeechChecks : SynchronizationContext
 internal sealed class SpeechConversation(bool allowed, ulong footage) : HttpMessageHandler
 {
     private int step;
+    /// <summary>Return the scripted speech service response.</summary>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         var payload = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!;

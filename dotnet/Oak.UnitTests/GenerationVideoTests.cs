@@ -16,6 +16,7 @@ public sealed class GenerationVideoTests
     {
         public List<Captured> Requests { get; } = [];
 
+        /// <summary>Capture asynchronous video generation traffic.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -34,22 +35,27 @@ public sealed class GenerationVideoTests
         }
     }
 
+    /// <summary>Return submission and status metadata.</summary>
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    /// <summary>Serve the final generated movie.</summary>
     private static HttpResponseMessage BytesResponse(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes)
     };
 
+    /// <summary>Create an image input for video generation.</summary>
     private static byte[] PngReference() =>
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22, 0x33, 0x44];
 
+    /// <summary>Construct a provider-neutral video request.</summary>
     private static GenerationRequest VideoRequest(byte[]? reference = null, string prompt = "a moving landscape") =>
         new(true, prompt, 1280, 720, 5, reference);
 
+    /// <summary>Exercise multipart submission through content retrieval.</summary>
     [Fact]
     public async Task OpenAiPostsMultipartPollsAndReadsContent()
     {
@@ -87,6 +93,7 @@ public sealed class GenerationVideoTests
         Assert.Equal(HttpMethod.Get, handler.Requests[2].Method);
     }
 
+    /// <summary>Separate Aliyun task authorization from asset retrieval.</summary>
     [Fact]
     public async Task AliyunUsesAsyncTasksAndDownloadsWithoutCredentials()
     {
@@ -125,6 +132,7 @@ public sealed class GenerationVideoTests
         Assert.Null(handler.Requests[2].GoogleKey);
     }
 
+    /// <summary>Check the SiliconFlow status request method.</summary>
     [Fact]
     public async Task SiliconFlowPostsStatusAndDownloadsResult()
     {
@@ -161,6 +169,7 @@ public sealed class GenerationVideoTests
         Assert.Null(handler.Requests[2].Authorization);
     }
 
+    /// <summary>Authorize a Gemini asset on the service origin.</summary>
     [Fact]
     public async Task GeminiUsesLongRunningOperationAndAuthenticatesSameHostDownload()
     {
@@ -197,6 +206,7 @@ public sealed class GenerationVideoTests
         Assert.Equal(HttpMethod.Get, handler.Requests[2].Method);
     }
 
+    /// <summary>Strip service credentials on cross-origin retrieval.</summary>
     [Fact]
     public async Task GeminiCrossOriginDownloadOmitsApiKey()
     {
@@ -224,6 +234,7 @@ public sealed class GenerationVideoTests
         Assert.Null(handler.Requests[2].Authorization);
     }
 
+    /// <summary>Reject unsafe job identifiers before polling.</summary>
     [Theory]
     [InlineData("openai", "https://api.openai.com/v1", "sora-2", """{"id":"../secret"}""")]
     [InlineData("aliyun", "https://dashscope.example/api/v1", "wan", """{"output":{"task_id":"task/secret"}}""")]

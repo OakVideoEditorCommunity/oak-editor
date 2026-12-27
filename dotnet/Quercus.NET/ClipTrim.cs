@@ -15,6 +15,7 @@ public sealed class ClipTrim
     public long Original { get; }
     public IReadOnlyList<ClipMove.Span> Moving => group.Moving;
 
+    /// <summary>Capture the moving edge and available extension for the entire trim group.</summary>
     internal ClipTrim(ClipMove group, ClipMove.Span[] all, bool head, long available)
     {
         this.group = group;
@@ -69,6 +70,7 @@ public sealed class ClipTrim
         }
     }
 
+    /// <summary>Resolve snapping and clamp the requested frame to usable trim bounds.</summary>
     public long Preview(long frame, long playhead, long tolerance)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tolerance);
@@ -79,6 +81,7 @@ public sealed class ClipTrim
             .OrderBy(t => Math.Abs(t - edge)).ThenBy(t => t).FirstOrDefault(edge);
     }
 
+    /// <summary>Skip unchanged edges and revalidate the plan before mutating the session.</summary>
     public void Apply(EditorSession session, long frame)
     {
         if (frame == Original) return;
@@ -94,11 +97,14 @@ public sealed class ClipTrim
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Resolve the clip’s linked group before choosing the participants at the selected
+    /// edge.</summary>
     public ClipTrim PlanTrim(ulong sequence, ulong clip, bool head)
     {
         var group = PlanMove(sequence, [clip]);
         // A J/L cut already has independent edges. Follow only partners
         // sharing the dragged edge, leaving the other offsets and links intact.
+        // Use the same edge convention for every linked span.
         long Edge(ClipMove.Span b) => head ? b.Start : b.End;
         long anchor = Edge(group.Moving.Single(b => b.Id == clip));
         var aligned = group.Moving.Where(b => Edge(b) == anchor).Select(b => b.Id).ToArray();
@@ -106,6 +112,7 @@ public sealed unsafe partial class EditorSession
         return PlanTrim(group, head);
     }
 
+    /// <summary>Determine the common available extension at the selected sequence rate.</summary>
     internal ClipTrim PlanTrim(ClipMove group, bool head)
     {
         var seq = VideoSequences().Single(s => s.Id == group.Sequence);
@@ -166,6 +173,8 @@ public sealed unsafe partial class EditorSession
         return new(group, spans, head, available);
     }
 
+    /// <summary>Convert source availability to timeline room accounting for playback direction and
+    /// speed.</summary>
     internal static long TrimRoom(ClipMove.Span block, Rational rate, Rational offset, Rational duration,
         double speed, bool reversed, bool head)
     {
@@ -178,6 +187,7 @@ public sealed unsafe partial class EditorSession
             return Math.Clamp(SourceFrames(duration, rate, offset) - (block.End - block.Start), 0, cap);
         }
         // Match BlockCore.media_time, including the reverse playback origin.
+        // Convert rational source timing to seconds for speed adjustment.
         static double Seconds(Rational t) => (double)t.Numerator / t.Denominator;
         double fps = Seconds(rate);
         double length = block.Exact is { } range ? Seconds(range.End) - Seconds(range.Start)
@@ -192,6 +202,7 @@ public sealed unsafe partial class EditorSession
 
     // Floor the preroll for head extension. For a tail, subtract the exact
     // source offset before counting the last partially covered frame.
+    /// <summary>Project the available source interval to frames with its optional offset.</summary>
     internal static long SourceFrames(Rational t, Rational rate, Rational? offset = null)
     {
         if (t.Numerator <= 0 || t.Denominator <= 0) return 0;
@@ -207,6 +218,7 @@ public sealed unsafe partial class EditorSession
         return checked((long)((n + (offset.HasValue ? d - 1 : 0)) / d));
     }
 
+    /// <summary>Commit all participating edges together with any required overwrite edits.</summary>
     internal void CommitTrim(IReadOnlyList<ClipMove.Span> clips, bool head, long frame,
         IReadOnlyList<(ulong Id, TransitionInfo Info)> movingEdges)
     {

@@ -2,6 +2,7 @@ namespace Quercus;
 
 public sealed record AudioControl(string Id, double Default, double Minimum, double Maximum)
 {
+    /// <summary>Reject nonfinite values and values outside the processor’s advertised limits.</summary>
     public void Validate(double value)
     {
         if (!double.IsFinite(value) || value < Minimum || value > Maximum)
@@ -34,6 +35,7 @@ public sealed class AudioChain
     public static AudioControl ClipPan { get; } = new("audio_pan", 0, -1, 1);
     public IReadOnlyList<AudioEffect> Effects { get; }
 
+    /// <summary>Bind the audio chain snapshot to its owning session and clip.</summary>
     internal AudioChain(EditorSession owner, ulong sequence, ulong clip, TimelineTrack track, AudioEffect[] effects,
         QuercusClipAudioState state, IReadOnlyList<EffectKey>? gainKeys)
     {
@@ -52,8 +54,11 @@ public sealed class AudioChain
     }
 
     // Mirrors quercus-node audio_dsp and the defaults used by eval/audio.rs.
+    /// <summary>Describe a threshold in decibels with a processor-specific lower bound.</summary>
     private static AudioControl Threshold(double value, double min = -100) => new("threshold_db", value, min, 0);
+    /// <summary>Describe attack time in milliseconds with a positive minimum.</summary>
     private static AudioControl Attack(double value, double max = 1000) => new("attack_ms", value, .1, max);
+    /// <summary>Describe release time in milliseconds with a processor-specific ceiling.</summary>
     private static AudioControl Release(double value, double max = 5000) => new("release_ms", value, 1, max);
     private const string Prefix = "org.olivevideoeditor.Olive.";
     private static readonly Dictionary<string, AudioControl[]> Catalog = new()
@@ -68,8 +73,10 @@ public sealed class AudioChain
     };
 
     public static IEnumerable<string> Types => Catalog.Keys;
+    /// <summary>Expose read-only control metadata by processor type.</summary>
     public static IReadOnlyList<AudioControl> Controls(string type) => Array.AsReadOnly(Catalog.GetValueOrDefault(type) ?? []);
 
+    /// <summary>Reject a foreign, locked or stale chain before addressing effects by position.</summary>
     internal void Validate(EditorSession editor)
     {
         if (Owner != editor || Locked || Revision != EditHistory.Position)
@@ -87,6 +94,7 @@ public sealed class AudioChain
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Read clip processing state within the specified sequence.</summary>
     public AudioChain AudioEffects(ulong sequence, ulong clip)
     {
         CheckAccess();
@@ -120,6 +128,7 @@ public sealed unsafe partial class EditorSession
         return new(this, sequence, clip, track, effects, state, AudioKeys(clip, -1, AudioChain.ClipGain.Id));
     }
 
+    /// <summary>Collect automation points for the selected processor.</summary>
     private IReadOnlyList<EffectKey>? AudioKeys(ulong clip, int index, string id)
     {
         byte[] input = Utf8.GetBytes(id);
@@ -144,6 +153,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Reorder processors by index in a validated chain.</summary>
     public void MoveAudio(AudioChain view, int index, int destination)
     {
         CheckAccess();
@@ -153,6 +163,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot move audio effect");
     }
 
+    /// <summary>Set static clip gain independently of processor automation.</summary>
     public void SetClipGain(AudioChain view, double gain)
     {
         CheckAccess();
@@ -165,6 +176,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot set clip gain");
     }
 
+    /// <summary>Write the clip pan control on its owning chain.</summary>
     public void SetClipPan(AudioChain view, double pan)
     {
         CheckAccess();
@@ -175,6 +187,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot set clip pan");
     }
 
+    /// <summary>Change clip entry and exit fades together.</summary>
     public void SetClipFades(AudioChain view, Rational fadeIn, Rational fadeOut)
     {
         CheckAccess();
@@ -186,15 +199,18 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot set clip fades");
     }
 
+    /// <summary>Edit the clip gain envelope independently of processor keys.</summary>
     public void ClipGainKey(AudioChain view, Rational time, double? value, CurveMode mode = CurveMode.Linear) =>
         WriteAudioKey(view, -1, time, value, mode);
 
+    /// <summary>Target a processor’s automation curve by its current chain index.</summary>
     public void AudioKey(AudioChain view, int index, Rational time, double? value, CurveMode mode = CurveMode.Linear)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         WriteAudioKey(view, index, time, value, mode);
     }
 
+    /// <summary>Use a null value to distinguish key removal from setting a numeric value.</summary>
     private void WriteAudioKey(AudioChain view, int index, Rational time, double? value, CurveMode mode)
     {
         CheckAccess();
@@ -222,6 +238,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Create a processor at the end of the clip chain.</summary>
     public void AppendAudio(AudioChain view, string type)
     {
         CheckAccess();
@@ -234,6 +251,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot append audio effect");
     }
 
+    /// <summary>Change bypass state without deleting the processor.</summary>
     public void EnableAudio(AudioChain view, int index, bool enabled)
     {
         CheckAccess();
@@ -244,6 +262,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot enable audio effect");
     }
 
+    /// <summary>Remove the processor at a validated chain position.</summary>
     public void RemoveAudio(AudioChain view, int index)
     {
         CheckAccess();
@@ -253,6 +272,7 @@ public sealed unsafe partial class EditorSession
                 throw new InvalidOperationException("Cannot remove audio effect");
     }
 
+    /// <summary>Validate the named control against its catalog before committing a numeric value.</summary>
     public void SetAudioValue(AudioChain view, int index, string id, double value)
     {
         CheckAccess();

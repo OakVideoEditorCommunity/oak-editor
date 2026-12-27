@@ -6,11 +6,13 @@ namespace Oak.Application;
 
 public sealed record GenerationProfile(string Provider, string BaseUrl, string Model, string ApiKey, string Workflow = "")
 {
+    /// <summary>Exclude keys from diagnostic formatting.</summary>
     public override string ToString() => nameof(GenerationProfile);
 }
 
 public sealed record GenerationSettings(GenerationProfile? Image, GenerationProfile? Video)
 {
+    /// <summary>Keep nested credentials out of logs.</summary>
     public override string ToString() => nameof(GenerationSettings);
 }
 
@@ -21,6 +23,7 @@ public static class GenerationStore
     private static readonly string[] StringPlaceholders = ["prompt", "image"];
     private static readonly string[] NumericPlaceholders = ["width", "height", "seconds"];
 
+    /// <summary>Restore image and video profiles from application preferences.</summary>
     public static GenerationSettings Load(OakPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -39,6 +42,7 @@ public static class GenerationStore
         { return new(null, null); }
     }
 
+    /// <summary>Validate previous credential bindings before replacing saved profiles.</summary>
     public static void Save(OakPaths paths, GenerationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -79,6 +83,7 @@ public static class GenerationStore
         finally { File.Delete(temporary); }
     }
 
+    /// <summary>Check both slots against their respective provider requirements.</summary>
     public static void Validate(GenerationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -87,6 +92,7 @@ public static class GenerationStore
         if (normalized.Video != null) ValidateProfile(normalized.Video, video: true);
     }
 
+    /// <summary>Keep generation preferences separate from generated files.</summary>
     private static string FileFor(OakPaths paths)
     {
         if (string.IsNullOrWhiteSpace(paths.Config) || paths.Config.Contains('\0'))
@@ -94,9 +100,11 @@ public static class GenerationStore
         return Path.Combine(paths.Config, FileName);
     }
 
+    /// <summary>Normalize both slots before persistence.</summary>
     private static GenerationSettings Normalize(GenerationSettings settings) => new(
         NormalizeProfile(settings.Image), NormalizeProfile(settings.Video));
 
+    /// <summary>Canonicalize a configured profile while preserving an empty slot.</summary>
     private static GenerationProfile? NormalizeProfile(GenerationProfile? profile) => profile == null ? null : new(
         (profile.Provider ?? "").Trim().ToLowerInvariant(),
         (profile.BaseUrl ?? "").Trim(),
@@ -104,6 +112,7 @@ public static class GenerationStore
         (profile.ApiKey ?? "").Trim(),
         (profile.Workflow ?? "").Trim());
 
+    /// <summary>Check model and workflow requirements for the selected output kind.</summary>
     private static void ValidateProfile(GenerationProfile profile, bool video)
     {
         if (!Providers.Contains(profile.Provider, StringComparer.Ordinal))
@@ -127,6 +136,7 @@ public static class GenerationStore
             throw new ArgumentException("Unexpected workflow or template");
     }
 
+    /// <summary>Validate the provider URI for this protocol.</summary>
     private static Uri ValidateEndpoint(string provider, string baseUrl, bool video)
     {
         if (baseUrl.Length is 0 or > 2048 || baseUrl.Contains('\\') ||
@@ -171,6 +181,7 @@ public static class GenerationStore
         return uri;
     }
 
+    /// <summary>Recognize version components in a service base path.</summary>
     private static bool IsVersionSegment(string segment)
     {
         if (segment.Length < 2 || (segment[0] != 'v' && segment[0] != 'V')) return false;
@@ -182,8 +193,10 @@ public static class GenerationStore
         return true;
     }
 
+    /// <summary>Ignore trailing slashes when comparing service identities.</summary>
     private static string CanonicalEndpoint(Uri uri) => uri.AbsoluteUri.TrimEnd('/');
 
+    /// <summary>Check the local workflow path before reading its content.</summary>
     private static void ValidateWorkflow(string path)
     {
         if (path.Length > 4096 || path.Contains('\0') || path.Any(char.IsControl) ||
@@ -204,6 +217,7 @@ public static class GenerationStore
         { throw new ArgumentException("Invalid ComfyUI workflow file", error); }
     }
 
+    /// <summary>Track JSON quoting while checking placeholders.</summary>
     private static void ValidateWorkflowTemplate(string text)
     {
         bool inString = false, escaped = false;
@@ -267,6 +281,7 @@ public static class GenerationStore
         catch (JsonException) { throw new ArgumentException("Invalid workflow JSON"); }
     }
 
+    /// <summary>Recognize a complete token and report its ending position.</summary>
     private static string? PlaceholderAt(string text, ref int index, out int end)
     {
         end = -1;
@@ -281,6 +296,7 @@ public static class GenerationStore
         return name;
     }
 
+    /// <summary>Decode one optional profile from stored JSON.</summary>
     private static GenerationProfile? ReadProfile(JsonNode? node, bool video)
     {
         if (node == null) return null;
@@ -301,6 +317,7 @@ public static class GenerationStore
         return profile;
     }
 
+    /// <summary>Serialize a profile for the selected media kind.</summary>
     private static JsonNode? WriteProfile(GenerationProfile? profile, bool video)
     {
         if (profile == null) return null;
@@ -324,6 +341,7 @@ public static class GenerationStore
     private sealed record PreviousProfile(string Provider, string Endpoint, string ApiKey);
     private sealed record PreviousSettings(PreviousProfile? Image, PreviousProfile? Video);
 
+    /// <summary>Recover previous endpoint bindings for comparison.</summary>
     private static PreviousSettings ReadPrevious(string file)
     {
         try
@@ -332,6 +350,7 @@ public static class GenerationStore
             using var stream = File.OpenRead(file);
             if (stream.Length > 262144 || JsonNode.Parse(stream) is not JsonObject json)
                 return new(null, null);
+            // Extract the previous credential scope of one profile.
             PreviousProfile? Read(JsonNode? node)
             {
                 if (node is not JsonObject profile) return null;
@@ -348,6 +367,7 @@ public static class GenerationStore
         { return new(null, null); }
     }
 
+    /// <summary>Drop a reused secret after a service change.</summary>
     private static GenerationProfile? WithoutStaleKey(GenerationProfile? profile, PreviousProfile? previous, bool video)
     {
         if (profile == null || profile.ApiKey.Length == 0 || previous == null) return profile;

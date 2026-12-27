@@ -3,6 +3,7 @@ using Xunit;
 
 public class GeneratorTests
 {
+    /// <summary>Use sequence timing for generated clip length.</summary>
     [Theory]
     [InlineData(30000, 1001, 150)]
     [InlineData(25, 1, 125)]
@@ -11,6 +12,7 @@ public class GeneratorTests
     public void DurationUsesSequenceFrames(long numerator, long denominator, long expected) =>
         Assert.Equal(expected, EditorSession.GeneratorFrames(new(numerator, denominator)));
 
+    /// <summary>Validate generator settings before insertion.</summary>
     [Fact]
     public void RejectsInvalidGeneratorInput()
     {
@@ -24,6 +26,7 @@ public class GeneratorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => EditorSession.WriteTestTone("", 480001));
     }
 
+    /// <summary>Check stereo frequency and protect existing output.</summary>
     [Fact]
     public void ToneIsStereoWithOneCyclePer48SamplesAndDoesNotOverwrite()
     {
@@ -35,6 +38,8 @@ public class GeneratorTests
             var bytes = File.ReadAllBytes(path);
             Assert.Throws<IOException>(() => EditorSession.WriteTestTone(path, 48));
             Assert.Equal(bytes, File.ReadAllBytes(path));
+            EditorSession.WriteTestTone(path, 48, new ExportReplacement(path));
+            Assert.Equal(44 + 48 * 4, new FileInfo(path).Length);
             Assert.Single(folder.GetFiles());
             Assert.Equal(44 + 96 * 4, bytes.Length);
             Assert.Equal(48000, BitConverter.ToInt32(bytes, 24));

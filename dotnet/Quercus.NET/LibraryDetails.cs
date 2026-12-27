@@ -15,6 +15,7 @@ public sealed unsafe partial class EditorSession
         string directory = Path.GetDirectoryName(target) ?? throw new ArgumentException(nameof(path));
         string temporary = Path.Combine(directory, $".oak-{Guid.NewGuid():N}.db");
         var uri = LibraryUri(temporary);
+        // Verify the destination before writing a project copy.
         void CheckDestination()
         {
             foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })

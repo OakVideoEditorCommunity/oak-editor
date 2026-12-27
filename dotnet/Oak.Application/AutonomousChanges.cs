@@ -10,10 +10,12 @@ public sealed partial class AutonomousTools
     // One snapshot per changed revision, regardless of the number of reads.
     private sealed record EditSnapshot(long Position, IReadOnlyList<TimelineTrack> Tracks, Captions Captions,
         IReadOnlyList<(Rational Time, string Label)> Markers);
+    /// <summary>Capture the live edit baseline used to identify changes during a tool round.</summary>
     private EditSnapshot Snapshot() => new(EditHistory.Position, document.Tracks(sequence.Id), document.ReadCaptions(sequence.Id), document.Markers(sequence.Id));
     private EditSnapshot previous;
     private bool uncertainWrite;
 
+    /// <summary>Resolve the current sequence rather than reusing an outdated timeline snapshot.</summary>
     private Sequence LiveSequence()
     {
         if (current())
@@ -24,6 +26,7 @@ public sealed partial class AutonomousTools
 
     // Only the conversation loop can advance the revision. A direct tool
     // invocation must never silently authorize a plan built on stale data.
+    /// <summary>Describe differences from the previous baseline for the assistant’s next request.</summary>
     internal string? UserChanges()
     {
         var live = LiveSequence();
@@ -32,16 +35,20 @@ public sealed partial class AutonomousTools
         var now = Snapshot();
         var changes = new JsonArray();
         int count = 0;
+        // Append a change to the report while respecting its size bound.
         void Add(string kind, string id, string detail = "")
         {
             if (++count <= 48) changes.Add((JsonNode)new JsonObject
                 { ["kind"] = kind, ["id"] = id, ["detail"] = detail });
         }
+        // Keep sequence identifiers exact in the change description.
         static string Id(ulong id) => id.ToString(CultureInfo.InvariantCulture);
+        // Preserve the rational position of edits reported to the model.
         static string Time(Rational t) => FormattableString.Invariant($"{t.Numerator}/{t.Denominator}s");
         if (!sequence.Equals(live))
             Add("sequence_settings", Id(live.Id), FormattableString.Invariant($"{live.Width}x{live.Height} {live.FrameRate.Numerator}/{live.FrameRate.Denominator} fps"));
 
+        // Capture the timeline layout used to detect external edits.
         static Dictionary<string,string> Layout(EditSnapshot state)
         {
             var layout = new Dictionary<string,string>();

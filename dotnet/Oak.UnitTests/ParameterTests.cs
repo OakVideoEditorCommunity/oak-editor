@@ -3,6 +3,7 @@ using Xunit;
 
 public class ParameterTests
 {
+    /// <summary>Keep key positions in rational time.</summary>
     [Fact]
     public void ExactKeyTimes()
     {
@@ -15,6 +16,7 @@ public class ParameterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => EditorSession.KeyTime(new(long.MaxValue, 1)));
     }
 
+    /// <summary>Check parameter serialization symmetry.</summary>
     [Theory]
     [InlineData(ParameterKind.Integer, "-42")]
     [InlineData(ParameterKind.Combo, "3")]
@@ -29,6 +31,7 @@ public class ParameterTests
     public void RoundTrip(ParameterKind kind, string text) =>
         Assert.Equal(text, ParameterValue.Format(ParameterValue.Parse(kind, text)));
 
+    /// <summary>Reject malformed parameter values.</summary>
     [Theory]
     [InlineData(ParameterKind.Boolean, "2")]
     [InlineData(ParameterKind.Float, "Infinity")]
@@ -43,6 +46,7 @@ public class ParameterTests
     public void Invalid(ParameterKind kind, string text) =>
         Assert.Throws<FormatException>(() => ParameterValue.Parse(kind, text));
 
+    /// <summary>Check supported parameter bounds.</summary>
     [Fact]
     public void Limits()
     {
@@ -55,6 +59,7 @@ public class ParameterTests
         Assert.Equal(1, ParameterValue.Components(ParameterValue.Parse(ParameterKind.Boolean, "1"))[0]);
     }
 
+    /// <summary>Handle unrecognized parameter types.</summary>
     [Fact]
     public void Unknown() =>
         Assert.Throws<ArgumentException>(() => ParameterValue.Parse(ParameterKind.None, "0"));

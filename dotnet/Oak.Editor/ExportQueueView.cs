@@ -12,8 +12,10 @@ internal sealed partial class Workspace
     private Action<ExportJob?>? refreshQueueWindow;
 
     // The window observes jobs owned by the workspace. Closing it never cancels a render.
+    /// <summary>Refresh queue rows and any open details view.</summary>
     private void UpdateExportQueue() => refreshQueueWindow?.Invoke(null);
 
+    /// <summary>Localize a job state for display.</summary>
     private static string QueueStateText(ExportState state) => state switch
     {
         ExportState.Waiting => Labels.Translate("ui.ExportQueueView.queued", "Queued"),
@@ -25,9 +27,12 @@ internal sealed partial class Workspace
         _ => throw new ArgumentOutOfRangeException(nameof(state))
     };
 
+    /// <summary>Summarize output settings and job progress.</summary>
     private static void DescribeExport(PropertyDetails panel, ExportJob job)
     {
+        // Format elapsed time for the details view.
         static string Seconds(Rational time) => $"{(decimal)time.Numerator / time.Denominator:0.###} s";
+        // Format job timestamps for local display.
         static string Date(DateTime when) => when.ToLocalTime().ToString("G");
 
         panel.Children.Clear();
@@ -83,6 +88,7 @@ internal sealed partial class Workspace
         if (job.Finished is { } end) panel.Detail(Labels.Translate("ui.ExportQueueView.finished", "Finished"), Date(end));
     }
 
+    /// <summary>Show export history with actions for the selected job.</summary>
     private void ShowExportQueue(ExportJob? selected = null)
     {
         if (queueWindow is { } existing)
@@ -93,60 +99,38 @@ internal sealed partial class Workspace
             return;
         }
 
-        var window = new Window
+        var window = new Oak.Views.RenderQueueView
         {
-            Title = Labels.Translate("ui.ExportQueueView.export_queue", "Export queue"), Tag = "export-queue-window",
-            Background = Panels.Surface, Width = 960, Height = 660, MinWidth = 680, MinHeight = 420,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
+            DataContext = new Oak.Views.QueueModel(), Tag = "export-queue-window", Background = Panels.Surface
         };
-        var list = new ListBox { Tag = "export-queue-list", Background = App.Defaults.Light ? Brushes.White : Panels.Header, BorderThickness = new Thickness(0) };
-        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-        AutomationProperties.SetName(list, window.Title);
-        var summary = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
-        var start = ActionButton(Labels.Translate("ui.ExportQueueView.start_queue", "Start queue"), StartQueue);
-        start.Tag = "export-queue-start";
-        start.Classes.Add("accent");
-        var top = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 14) };
-        DockPanel.SetDock(start, Dock.Right);
-        top.Children.Add(start);
-        top.Children.Add(summary);
-
+        var list = window.Jobs;
+        var summary = window.Summary;
+        var start = window.Start;
+        start.Click += (_, _) => Try(StartQueue);
         var details = new PropertyDetails { Tag = "export-queue-details" };
-        var scroll = new ScrollViewer { Content = details, Margin = new Thickness(0, 12) };
-        var stateLabel = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold };
-        var bar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 5, Tag = "export-queue-progress" };
-        AutomationProperties.SetName(bar, Labels.Translate("ui.ExportQueueView.export_progress", "Export progress"));
-        var header = new StackPanel { Spacing = 10, Children = { stateLabel, bar } };
+        var scroll = window.Details;
+        scroll.Content = details;
+        var stateLabel = window.StateLabel;
+        var bar = window.Progress;
+        var right = window.DetailsPanel;
+        var empty = window.EmptyMessage;
         ExportJob? Selection() => (list.SelectedItem as ListBoxItem)?.Tag as ExportJob;
-        var cancel = ActionButton(Labels.Translate("ui.ExportQueueView.cancel_job", "Cancel job"), () =>
+        var cancel = window.CancelJob;
+        cancel.Click += (_, _) => Try(() =>
         {
             if (Selection() is { Done: false } job) CancelJob(job);
         });
-        cancel.Tag = "export-queue-cancel";
-        var remove = ActionButton(Labels.Translate("ui.ExportQueueView.remove_from_history", "Remove from history"), () =>
+        var remove = window.RemoveJob;
+        remove.Click += (_, _) => Try(() =>
         {
             if (Selection() is { Done: true } job) RemoveJob(job);
         });
-        remove.Tag = "export-queue-remove";
-        var actions = Row(cancel, remove);
-        DockPanel.SetDock(header, Dock.Top);
-        DockPanel.SetDock(actions, Dock.Bottom);
-        var right = new DockPanel { Margin = new Thickness(20, 6, 0, 0), Children = { header, actions, scroll } };
-        var empty = new TextBlock
-        {
-            Text = Labels.Translate("ui.ExportQueueView.no_export_jobs", "No export jobs"), Opacity = .7,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-        };
-        var body = new Grid { ColumnDefinitions = new("4*,5*"), Children = { list, right, empty } };
-        Grid.SetColumn(right, 1);
-        Grid.SetColumnSpan(empty, 2);
-        DockPanel.SetDock(top, Dock.Top);
-        window.Content = new DockPanel { Margin = new Thickness(20), Children = { top, body } };
 
         // Preserve list containers and text selection when the encoder posts progress.
         var rows = new List<(ExportJob Job, ListBoxItem Item, TextBlock Status, ProgressBar Progress, ExportState? State)>();
         ExportJob? displayed = null;
         ExportState? displayedState = null;
+        // Update details and actions after a selection change.
         void UpdateDetails()
         {
             var job = Selection();
@@ -167,6 +151,7 @@ internal sealed partial class Workspace
         }
         list.SelectionChanged += (_, _) => UpdateDetails();
 
+        // Rebuild the list while preserving the selected job.
         void Refresh(ExportJob? focus)
         {
             var previous = focus ?? Selection();

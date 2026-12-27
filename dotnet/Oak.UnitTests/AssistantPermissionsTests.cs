@@ -8,6 +8,7 @@ public sealed class AssistantPermissionsTests
 {
     private sealed class FakeTransport(Func<JsonNode, string> respond) : HttpMessageHandler
     {
+        /// <summary>Capture permission tool exchanges.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var data = JsonNode.Parse(await request.Content!.ReadAsStringAsync(token))!;
@@ -15,6 +16,7 @@ public sealed class AssistantPermissionsTests
         }
     }
 
+    /// <summary>Create an assistant backed by the fixture transport.</summary>
     private static Assistant Open(HttpMessageHandler transport) => new(key => key switch
     {
         "OAK_AI_API_KEY" => "local-fixture",
@@ -22,11 +24,13 @@ public sealed class AssistantPermissionsTests
         _ => "fixture"
     }, transport);
 
+    /// <summary>Build a textual model response.</summary>
     private static string Text(string value = "done") => new JsonObject
     {
         ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["content"] = value } })
     }.ToJsonString();
 
+    /// <summary>Prepare a permission tool request.</summary>
     private static string AccessCall(string arguments, string? text = null)
     {
         var message = new JsonObject
@@ -41,6 +45,7 @@ public sealed class AssistantPermissionsTests
         return new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["message"] = message }) }.ToJsonString();
     }
 
+    /// <summary>Coalesce related requests into one decision.</summary>
     [Fact]
     public async Task BatchCombinesAccessRequestsIntoOneDecision()
     {
@@ -59,6 +64,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(1, decisions);
     }
 
+    /// <summary>Return precisely the approved capabilities.</summary>
     [Theory]
     [InlineData("frames", AssistantGrants.AnyFrame)]
     [InlineData("project", AssistantGrants.Project)]
@@ -100,6 +106,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(1, rounds);
     }
 
+    /// <summary>Reuse an existing project permission for suggestions.</summary>
     [Fact]
     public async Task SuggestionDoesNotRequestProjectTwice()
     {
@@ -116,6 +123,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(AssistantGrants.Suggest, requested);
     }
 
+    /// <summary>Let the model recover from refusal through a tool receipt.</summary>
     [Fact]
     public async Task DenialReturnsAToolReceiptAndContinuesTheModelLoop()
     {
@@ -138,6 +146,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(2, rounds);
     }
 
+    /// <summary>Avoid prompting for previously granted access.</summary>
     [Fact]
     public async Task AlreadyGrantedAccessDoesNotInvokeTheCallback()
     {
@@ -162,6 +171,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(0, callbacks);
     }
 
+    /// <summary>Validate permission arguments before prompting.</summary>
     [Theory]
     [InlineData("""{"access":"filesystem"}""")]
     [InlineData("""{"access":"project","extra":true}""")]
@@ -181,6 +191,7 @@ public sealed class AssistantPermissionsTests
         Assert.Equal(0, callbacks);
     }
 
+    /// <summary>Keep prior dialogue when injecting permission guidance.</summary>
     [Fact]
     public async Task PermissionGuidancePreservesConversationHistory()
     {

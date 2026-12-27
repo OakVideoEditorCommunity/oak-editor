@@ -16,6 +16,7 @@ public sealed class GenerationImagesTests
     {
         public List<Captured> Requests { get; } = [];
 
+        /// <summary>Inspect provider-specific image requests.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
@@ -34,22 +35,27 @@ public sealed class GenerationImagesTests
         }
     }
 
+    /// <summary>Return generation metadata.</summary>
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    /// <summary>Simulate image bytes from a result URL.</summary>
     private static HttpResponseMessage BytesResponse(byte[] bytes) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(bytes)
     };
 
+    /// <summary>Build a PNG input for reference edits.</summary>
     private static byte[] PngReference() =>
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22, 0x33, 0x44];
 
+    /// <summary>Encode a reference for inline transport.</summary>
     private static string DataUrl(byte[] bytes, string mime = "image/png") =>
         $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
 
+    /// <summary>Decode inline OpenAI results from JSON.</summary>
     [Fact]
     public async Task OpenAiGenerationPostsJsonAndDecodesBase64()
     {
@@ -75,6 +81,7 @@ public sealed class GenerationImagesTests
         Assert.Equal(1, body["n"]!.GetValue<int>());
     }
 
+    /// <summary>Submit reference edits as multipart uploads.</summary>
     [Fact]
     public async Task OpenAiUsesMultipartEditsForReference()
     {
@@ -105,6 +112,7 @@ public sealed class GenerationImagesTests
         Assert.True(raw.Contains("name=image") || raw.Contains("name=\"image\""));
     }
 
+    /// <summary>Keep generation credentials off asset URLs.</summary>
     [Fact]
     public async Task OpenAiDownloadsReturnedUrlWithoutCredentials()
     {
@@ -127,6 +135,7 @@ public sealed class GenerationImagesTests
         Assert.Null(download.Authorization);
     }
 
+    /// <summary>Check inline input on the Aliyun generation route.</summary>
     [Fact]
     public async Task AliyunSendsReferenceDataUrlOnGenerations()
     {
@@ -151,6 +160,7 @@ public sealed class GenerationImagesTests
         Assert.Equal(DataUrl(reference), body["image"]!.GetValue<string>());
     }
 
+    /// <summary>Check SiliconFlow input arrays and output retrieval.</summary>
     [Fact]
     public async Task SiliconFlowSendsImagesArrayAndDownloadsImagesResult()
     {
@@ -185,6 +195,7 @@ public sealed class GenerationImagesTests
         Assert.Null(download.Authorization);
     }
 
+    /// <summary>Select native Gemini content generation for prompts.</summary>
     [Theory]
     [InlineData(1024, 1024, "1:1")]
     [InlineData(1920, 1080, "16:9")]
@@ -222,6 +233,7 @@ public sealed class GenerationImagesTests
         Assert.Contains("IMAGE", modalities.Select(value => value!.GetValue<string>()));
     }
 
+    /// <summary>Pass image and prompt through the native content route.</summary>
     [Fact]
     public async Task GeminiReferenceUsesNativeGenerateContent()
     {
@@ -257,6 +269,7 @@ public sealed class GenerationImagesTests
         Assert.Contains("IMAGE", modalities.Select(value => value!.GetValue<string>()));
     }
 
+    /// <summary>Extract image bytes from a native Imagen prediction.</summary>
     [Fact]
     public async Task GeminiImagenUsesNativePredictAndDecodesPrediction()
     {
@@ -286,6 +299,7 @@ public sealed class GenerationImagesTests
         Assert.Equal("4:3", body["parameters"]!["aspectRatio"]!.GetValue<string>());
     }
 
+    /// <summary>Reject unsupported reference edits explicitly.</summary>
     [Fact]
     public async Task GeminiImagenRejectsReferenceInsteadOfDroppingIt()
     {
@@ -301,6 +315,7 @@ public sealed class GenerationImagesTests
         Assert.Empty(handler.Requests);
     }
 
+    /// <summary>Keep secrets out of missing-data failures.</summary>
     [Fact]
     public async Task MissingImageDataFailsWithoutLeakingSecrets()
     {
@@ -316,6 +331,7 @@ public sealed class GenerationImagesTests
         Assert.DoesNotContain("a private prompt", error.Message);
     }
 
+    /// <summary>Sanitize invalid inline image failures.</summary>
     [Fact]
     public async Task MalformedBase64FailsWithoutLeakingSecrets()
     {
@@ -330,6 +346,7 @@ public sealed class GenerationImagesTests
         Assert.DoesNotContain("fixture-secret", error.Message);
     }
 
+    /// <summary>Constrain Qwen image size and read inline results.</summary>
     [Theory]
     [InlineData(3840, 2160)]
     [InlineData(1920, 1080)]
@@ -352,6 +369,7 @@ public sealed class GenerationImagesTests
         Assert.Equal(DataUrl(PngReference()), body["image"]!.GetValue<string>());
     }
 
+    /// <summary>Preserve image-first ordering for native Qwen edits.</summary>
     [Fact]
     public async Task AliyunQwenNativeImageEditPostsImageBeforeTextAndDownloadsResult()
     {
@@ -394,6 +412,7 @@ public sealed class GenerationImagesTests
         Assert.Null(download.Authorization);
     }
 
+    /// <summary>Use a text-only request when no image is present.</summary>
     [Fact]
     public async Task AliyunQwenNativeTextOnlyPostsTextAndDownloadsResult()
     {
@@ -434,6 +453,7 @@ public sealed class GenerationImagesTests
         Assert.Null(download.Authorization);
     }
 
+    /// <summary>Exclude provider payloads from generation errors.</summary>
     [Fact]
     public void GenerationErrorsNeverEchoProviderPayloads()
     {

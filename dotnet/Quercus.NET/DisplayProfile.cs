@@ -5,7 +5,9 @@ namespace Quercus;
 
 internal sealed class DisplayHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Take ownership of the native display transform.</summary>
     internal DisplayHandle(nint ptr) : base(true) => SetHandle(ptr);
+    /// <summary>Return the processor to Quercus exactly once.</summary>
     protected override bool ReleaseHandle()
     {
         Native.core_colorproc_release(handle);
@@ -18,6 +20,7 @@ internal sealed class DisplayHandle : SafeHandleZeroOrMinusOneIsInvalid
 public sealed unsafe class DisplayProfile : IDisposable
 {
     private readonly DisplayHandle handle;
+    /// <summary>Keep the display processor alive for repeated conversions.</summary>
     private DisplayProfile(DisplayHandle handle) => this.handle = handle;
 
     public static bool WindowsAcm => OperatingSystem.IsWindows() && Native.core_displayicc_windows_acm_active() != 0;
@@ -39,6 +42,7 @@ public sealed unsafe class DisplayProfile : IDisposable
         return length is > 0 and < capacity ? Encoding.UTF8.GetString(path, length) : null;
     }
 
+    /// <summary>Create a display transform from a profile on disk.</summary>
     public static DisplayProfile Open(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -58,6 +62,7 @@ public sealed unsafe class DisplayProfile : IDisposable
         }
     }
 
+    /// <summary>Transform packed BGRA pixels in place while the processor is live.</summary>
     public void Apply(Span<int> bgra)
     {
         ObjectDisposedException.ThrowIf(handle.IsClosed, this);
@@ -67,5 +72,6 @@ public sealed unsafe class DisplayProfile : IDisposable
                 throw new InvalidOperationException("ICC conversion failed");
     }
 
+    /// <summary>Release the profile’s native transform.</summary>
     public void Dispose() => handle.Dispose();
 }

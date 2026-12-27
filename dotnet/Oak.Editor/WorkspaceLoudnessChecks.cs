@@ -4,8 +4,10 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Check which clips participate in loudness analysis.</summary>
     private void VerifyLoudnessScope()
     {
+        // Resolve a clip for the scope fixture.
         static TimelineBlock Clip(ulong id) => new(id, "Clip", new(0, 1), new(1, 1), true);
         TimelineTrack picture = new(10, TrackMedia.Video, 0, [Clip(1)], false, false, false);
         TimelineTrack sound = new(20, TrackMedia.Audio, 0, [Clip(2), Clip(3)], false, false, false);

@@ -19,6 +19,7 @@ public static class LibraryDeleteFeedback
     public const int LockedExitCode = 2;
     public const int StaleExitCode = 3;
 
+    /// <summary>Classify a library removal failure for the project manager.</summary>
     public static LibraryDeleteFailure ClassifyFailure(int code, Func<WriterLeasePresence> probeLease)
     {
         ArgumentNullException.ThrowIfNull(probeLease);
@@ -37,6 +38,7 @@ public static class LibraryDeleteFeedback
         };
     }
 
+    /// <summary>Encode the removal outcome across the helper process boundary.</summary>
     public static int ExitCode(LibraryDeleteFailure failure) => failure switch
     {
         LibraryDeleteFailure.Locked => LockedExitCode,
@@ -44,6 +46,7 @@ public static class LibraryDeleteFeedback
         _ => 1
     };
 
+    /// <summary>Map a helper exit status back to user-facing removal feedback.</summary>
     public static string? MessageForExitCode(int exitCode, Func<string, string, string> local)
     {
         ArgumentNullException.ThrowIfNull(local);

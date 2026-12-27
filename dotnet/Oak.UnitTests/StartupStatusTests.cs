@@ -3,6 +3,7 @@ using Xunit;
 
 public class StartupStatusTests
 {
+    /// <summary>Restrict startup recovery to unfinished monitored runs.</summary>
     [Theory]
     [InlineData("", false)]
     [InlineData("starting\nready\n", false)]
@@ -12,6 +13,7 @@ public class StartupStatusTests
     public void OnlyArmedIncompleteStartupShowsRecovery(string input, bool interrupted) =>
         Assert.Equal(interrupted, StartupStatus.Interrupted(new StringReader(input)));
 
+    /// <summary>Prevent recovery loops in helper and safe launches.</summary>
     [Theory]
     [InlineData("--safe-mode")]
     [InlineData("--no-ofx")]

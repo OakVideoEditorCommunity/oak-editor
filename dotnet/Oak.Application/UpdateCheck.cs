@@ -18,6 +18,7 @@ public static class UpdateCheck
 {
     private const string Latest = "https://www.oakvideoeditor.org/api/v1/update/latest";
     public static string Endpoint => EndpointFor(Current);
+    /// <summary>Choose an update channel from the installed version.</summary>
     internal static string EndpointFor(string version) =>
         ParseVersion(version)?.Prerelease == null ? Latest : Latest + "?channel=preview";
     public const string Downloads = "https://www.oakvideoeditor.org/download";
@@ -28,6 +29,7 @@ public static class UpdateCheck
 
     private static readonly string CurrentValue = ReadCurrent();
 
+    /// <summary>Read assembly version metadata for comparison.</summary>
     private static string ReadCurrent()
     {
         var informational = typeof(UpdateCheck).Assembly
@@ -81,6 +83,7 @@ public static class UpdateCheck
         ParseVersion(remote) is { } left && ParseVersion(current) is { } right &&
         (right.Prerelease != null || left.Prerelease == null) && Compare(left, right) > 0;
 
+    /// <summary>Compare numeric release components before prerelease identifiers.</summary>
     private static int Compare(ReleaseVersion left, ReleaseVersion right)
     {
         int core = left.Major.CompareTo(right.Major);

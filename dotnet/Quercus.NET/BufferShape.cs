@@ -3,6 +3,7 @@ namespace Quercus;
 /// <summary>Validate native descriptors before copying or exposing any bytes.</summary>
 internal static class BufferShape
 {
+    /// <summary>Check sample format and frame count before accessing a native audio block.</summary>
     internal static void Audio(AudioBlockInfo info, int frames)
     {
         if (frames <= 0 || info.sample_rate != 48000 || info.channel_count != 2 ||
@@ -10,6 +11,7 @@ internal static class BufferShape
             throw new InvalidDataException("Unexpected audio block shape");
     }
 
+    /// <summary>Validate camera raster storage against the requested dimensions.</summary>
     internal static nuint Camera(VideoFrameInfo info, int width, int height)
     {
         if (width <= 0 || height <= 0 || info.width != width || info.height != height ||
@@ -19,6 +21,7 @@ internal static class BufferShape
         return info.byte_count;
     }
 
+    /// <summary>Ensure the final decoded row fits the allocation even with row padding.</summary>
     internal static void Decoded(int width, int height, int strideBytes, nuint allocation)
     {
         if (width <= 0 || height <= 0 || strideBytes < checked(width * 16) ||

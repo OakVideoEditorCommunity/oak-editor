@@ -23,10 +23,12 @@ public sealed class ClipMove
     internal ulong Sequence => sequence;
     private readonly Rational rate;
     private readonly (ulong Id, TrackMedia Media, int Index, bool Locked)[] layout;
+    /// <summary>Capture track identity, position, media kind and locks for stale-plan checks.</summary>
     private static (ulong, TrackMedia, int, bool)[] Layout(IEnumerable<TimelineTrack> tracks) =>
         tracks.Select(t => (t.Id, t.Media, t.Index, t.Locked)).ToArray();
     public IReadOnlyList<Span> Moving { get; }
 
+    /// <summary>Bind the moving selection to its original session and sequence layout.</summary>
     internal ClipMove(ulong sequence, Rational rate, Span[] all, IEnumerable<ulong> selected, EditorSession? owner = null, IReadOnlyList<TimelineTrack>? tracks = null)
     {
         this.owner = owner;
@@ -59,6 +61,8 @@ public sealed class ClipMove
         max = long.MaxValue / rate.Denominator - moving.Max(b => b.End);
     }
 
+    /// <summary>Convert rational boundaries with integer arithmetic and the requested edge
+    /// rounding.</summary>
     private static long Grid(Rational point, Rational rate, bool strict, bool end)
     {
         Int128 n = (Int128)point.Numerator * rate.Numerator;
@@ -67,14 +71,17 @@ public sealed class ClipMove
         return checked((long)(n / d + (end && n % d != 0 ? 1 : 0)));
     }
 
+    /// <summary>Project timeline blocks onto the sequence frame grid for editing.</summary>
     internal static Span[] Spans(IReadOnlyList<TimelineTrack> tracks, Rational rate, IReadOnlySet<ulong>? strict = null) =>
         tracks.Where(t => t.Media != TrackMedia.Subtitle).SelectMany(t => t.Blocks.Select(b =>
             new Span(b.Id, t.Id, Grid(b.Start, rate, strict == null || strict.Contains(b.Id), false), Grid(b.End, rate, strict == null || strict.Contains(b.Id), true), t.Locked, b.IsClip) { Transition = b.Transition })).ToArray();
 
+    /// <summary>Build movement intervals while accounting for off-grid boundaries.</summary>
     internal static Span[] MoveSpans(IReadOnlyList<TimelineTrack> tracks, Rational rate, IReadOnlySet<ulong> ids)
     {
         // Match Quercus rational_to_ts (ties away from zero). Adjacent clips
         // share one rounded boundary, regardless of how the project was timed.
+        // Compare the exact remainder with half a frame before rounding.
         long Nearest(Rational time)
         {
             long floor = Grid(time, rate, false, false);
@@ -99,6 +106,7 @@ public sealed class ClipMove
 
     // All selected clips of the dragged kind shift by the same lane offset.
     // Linked media of other kinds keep their lane and follow the time delta.
+    /// <summary>Map the selection to corresponding lanes relative to the dragged anchor.</summary>
     public Dictionary<ulong, ulong>? Destinations(Transfer target)
     {
         if (!ids.Contains(target.Clip)) return null;
@@ -119,6 +127,8 @@ public sealed class ClipMove
         return result;
     }
 
+    /// <summary>Choose a feasible displacement near the requested position, preferring eligible snap
+    /// points.</summary>
     public long? Preview(long requested, long playhead, long tolerance, Transfer? transfer = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tolerance);
@@ -128,6 +138,7 @@ public sealed class ClipMove
         if (transfer == null && requested == 0) return 0;
         long delta = Math.Max(min, requested);
         if (delta > max) return null;
+        // Allow overlap with replaceable clips but exclude locked and unsupported destination blocks.
         bool Clear(long shift)
         {
             foreach (var b in moving)
@@ -164,6 +175,7 @@ public sealed class ClipMove
 
     // The engine may shorten an explicit gap when extending a generated
     // clip. Its new duration must fit the same rational grid as the clip.
+    /// <summary>Check the proposed edge against each block participating in the trim.</summary>
     internal void ValidateTrim(bool head, long frame)
     {
         foreach (var block in moving)
@@ -181,6 +193,7 @@ public sealed class ClipMove
         }
     }
 
+    /// <summary>Reject plans for a foreign session or a changed track layout.</summary>
     internal void Validate(EditorSession session)
     {
         if (owner != session) throw new InvalidOperationException("Different project");
@@ -193,6 +206,7 @@ public sealed class ClipMove
     }
 
     // Automated sync already owns a transaction and must never destroy neighbours.
+    /// <summary>Apply synchronization motion only after checking the original selection.</summary>
     internal void ApplySyncMove(EditorSession session, long delta)
     {
         if (delta == 0) return;
@@ -203,6 +217,7 @@ public sealed class ClipMove
         session.CommitMove(moving[0], moving.Skip(1).Select(b => b.Id).ToArray(), delta);
     }
 
+    /// <summary>Commit the planned move with optional lane transfer and caption replacement.</summary>
     public void Apply(EditorSession session, long delta, Transfer? transfer = null,
         (Captions Before, Captions After)? captions = null)
     {
@@ -220,6 +235,7 @@ public sealed class ClipMove
             {
                 // Transitions overlay their inputs. A fade or an intact pair travels
                 // with its clips. Opening or overwriting a seam removes it atomically.
+                // Test strict interval overlap so neighboring clips sharing an edge survive.
                 bool Touched(Span b) => destinations.Any(d => d.Track == b.Track &&
                     d.Start < b.End && d.End > b.Start);
                 var restore = new List<TransitionInfo>();
@@ -237,6 +253,7 @@ public sealed class ClipMove
                     session.ClearOverwrites(sequence, destinations, ids);
                 // The ABI rehomes only the leader. Vacate outer lanes first so
                 // an inner clip never overwrites a selected neighbour.
+                // Translate a stable lane ID to its captured index.
                 int Index(ulong lane) => layout.Single(t => t.Id == lane).Index;
                 foreach (var (lane, dest) in lanes.OrderByDescending(p => Index(p.Key) * Math.Sign(Index(p.Value) - Index(p.Key))))
                     foreach (var block in moving.Where(b => b.Track == lane))
@@ -254,6 +271,7 @@ public sealed class ClipMove
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Snapshot the sequence and optionally expand clip links once at drag start.</summary>
     public ClipMove PlanMove(ulong sequence, IEnumerable<ulong> selected, bool followLinks = true)
     {
         var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
@@ -262,9 +280,12 @@ public sealed unsafe partial class EditorSession
         return new(sequence, rate, ClipMove.MoveSpans(tracks, rate, ids.ToHashSet()), ids, this, tracks);
     }
 
+    /// <summary>Return linked selection IDs without committing a move.</summary>
     public ulong[] LinkedSelection(ulong sequence, IEnumerable<ulong> selected) =>
         ResolveSelection(Tracks(sequence), selected, LinkedBlocks);
 
+    /// <summary>Resolve selected blocks and their optional link closure against the same track
+    /// snapshot.</summary>
     internal static ulong[] ResolveSelection(IReadOnlyList<TimelineTrack> tracks, IEnumerable<ulong> selected,
         Func<ulong, IReadOnlyList<ulong>> links)
     {
@@ -282,6 +303,7 @@ public sealed unsafe partial class EditorSession
         return ids.ToArray();
     }
 
+    /// <summary>Pass the primary clip and pinned companion IDs to the native move command.</summary>
     internal void CommitMove(ClipMove.Span first, ulong[] others, long delta)
     {
         fixed (ulong* ids = others)
@@ -307,6 +329,7 @@ public sealed partial class EditorSession
         CommitDelete(tracks.SelectMany(t => t.Blocks.Reverse()).Select(b => b.Id).Where(removing.Contains), true);
     }
 
+    /// <summary>Apply mixed caption and media deletion as one history operation.</summary>
     public void DeleteSelection(ulong sequence, ulong[] clips, Guid[] cues, bool ripple)
     {
         if (cues.Length == 0) { DeleteClips(sequence, clips, ripple, followLinks: false); return; }
@@ -320,6 +343,7 @@ public sealed partial class EditorSession
             ripple, () => ReplaceCaptions(sequence, before, after));
     }
 
+    /// <summary>Coordinate optional companion edits with deletion and ripple behavior.</summary>
     internal void CommitDelete(IEnumerable<ulong> ids, bool ripple = false, Action? first = null)
     {
         BeginEditGroup(ripple ? "Ripple delete linked clips" : "Delete linked clips");

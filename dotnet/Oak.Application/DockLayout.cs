@@ -14,6 +14,7 @@ public sealed record DockLayout(int Version, DockTab[][] Groups)
 {
     // Reject the entire snapshot before moving any control. In particular, a
     // partially written layout must never strand a viewer in an invisible host.
+    /// <summary>Check the layout version and panel references against the available dock groups.</summary>
     public void Validate(int[] counts)
     {
         if (Version != 1 || Groups == null || Groups.Length != counts.Length) throw new InvalidDataException();
@@ -44,6 +45,7 @@ public sealed record DockLayout(int Version, DockTab[][] Groups)
         if (seen.Count != counts.Sum()) throw new InvalidDataException();
     }
 
+    /// <summary>Read a persisted layout against the current panel inventory.</summary>
     public static DockLayout Load(string file, int[] counts)
     {
         using var stream = File.OpenRead(file);
@@ -53,6 +55,7 @@ public sealed record DockLayout(int Version, DockTab[][] Groups)
         return layout;
     }
 
+    /// <summary>Validate dock membership before writing the layout.</summary>
     public void Save(string file, int[] counts)
     {
         Validate(counts);

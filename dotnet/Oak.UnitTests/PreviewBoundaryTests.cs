@@ -4,6 +4,7 @@ using Xunit;
 
 public sealed class PreviewBoundaryTests
 {
+    /// <summary>Reject nonfinite pointer and viewport geometry.</summary>
     [Theory]
     [InlineData(double.NaN, 20, 200, 100, 20, 10)]
     [InlineData(double.PositiveInfinity, 20, 200, 100, 20, 10)]
@@ -26,6 +27,7 @@ public sealed class PreviewBoundaryTests
         Assert.Equal(0, row);
     }
 
+    /// <summary>Require positive raster and viewport sizes.</summary>
     [Theory]
     [InlineData(20, 20, 0, 100, 20, 10)]
     [InlineData(20, 20, -1, 100, 20, 10)]
@@ -44,6 +46,7 @@ public sealed class PreviewBoundaryTests
         Assert.Equal(0, row);
     }
 
+    /// <summary>Use half-open pixel bounds.</summary>
     [Fact]
     public void TryPixelRejectsNegativeCoordinatesAndExactFarEdge()
     {
@@ -53,6 +56,7 @@ public sealed class PreviewBoundaryTests
         Assert.False(EyedropperColorMath.TryPixel(20, 100, 200, 100, 20, 10, out _, out _));
     }
 
+    /// <summary>Identify the coordinate responsible for a failed sample.</summary>
     [Fact]
     public void ColorAtRejectsOutOfRangeCoordinatesWithTheOffendingParameter()
     {
@@ -68,6 +72,7 @@ public sealed class PreviewBoundaryTests
             () => EyedropperColorMath.ColorAt(frame, 0, 2)).ParamName);
     }
 
+    /// <summary>Require complete RGBA groups.</summary>
     [Theory]
     [InlineData(1, 1, 3)]
     [InlineData(2, 1, 5)]
@@ -78,6 +83,7 @@ public sealed class PreviewBoundaryTests
             () => EyedropperColorMath.ColorAt(frame, 0, 0)).ParamName);
     }
 
+    /// <summary>Check pixel count against the declared raster.</summary>
     [Theory]
     [InlineData(2, 1, 4)]
     [InlineData(1, 2, 4)]
@@ -91,6 +97,7 @@ public sealed class PreviewBoundaryTests
             () => EyedropperColorMath.ColorAt(frame, 0, 0)).ParamName);
     }
 
+    /// <summary>Sanitize invalid SDR channels before conversion.</summary>
     [Theory]
     [InlineData(double.NaN, 0, 0)]
     [InlineData(0, double.PositiveInfinity, 0)]
@@ -102,6 +109,7 @@ public sealed class PreviewBoundaryTests
             EyedropperColorMath.SdrSrgbToAcesCg(r, g, b, .5));
     }
 
+    /// <summary>Sanitize invalid PQ channels before conversion.</summary>
     [Theory]
     [InlineData(double.NaN, 0, 0)]
     [InlineData(0, double.PositiveInfinity, 0)]
@@ -113,6 +121,7 @@ public sealed class PreviewBoundaryTests
             EyedropperColorMath.PqBt2020ToAcesCg(r, g, b, .25));
     }
 
+    /// <summary>Clamp finite components before applying transfer functions.</summary>
     [Fact]
     public void TransferFunctionsClampFiniteComponentsToUnitRange()
     {
@@ -124,6 +133,7 @@ public sealed class PreviewBoundaryTests
             EyedropperColorMath.PqBt2020ToAcesCg(-1, 2, -3));
     }
 
+    /// <summary>Use the neutral fallback for invalid frame samples.</summary>
     [Fact]
     public void DisplayFrameNonFinitePixelsProduceTheZeroFallback()
     {
@@ -138,6 +148,7 @@ public sealed class PreviewBoundaryTests
             EyedropperColorMath.ColorAt(pq, 0, 0));
     }
 
+    /// <summary>Reject invalid clock readings.</summary>
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -150,6 +161,7 @@ public sealed class PreviewBoundaryTests
             () => meter.Sample(1, 1, elapsedSeconds)).ParamName);
     }
 
+    /// <summary>Discard samples from a previous clock epoch.</summary>
     [Fact]
     public void RewindingElapsedTimeResetsTheMeasurementWindow()
     {
@@ -165,6 +177,7 @@ public sealed class PreviewBoundaryTests
         Assert.Null(meter.Reading);
     }
 
+    /// <summary>Retain the last result between refreshes.</summary>
     [Fact]
     public void CachedReadingIsReturnedUntilTheRefreshIntervalElapses()
     {
@@ -179,6 +192,7 @@ public sealed class PreviewBoundaryTests
         Assert.Equal(reading, meter.Reading);
     }
 
+    /// <summary>Wait for a meaningful measurement interval.</summary>
     [Fact]
     public void DoesNotReportRateBeforeTheMinimumSpan()
     {
@@ -194,6 +208,7 @@ public sealed class PreviewBoundaryTests
         Assert.Equal(16d / 3, reading.Value.FramesPerSecond, 10);
     }
 
+    /// <summary>Use delivery counts until presentation feedback is sufficient.</summary>
     [Fact]
     public void FallsBackToDeliveredWhenPresentationHasTooFewSamples()
     {
@@ -208,6 +223,7 @@ public sealed class PreviewBoundaryTests
         Assert.Equal(4d, reading.Value.FramesPerSecond, 10);
     }
 
+    /// <summary>Stop relying on old presentation samples.</summary>
     [Fact]
     public void FallsBackToDeliveredWhenPresentationFeedbackGoesStale()
     {

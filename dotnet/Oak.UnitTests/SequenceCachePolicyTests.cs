@@ -5,6 +5,7 @@ public sealed class SequenceCachePolicyTests
 {
     private static readonly SequenceCacheKey Key = new(7, 11, 1920, 1080);
 
+    /// <summary>Keep separate cached spans available together.</summary>
     [Fact]
     public void DisjointIntervalsCoexist()
     {
@@ -23,6 +24,7 @@ public sealed class SequenceCachePolicyTests
         Assert.Equal(2, policy.Count);
     }
 
+    /// <summary>Protect published spans until replacement work finishes.</summary>
     [Fact]
     public void UnpublishedWorkKeepsExistingIntervals()
     {
@@ -38,6 +40,7 @@ public sealed class SequenceCachePolicyTests
         Assert.Equal(1, policy.Count);
     }
 
+    /// <summary>Resolve overlap by submission order even when completion races.</summary>
     [Fact]
     public void OverlapUsesLatestStartedIntervalRegardlessOfCompletionOrder()
     {
@@ -54,6 +57,7 @@ public sealed class SequenceCachePolicyTests
         Assert.Equal(older, oldOnly);
     }
 
+    /// <summary>Discard intervals belonging to another render identity.</summary>
     [Theory]
     [InlineData("sequence")]
     [InlineData("revision")]
@@ -79,6 +83,7 @@ public sealed class SequenceCachePolicyTests
         Assert.False(policy.TryFind(Key, 5, out _));
     }
 
+    /// <summary>Retain recently accessed intervals under pressure.</summary>
     [Fact]
     public void CapacityEvictsLeastRecentlyUsedInterval()
     {
@@ -100,6 +105,7 @@ public sealed class SequenceCachePolicyTests
         Assert.Equal(third, added);
     }
 
+    /// <summary>Enforce the default interval budget.</summary>
     [Fact]
     public void DefaultCapacityIsFixedAndEnforced()
     {
@@ -116,6 +122,7 @@ public sealed class SequenceCachePolicyTests
         Assert.Equal(overflow, hit);
     }
 
+    /// <summary>Invalidate in-flight tokens across a cache reset.</summary>
     [Fact]
     public void ClearInvalidatesEveryIntervalWithoutReusingTokens()
     {

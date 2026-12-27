@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class AudioChecks
 {
+    /// <summary>Verify audio processing through the native session.</summary>
     public static void Run(string file)
     {
         using var session = EditorSession.Create();

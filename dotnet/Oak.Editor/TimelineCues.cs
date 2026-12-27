@@ -17,6 +17,7 @@ internal sealed partial class TimelineView
     private sealed record CueDrag(IPointer Pointer, Point Origin, CaptionCue Cue, int Track, bool? Head, Border Ghost);
     private CueDrag? cueDrag;
 
+    /// <summary>Paint cue selection state.</summary>
     private static void PaintCue(Button button, bool selected)
     {
         button.BorderBrush = selected ? Brushes.White : Brushes.Transparent;
@@ -24,6 +25,7 @@ internal sealed partial class TimelineView
         button.Resources["ButtonBorderBrushPressed"] = button.BorderBrush;
     }
 
+    /// <summary>Remove cues from the current selection.</summary>
     private void ClearCueSelection()
     {
         foreach (var id in selectedCues)
@@ -31,16 +33,20 @@ internal sealed partial class TimelineView
         selectedCues.Clear();
     }
 
+    /// <summary>Check whether the subtitle lane participates in targeted edits.</summary>
     private bool CueTargeted(int index) => snapshot.Any(t => t.Media == TrackMedia.Subtitle && t.Index == index && targets.Contains(t.Id));
 
+    /// <summary>Read the lock for the cue's track.</summary>
     private bool CueLocked(int index) => captions == null || captions.Tracks[index].Locked ||
         !snapshot.Any(t => t.Media == TrackMedia.Subtitle && t.Index == index && !t.Locked);
 
+    /// <summary>Install cue selection, trim and drag handlers.</summary>
     private void WireCue(Button button, CaptionCue cue, int track)
     {
         cueButtons.Add(cue.Id, (button, track));
         button.BorderThickness = new Thickness(2);
         PaintCue(button, selectedCues.Contains(cue.Id));
+        // Apply pointer modifiers to cue selection.
         void Select()
         {
             Focus();
@@ -51,6 +57,7 @@ internal sealed partial class TimelineView
             CaptionTarget?.Invoke(track);
             PaintCue(button, true);
         }
+        // Distinguish head and tail trims from body drags.
         bool? Edge(double x)
         {
             double zone = Math.Min(9, button.Bounds.Width * .3);
@@ -108,6 +115,7 @@ internal sealed partial class TimelineView
         }, RoutingStrategies.Tunnel);
     }
 
+    /// <summary>Discard the current cue preview.</summary>
     private bool CancelCueDrag()
     {
         if (cueDrag is not { } action) return false;
@@ -117,6 +125,7 @@ internal sealed partial class TimelineView
         return true;
     }
 
+    /// <summary>Install shared cue gesture handling.</summary>
     private void InitializeCueDrag()
     {
         lanes.PointerCaptureLost += (_, e) =>
@@ -143,6 +152,7 @@ internal sealed partial class TimelineView
 
     // Keep the pointer's original offset inside the cue. Track rows appear
     // in reverse subtitle order and are not interchangeable with track indices.
+    /// <summary>Calculate the destination for a dragged cue.</summary>
     private (int Track, long Start, long End)? CuePlacement(CueDrag action, Point position)
     {
         double dx = position.X - action.Origin.X;
@@ -165,6 +175,7 @@ internal sealed partial class TimelineView
         {
             double tolerance = 7 / unit;
             long shift = 0;
+            // Evaluate a candidate snap against the gesture.
             void Snap(long edge, long mark)
             {
                 long distance = mark - edge - delta;
@@ -172,6 +183,7 @@ internal sealed partial class TimelineView
                 tolerance = Math.Abs(distance);
                 shift = distance;
             }
+            // Compare only the edges moved by this gesture.
             void Anchor(long mark)
             {
                 if (action.Head != false) Snap(cue.Start, mark);
@@ -187,6 +199,8 @@ internal sealed partial class TimelineView
             delta += shift;
         }
         long start = cue.Start, end = cue.End;
+        // Cue ends are exclusive. Reserve one frame for a trim and translate both
+        // ends together for a move so clamping at zero preserves the duration.
         if (action.Head == true) start = Math.Clamp(start + delta, 0, end - 1);
         else if (action.Head == false) end = Math.Max(start + 1, end + delta);
         else

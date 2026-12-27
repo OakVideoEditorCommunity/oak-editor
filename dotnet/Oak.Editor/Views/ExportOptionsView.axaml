@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.ExportOptionsView"
+        x:DataType="v:TimelineExportModel" Title="{Binding Title}"
+        Width="440" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel x:Name="Fields" Margin="16" Spacing="10">
+    <StackPanel Spacing="5">
+      <TextBlock Text="{Binding FormatLabel}"/>
+      <ComboBox Name="{x:Static v:TimelineExportModel.FormatName}" Tag="timeline-format" Width="180"
+                HorizontalAlignment="Left" AutomationProperties.Name="{Binding FormatLabel}"
+                ItemsSource="{Binding Formats}" SelectedIndex="{Binding Index, Mode=TwoWay}"/>
+    </StackPanel>
+    <TextBlock Text="{Binding Notice}" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <Button x:Name="Confirm" Content="{Binding Accept}" IsDefault="True" Tag="timeline-confirm"/>
+      <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True" Tag="timeline-cancel"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

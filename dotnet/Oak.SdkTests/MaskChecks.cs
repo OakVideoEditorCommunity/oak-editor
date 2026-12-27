@@ -3,16 +3,19 @@ using Quercus;
 
 internal static class MaskChecks
 {
+    /// <summary>Check mask editing against the effect graph.</summary>
     internal static void Run(string file)
     {
         var session = EditorSession.Create();
         using var doc = new ProjectDocument(session, Path.GetDirectoryName(file)!);
         var seq = doc.CreateFromMedia(true, [], [file], null);
         var clip = doc.Tracks(seq).SelectMany(t => t.Blocks).Single(t => t.IsClip).Id;
+        // Read the active graph after mask changes.
         EffectGraph Graph() => session.Graph(seq, clip);
         const string mask = "org.olivevideoeditor.Olive.mask";
         doc.InsertEffect(Graph(), mask);
         ulong node = Graph().Nodes.Single(n => n.Type == mask).Id;
+        // Resolve a point on the mask path.
         string Vertex() => session.Parameters(Graph(), node).Single(f => f.Id == "points_in" && f.Element == 0).Value;
         string old = Vertex();
         doc.ApplyHandleEdit(Graph(), node, "Mask", new Dictionary<string,string> { ["points_in[0]"] = "0 -100" });

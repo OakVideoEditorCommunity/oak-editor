@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.RenderQueueView"
+        x:DataType="v:QueueModel" Title="{Binding Title}"
+        Width="960" Height="660" MinWidth="680" MinHeight="420" WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="20">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <Button x:Name="Start" DockPanel.Dock="Right" Classes="accent" Tag="export-queue-start" Content="{Binding Start}"/>
+      <TextBlock x:Name="Summary" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    </DockPanel>
+    <Grid ColumnDefinitions="4*,5*">
+      <ListBox x:Name="Jobs" Tag="export-queue-list" BorderThickness="0" Background="{Binding Surface}"
+               AutomationProperties.Name="{Binding Title}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <DockPanel Grid.Column="1" x:Name="DetailsPanel" Margin="20,6,0,0">
+        <StackPanel DockPanel.Dock="Top" Spacing="10">
+          <TextBlock x:Name="StateLabel" FontSize="16" FontWeight="SemiBold"/>
+          <ProgressBar x:Name="Progress" Minimum="0" Maximum="1" Height="5" Tag="export-queue-progress"
+                       AutomationProperties.Name="{Binding Progress}"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="10">
+          <Button x:Name="CancelJob" Tag="export-queue-cancel" Content="{Binding Cancel}"/>
+          <Button x:Name="RemoveJob" Tag="export-queue-remove" Content="{Binding Remove}"/>
+        </StackPanel>
+        <ScrollViewer x:Name="Details" Margin="0,12"/>
+      </DockPanel>
+      <TextBlock x:Name="EmptyMessage" Grid.ColumnSpan="2" Text="{Binding Empty}" Opacity="0.7"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Grid>
+  </DockPanel>
+</Window>

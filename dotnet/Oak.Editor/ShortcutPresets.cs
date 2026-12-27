@@ -44,6 +44,7 @@ internal static partial class Shortcuts
 
     // Resolve duplicate claims in file order, then apply all assignments
     // together. A swap is valid, and unrelated alternate keys survive.
+    /// <summary>Combine preset bindings with explicit command overrides.</summary>
     internal static ShortcutFile MergeBindings(ShortcutFile draft,
         IEnumerable<KeyValuePair<string, string>> updates, out int skipped)
     {

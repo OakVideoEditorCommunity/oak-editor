@@ -9,6 +9,7 @@ public sealed class TrackAudioDraftTests
     private const string Prefix = "org.olivevideoeditor.Olive.";
 
 
+    /// <summary>Construct the mixer track inventory.</summary>
     private static TimelineTrack[] Tracks() =>
     [
         new(100, TrackMedia.Video, 0, [], false, false, false),
@@ -17,20 +18,25 @@ public sealed class TrackAudioDraftTests
         new(103, TrackMedia.Audio, 2, [], true, false, false)
     ];
 
+    /// <summary>Create a fixture track processor.</summary>
     private static AudioEffect Effect(string type, double value = 0, string id = "volume_in", ulong? sidechain = null) =>
         new(type, true, new Dictionary<string, double> { [id] = value }, []) { SidechainTrack = sidechain };
 
+    /// <summary>Prepare an editable effect chain.</summary>
     private static TrackAudioDraft Draft(ulong track, params AudioEffect[] effects) => new(1, track, false, effects, Tracks());
 
+    /// <summary>Find a staged mutation by position.</summary>
     private static T EditAt<T>(IReadOnlyList<TrackAudioEdit> edits, int index) where T : TrackAudioEdit =>
         edits[index] as T ?? throw new Exception($"Edit {index} is {edits[index].GetType().Name}, expected {typeof(T).Name}");
 
+    /// <summary>Compare staged and expected effect state.</summary>
     private static void Equal<T>(T expected, T actual, string message)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new Exception($"{message}: expected {expected}, got {actual}");
     }
 
+    /// <summary>Require a draft operation to fail.</summary>
     private static void Throws<T>(Action action, string message) where T : Exception
     {
         try { action(); }
@@ -38,6 +44,7 @@ public sealed class TrackAudioDraftTests
         throw new Exception(message);
     }
 
+    /// <summary>Prevent feedback while representing missing sources.</summary>
     [Fact]
     public void SidechainOptionsExcludeSelfAndPreserveMissing()
     {
@@ -57,6 +64,7 @@ public sealed class TrackAudioDraftTests
         Equal(true, staleSelf[^1].Missing, "An existing invalid self-route is preserved read-only until changed");
     }
 
+    /// <summary>Keep stable effect positions across multiple track edits.</summary>
     [Fact]
     public void DraftsBuildMultiTrackEditsWithStableIndices()
     {
@@ -101,6 +109,7 @@ public sealed class TrackAudioDraftTests
             "Automatic route clears the explicit source");
     }
 
+    /// <summary>Preserve opaque legacy settings on unrelated changes.</summary>
     [Fact]
     public void LegacyValuesAndUnknownEffectsRemainUntouched()
     {
@@ -116,6 +125,7 @@ public sealed class TrackAudioDraftTests
         Equal(1, EditAt<TrackAudioEdit.SetEnabled>(edits, 0).Index, "Unknown effect index");
     }
 
+    /// <summary>Protect locked chains before submission.</summary>
     [Fact]
     public void LockedTracksRejectStagedMutations()
     {
@@ -131,6 +141,7 @@ public sealed class TrackAudioDraftTests
         Equal(0, draft.BuildEdits().Count, "Locked commit");
     }
 
+    /// <summary>Validate effect inputs and routing together.</summary>
     [Fact]
     public void InvalidParametersAndRoutesAreRejected()
     {
@@ -145,6 +156,7 @@ public sealed class TrackAudioDraftTests
         Equal(0, draft.BuildEdits().Count, "Rejected edits do not alter the draft");
     }
 
+    /// <summary>Remove from the end to preserve remaining indexes.</summary>
     [Fact]
     public void RemovalsAreEmittedFromHighestToLowestIndex()
     {

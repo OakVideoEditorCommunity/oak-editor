@@ -6,6 +6,7 @@ public sealed partial class Captions
 {
     // Clone each existing cue once, preserving unknown extension fields and
     // word timing. Rebuilding the entire document per title is quadratic.
+    /// <summary>Merge converted title data into the selected editable caption track.</summary>
     internal Captions MergeTitles(int index, JsonArray items)
     {
         if (Tracks[index].Locked) throw new InvalidOperationException("Track locked");
@@ -32,6 +33,7 @@ public sealed unsafe partial class EditorSession
 {
     // Keep the whole snapshot, including style fields, for Quercus to revalidate
     // under the project lock before disabling any of the original clips.
+    /// <summary>Capture title content and timing before removing the original clips.</summary>
     private JsonArray TitleSnapshots(ulong sequence, IEnumerable<ulong> clips)
     {
         CheckAccess();
@@ -66,6 +68,8 @@ public sealed unsafe partial class EditorSession
         return () => CommitTitles(sequence, old, next, source);
     }
 
+    /// <summary>Submit original captions, replacement and title evidence in a single conversion
+    /// command.</summary>
     private void CommitTitles(ulong sequence, byte[] old, byte[] next, byte[] source)
     {
         CheckAccess();

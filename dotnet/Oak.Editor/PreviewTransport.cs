@@ -17,12 +17,16 @@ internal sealed class PreviewTransport : IDisposable
     private AudioThread? output;
     internal Task Completion { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Release the selected output after stopping playback so the next start resolves devices
+    /// again.</summary>
     internal void ResetDevices()
     {
         Stop();
         output?.Stop(release: true);
     }
 
+    /// <summary>Bind the transport to one viewer and preserve a sample-accurate resume point when
+    /// supplied.</summary>
     public void Start(Viewer viewer, ProjectDocument document, ulong id, long frame, Rational rate,
         long end, bool audio, Action<string> report, long? resumeSample = null, long loopFrame = 0)
     {
@@ -41,6 +45,8 @@ internal sealed class PreviewTransport : IDisposable
         Completion = Run(viewer, document, id, ClockSample, rate, end, audio, current, report, loopFrame);
     }
 
+    /// <summary>Allow a viewer to stop its own playback without interrupting another viewer that has taken
+    /// over.</summary>
     public void Stop(Viewer? viewer = null)
     {
         if (Active == null || (viewer != null && viewer != Active)) return;
@@ -55,6 +61,8 @@ internal sealed class PreviewTransport : IDisposable
         output?.Stop();
     }
 
+    /// <summary>Own the cancellation source across loop passes and drain any pending mix before leaving the
+    /// run.</summary>
     private async Task Run(Viewer viewer, ProjectDocument document, ulong id, long start, Rational rate,
         long end, bool audio, CancellationTokenSource run, Action<string> report, long loopFrame)
     {
@@ -101,6 +109,8 @@ internal sealed class PreviewTransport : IDisposable
             run.Dispose();
         }
 
+        // Drive video from consumed audio frames or elapsed time for silent playback. Keep mixing ahead of
+        // the playhead.
         async Task PlayOnce(long start, long finalFrame)
         {
             var levels = new PlaybackLevels();
@@ -137,6 +147,8 @@ internal sealed class PreviewTransport : IDisposable
                     token.ThrowIfCancellationRequested();
                     Queued = queued;
                 }
+                // The write cursor leads the speakers by the number of buffered samples.
+                // Use the audible position for video sync and wall time only for silent playback.
                 long sample = audio ? cursor - Queued :
                     start + (long)(elapsed.Elapsed.TotalSeconds * 48000);
                 // Empty while the mixer waits on a 4K decode is recoverable.
@@ -192,6 +204,8 @@ internal sealed class PreviewTransport : IDisposable
 
     internal Task Drained { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Expose the audio thread drain to shutdown after closing the transport to further
+    /// work.</summary>
     public void Dispose()
     {
         Stop();

@@ -24,6 +24,7 @@ public static class ChannelPresets
     public const double MaximumGain = 4;
 
     // Keep the output order in sync with Quercus surround_to_stereo.
+    /// <summary>Assign channel labels in the order expected by the selected speaker layout.</summary>
     public static string[] OutputLabels(int count) => count switch
     {
         1 => ["M"],
@@ -37,6 +38,7 @@ public static class ChannelPresets
         _ => throw new ArgumentOutOfRangeException(nameof(count))
     };
 
+    /// <summary>Construct the input-to-output matrix associated with a named routing preset.</summary>
     public static AudioRouting Create(ChannelPreset preset) => preset switch
     {
         ChannelPreset.Mono => Identity(1, 1),
@@ -52,6 +54,7 @@ public static class ChannelPresets
         _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, null)
     };
 
+    /// <summary>Start with matching input and output channels connected at unity gain.</summary>
     public static AudioRouting Identity(int inputs, int outputs)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(inputs, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(inputs, 64);
@@ -62,6 +65,7 @@ public static class ChannelPresets
         return new(inputs, outputs, gains, false);
     }
 
+    /// <summary>Create a dimensioned routing matrix with no audible connections.</summary>
     public static AudioRouting Mute(int inputs, int outputs)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(inputs, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(inputs, 64);
@@ -69,6 +73,7 @@ public static class ChannelPresets
         return new(inputs, outputs, new double[checked(inputs * outputs)], false);
     }
 
+    /// <summary>Preserve the overlapping portion of the old matrix when changing channel counts.</summary>
     public static AudioRouting Resize(AudioRouting current, int inputs, int outputs)
     {
         Validate(current);
@@ -81,6 +86,7 @@ public static class ChannelPresets
         return next with { Automatic = current.Automatic };
     }
 
+    /// <summary>Check channel dimensions and gain storage before using the routing matrix.</summary>
     public static void Validate(AudioRouting routing)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(routing.Inputs, 1); ArgumentOutOfRangeException.ThrowIfGreaterThan(routing.Inputs, 64);
@@ -93,6 +99,7 @@ public static class ChannelPresets
             throw new ArgumentException("Gains must be finite values from -4 through 4", nameof(routing));
     }
 
+    /// <summary>Enforce the supported output channel range with the caller’s parameter name.</summary>
     private static void CheckChannels(int count, string name)
     {
         if (count is < MinimumChannels or > MaximumChannels)

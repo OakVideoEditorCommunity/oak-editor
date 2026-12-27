@@ -19,6 +19,7 @@ internal sealed partial class Workspace
 
     internal static string AboutVersionText => "Oak Video Editor " + UpdateCheck.Current;
 
+    /// <summary>Build a named external link for the about panel.</summary>
     private static Button AboutLink(string label, string url)
     {
         var link = new Button
@@ -38,6 +39,7 @@ internal sealed partial class Workspace
         return link;
     }
 
+    /// <summary>Show product information owned by the current editor window.</summary>
     internal Window ShowAboutDialog()
     {
         string title = Labels.Translate("about.title", "About Oak");
@@ -106,40 +108,26 @@ internal sealed partial class Workspace
             HorizontalAlignment = HorizontalAlignment.Right,
             Children = { close }
         };
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 480,
-            CanResize = false,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Panels.Surface,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(24),
-                Spacing = 14,
-                Children =
-                {
-                    version,
-                    description,
-                    thanks,
-                    forkNotice,
-                    new Border { Height = 1, Background = Panels.Control, Opacity = .7 },
-                    links,
-                    footer
-                }
-            }
-        };
+        var dialog = new Oak.Views.AboutView { DataContext = new Oak.Views.DialogHeading(title), Background = Panels.Surface };
+        dialog.Fields.Children.Insert(0, version);
+        dialog.Fields.Children.Insert(1, description);
+        dialog.Fields.Children.Insert(2, thanks);
+        dialog.Fields.Children.Insert(3, forkNotice);
+        dialog.Fields.Children.Insert(4, new Border { Height = 1, Background = Panels.Control, Opacity = .7 });
+        dialog.Fields.Children.Insert(5, links);
+        dialog.Fields.Children.Insert(6, footer);
         close.Click += (_, _) => dialog.Close();
         dialog.Opened += (_, _) => close.Focus();
         _ = dialog.ShowDialog(this);
         return dialog;
     }
 
+    /// <summary>Expose the about action to the workspace menu.</summary>
     private void ShowAbout() => _ = ShowAboutDialog();
 
     // Opens the real dialog and verifies its copy, live version and links
     // without launching a browser or accessing the network.
+    /// <summary>Check that the about dialog presents the expected localized content.</summary>
     internal void VerifyAbout()
     {
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
@@ -150,6 +138,7 @@ internal sealed partial class Workspace
         {
             if (dialog.Title != title) throw new Exception("About dialog title");
             if (!OwnedWindows.Contains(dialog)) throw new Exception("About dialog is not modal");
+            // Collect the displayed text for the about-dialog check.
             string Text(string id)
             {
                 var block = dialog.GetVisualDescendants().OfType<TextBlock>()

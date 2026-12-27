@@ -5,10 +5,12 @@ namespace Oak.UnitTests;
 
 public sealed class VideoQualityTests
 {
+    /// <summary>Resolve quality settings against fixture export parameters.</summary>
     private static (int RateControl, int Quality, long BitRate) Resolve(
         ExportPreset preset, VideoQuality? quality, long numerator = 1, long denominator = 1) =>
         VideoQuality.Resolve(preset, quality, new Rational(numerator, denominator));
 
+    /// <summary>Keep H.264's default constant quality.</summary>
     [Fact]
     public void H264DefaultsToCrf18()
     {
@@ -16,6 +18,7 @@ public sealed class VideoQualityTests
         Assert.Equal((1, 18, 0L), result);
     }
 
+    /// <summary>Share quality controls across compatible encoders.</summary>
     [Theory]
     [InlineData(ExportPreset.H264Mkv)]
     [InlineData(ExportPreset.Hevc)]
@@ -26,6 +29,7 @@ public sealed class VideoQualityTests
         Assert.Equal((0, 0, 2_500_000L), Resolve(preset, new VideoQuality(VideoQualityMode.Megabits, 2.5)));
     }
 
+    /// <summary>Preserve native defaults for presets without quality options.</summary>
     [Fact]
     public void DefaultsWithoutQualityControlsKeepExistingRateControl()
     {
@@ -35,6 +39,7 @@ public sealed class VideoQualityTests
         Assert.Equal((1, 18, 0L), Resolve(ExportPreset.M4a, null));
     }
 
+    /// <summary>Refuse explicit modes unsupported by the preset.</summary>
     [Fact]
     public void UnsupportedPresetsRejectExplicitQuality()
     {
@@ -47,6 +52,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.ProRes, new VideoQuality(VideoQualityMode.Megabits, 10)));
     }
 
+    /// <summary>Accept integral CRF within codec bounds.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(18)]
@@ -57,6 +63,7 @@ public sealed class VideoQualityTests
         Assert.Equal((1, (int)value, 0L), result);
     }
 
+    /// <summary>Accept integral constant quantizers within bounds.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(23)]
@@ -67,6 +74,7 @@ public sealed class VideoQualityTests
         Assert.Equal((2, (int)value, 0L), result);
     }
 
+    /// <summary>Reject quantizers outside the supported domain.</summary>
     [Theory]
     [InlineData(-1)]
     [InlineData(-0.5)]
@@ -83,6 +91,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.H264, new VideoQuality(VideoQualityMode.Cqp, value)));
     }
 
+    /// <summary>Convert decimal megabits to bits per second.</summary>
     [Theory]
     [InlineData(1.0, 1_000_000L)]
     [InlineData(2.5, 2_500_000L)]
@@ -95,6 +104,7 @@ public sealed class VideoQualityTests
         Assert.Equal((0, 0, expected), result);
     }
 
+    /// <summary>Validate bitrate arithmetic before narrowing.</summary>
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]
@@ -110,6 +120,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.H264, new VideoQuality(VideoQualityMode.Megabits, value)));
     }
 
+    /// <summary>Use exact clip duration and reserve the audio stream.</summary>
     [Fact]
     public void MebibytesUsesExactRationalDurationAndSubtractsAudio()
     {
@@ -126,6 +137,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.H264, new VideoQuality(VideoQualityMode.Mebibytes, 1), 1, 30));
     }
 
+    /// <summary>Account for audio over the entire export interval.</summary>
     [Fact]
     public void MebibytesSubtractsEntireAudioBudget()
     {
@@ -134,6 +146,7 @@ public sealed class VideoQualityTests
         Assert.Equal(2 * 1024 * 1024 * 8L, tenMiB - eightMiB);
     }
 
+    /// <summary>Check target size before multiplying into bits.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(0.000001)]
@@ -148,6 +161,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.H264, new VideoQuality(VideoQualityMode.Mebibytes, value), 1, 1));
     }
 
+    /// <summary>Require a representable positive duration.</summary>
     [Fact]
     public void MebibytesRejectsNonPositiveOrOverflowingDuration()
     {
@@ -158,6 +172,7 @@ public sealed class VideoQualityTests
             Resolve(ExportPreset.H264, new VideoQuality(VideoQualityMode.Mebibytes, 1), 1, long.MaxValue));
     }
 
+    /// <summary>Reject unknown quality modes.</summary>
     [Fact]
     public void InvalidModeIsRejected()
     {
@@ -165,6 +180,7 @@ public sealed class VideoQualityTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Resolve(ExportPreset.H264, quality));
     }
 
+    /// <summary>Retain the selected mode and numeric value together.</summary>
     [Fact]
     public void RecordCarriesModeAndValue()
     {

@@ -223,7 +223,7 @@ fn acceptance_chain_render_and_full_undo() {
 		"timeline serialisation must equal the initial snapshot"
 	);
 	// And the full state (including name/path/counters) too.
-	let final_state = backend.serialize();
+	let final_state = backend.serialize().expect("mock state serialisation");
 	assert_eq!(final_state["project"]["name"], json!("e2e"));
 
 	// Footage/track ids still exist; counters were restored with them.
@@ -268,7 +268,7 @@ fn one_call_is_one_undo_group_and_failure_rolls_back() {
 	let depth_after_ok = backend.undo_depth();
 	assert_eq!(depth_after_ok, depth_before + 1, "one call = one group");
 
-	let state_before = backend.serialize();
+	let state_before = backend.serialize().expect("mock state serialisation");
 	let err = execute(
 		&mut backend,
 		"timeline.place_clip",
@@ -280,7 +280,7 @@ fn one_call_is_one_undo_group_and_failure_rolls_back() {
 	assert_eq!(err.txn.as_deref(), Some("aborted"), "failure must abort");
 	assert_eq!(err.tool.as_deref(), Some("timeline.place_clip"));
 	assert_eq!(
-		backend.serialize(),
+		backend.serialize().expect("mock state serialisation"),
 		state_before,
 		"abort must restore the pre-call state"
 	);

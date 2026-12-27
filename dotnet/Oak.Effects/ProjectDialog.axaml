@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OakEffects.ProjectDialog" Title="{DynamicResource effects.composition}" Width="440" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" CanResize="False">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Classes="heading" Text="{DynamicResource effects.composition_settings_label}"/>
+    <TextBox x:Name="LabelBox" PlaceholderText="{DynamicResource effects.name}"/>
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+      <TextBlock Text="{DynamicResource effects.width_px}"/><TextBlock Grid.Column="1" Text="{DynamicResource effects.height_px}"/>
+      <TextBox Grid.Row="1" x:Name="W"/><TextBox Grid.Row="1" Grid.Column="1" x:Name="H"/>
+      <TextBlock Grid.Row="2" Text="{DynamicResource effects.duration_seconds}"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource effects.frames_per_second}"/>
+      <TextBox Grid.Row="3" x:Name="LengthBox"/><TextBox Grid.Row="3" Grid.Column="1" x:Name="Rate"/>
+    </Grid>
+    <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="#FFAD9D"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="{DynamicResource effects.cancel}" Click="Cancel"/>
+      <Button Content="{DynamicResource effects.apply}" Classes="primary" Click="Apply"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

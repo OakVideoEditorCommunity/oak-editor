@@ -12,6 +12,7 @@ public sealed class AssistantReasoningTests
     {
         public List<JsonObject> Requests { get; } = [];
 
+        /// <summary>Intercept model responses for stream checks.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -45,6 +46,7 @@ public sealed class AssistantReasoningTests
         }
     }
 
+    /// <summary>Open an assistant using the fixture handler.</summary>
     private static Assistant Open(HttpMessageHandler handler) => new(key => key switch
     {
         "OAK_AI_API_KEY" => "local-fixture",
@@ -52,6 +54,7 @@ public sealed class AssistantReasoningTests
         _ => "fixture"
     }, handler);
 
+    /// <summary>Deliver reasoning separately from answer text.</summary>
     [Theory]
     [InlineData("thinking", true)]
     [InlineData("reasoning_content", true)]
@@ -80,6 +83,7 @@ public sealed class AssistantReasoningTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Leave reasoning absent for providers without it.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -98,6 +102,7 @@ public sealed class AssistantReasoningTests
         Assert.Single(handler.Requests);
     }
 
+    /// <summary>Ignore empty reasoning fragments.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -121,6 +126,7 @@ public sealed class AssistantReasoningTests
         Assert.Empty(reasoning);
     }
 
+    /// <summary>Keep reasoning out of subsequent model input.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

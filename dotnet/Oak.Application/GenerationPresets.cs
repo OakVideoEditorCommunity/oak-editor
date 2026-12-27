@@ -4,6 +4,7 @@ namespace Oak.Application;
 
 public sealed partial class GenerationAdapter
 {
+    /// <summary>Build the preset request and result selectors for this provider.</summary>
     internal static GenerationAdapter Preset(GenerationProfile profile, GenerationRequest request)
     {
         var poll = new JsonObject { ["id"] = "id", ["status"] = "status" };

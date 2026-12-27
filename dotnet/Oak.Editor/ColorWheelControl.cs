@@ -9,6 +9,7 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
     private IPointer? dragging;
     private RgbaColor value;
 
+    /// <summary>Initialize the hue and saturation control with its change callback.</summary>
     internal ColorWheelControl(RgbaColor color)
     {
         Width = Height = 84;
@@ -32,6 +33,7 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         }
     }
 
+    /// <summary>Begin a captured wheel gesture at the pointer position.</summary>
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -49,6 +51,7 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         ApplyPointer(e.GetPosition(this));
     }
 
+    /// <summary>Apply motion only while the wheel owns the drag.</summary>
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
@@ -57,6 +60,7 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         e.Handled = true;
     }
 
+    /// <summary>Finish the gesture and release the captured pointer.</summary>
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
@@ -68,6 +72,7 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         GestureEnded?.Invoke(true);
     }
 
+    /// <summary>Abandon the active drag when capture moves elsewhere.</summary>
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
@@ -76,12 +81,14 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         GestureEnded?.Invoke(false);
     }
 
+    /// <summary>Translate local coordinates to a wheel position and update the color.</summary>
     private void ApplyPointer(Point point)
     {
         var position = InspectorColorMath.PointToWheel(point.X, point.Y, Bounds.Width, Bounds.Height);
         SetColor(InspectorColorMath.WheelToColor(position.Angle, position.Radius) with { A = value.A });
     }
 
+    /// <summary>Reflect an external color change in the wheel marker.</summary>
     private void SetColor(RgbaColor color)
     {
         if (color == value) return;
@@ -90,12 +97,14 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         ColorChanged?.Invoke(value);
     }
 
+    /// <summary>Draw the wheel and its current selection.</summary>
     public override void Render(DrawingContext context)
     {
         double diameter = Math.Min(Bounds.Width, Bounds.Height);
         if (diameter <= 0) return;
         double radiusPixels = diameter * .5;
         var center = new Point(Bounds.Width * .5, Bounds.Height * .5);
+        // Sample the wheel color at a local point.
         Point At(double angle, double radius)
         {
             double radians = angle * Math.PI / 180;
@@ -126,9 +135,11 @@ internal sealed class ColorWheelControl : Avalonia.Controls.Control
         context.DrawEllipse(null, new Pen(Brushes.Gray, 1), center, radiusPixels - .5, radiusPixels - .5);
     }
 
+    /// <summary>Convert a normalized color to Avalonia channels.</summary>
     private static Color MediaColor(RgbaColor color) => Color.FromArgb(
         Channel(color.A), Channel(color.R), Channel(color.G), Channel(color.B));
 
+    /// <summary>Scale a wheel component to an eight-bit display value.</summary>
     private static byte Channel(double value) =>
         (byte)Math.Round(Math.Clamp(value, 0, 1) * 255, MidpointRounding.AwayFromZero);
 }

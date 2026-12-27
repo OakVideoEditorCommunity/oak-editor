@@ -8,16 +8,20 @@ public sealed class EditorLogTests : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
     private DateTime now = new(2026, 1, 1, 23, 59, 59, DateTimeKind.Utc);
 
+    /// <summary>Close the test logger and clean its directory.</summary>
     public void Dispose() => directory.Delete(recursive: true);
+    /// <summary>Locate the dated log file.</summary>
     private string FilePath(string name) => Path.Combine(directory.FullName, name);
 
     // Windows readers must explicitly share the live writer while verifying flushes.
+    /// <summary>Inspect the current log while logging remains active.</summary>
     private static string ReadActive(string path)
     {
         using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         return reader.ReadToEnd();
     }
 
+    /// <summary>Respect the configured severity floor.</summary>
     [Theory]
     [InlineData(null, 1)]
     [InlineData("unknown", 1)]
@@ -36,6 +40,7 @@ public sealed class EditorLogTests : IDisposable
             Assert.Equal(i >= threshold, text.Contains($"message-{i}", StringComparison.Ordinal));
     }
 
+    /// <summary>Rotate by UTC day and expire only recognized old logs.</summary>
     [Fact]
     public void RotatesAtUtcMidnightAndExpiresOnlyDatedOakLogsOlderThanFourteenDays()
     {
@@ -62,6 +67,7 @@ public sealed class EditorLogTests : IDisposable
         Assert.Contains("after midnight", ReadActive(FilePath($"oak-20260102-{Environment.ProcessId}.log")));
     }
 
+    /// <summary>Keep logging failures off the editing path.</summary>
     [Fact]
     public void UnwritableLogDoesNotInterruptTheEditor()
     {

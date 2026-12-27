@@ -6,16 +6,90 @@ public sealed class AssistantHistoryTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "oak-history-tests-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Remove the isolated history store.</summary>
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Create history scoped to the test identity.</summary>
     private AssistantHistory History(string project = "project", string endpoint = "https://example.invalid/v1") =>
         new(root, project, endpoint);
 
+    /// <summary>Construct a conversation entry for persistence.</summary>
     private static AssistantTurn Turn(string prompt = "prompt", string answer = "answer") =>
         new(prompt, answer, ["timeline.split_clip"], 1);
+
+    /// <summary>Restore turns in order and list active threads first.</summary>
+    [Fact]
+    public void DuplicateImagesUseOneSlotBeforeAndAfterRestart()
+    {
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        foreach (string value in new[] { "AQID", "BAUG", "BAUG" })
+            memory.Remember(AssistantGrants.AnyFrame, value, "data:image/png;base64," + value, 2, 4096);
+        Assert.All(memory.Snapshot(), entry => Assert.NotNull(entry.Image));
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        var restored = History().LoadContinuation(chat.Id, new() { FrameLimit = 2 }).Snapshot();
+        Assert.Equal(3, restored.Length);
+        Assert.All(restored, entry => Assert.NotNull(entry.Image));
+    }
+
+    [Fact]
+    public void ReopeningRestoresOnlyThisThreadsReceiptsAndPixels()
+    {
+        const string image = "data:image/png;base64,AQID";
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var other = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        memory.Remember(AssistantGrants.AnyFrame, "preview_frame 42", image, 32, 4096);
+        memory.Remember(AssistantGrants.AnyFrame, "preview_frame 43", image, 32, 4096);
+        memory.Remember(AssistantGrants.Project, "clip_trim => done", null, 32, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        History().Rename(chat.Id, "Renamed");
+        Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.All(Directory.GetFiles(root, "*.json", SearchOption.AllDirectories),
+            file => Assert.DoesNotContain("base64", File.ReadAllText(file)));
+        Assert.Empty(History().LoadContinuation(other.Id, new()).Snapshot());
+        Assert.Empty(History("another project").List());
+        Assert.Empty(History(endpoint: "https://other.invalid").List());
+        var reopened = History().LoadContinuation(chat.Id, new());
+        var entries = reopened.Snapshot();
+        Assert.Equal(image, entries[0].Image);
+        Assert.Equal("preview_frame 43", entries[1].Receipt);
+        Assert.Equal("clip_trim => done", entries[2].Receipt);
+        Assert.Equal(AssistantGrants.Project, entries[2].Grants);
+        History().Checkpoint(chat.Id, "token", Turn(), reopened);
+        History().Append(chat.Id, Turn("continue"));
+        Assert.Equal(image, History().LoadContinuation(chat.Id, new()).Snapshot()[1].Image);
+        History().Checkpoint(other.Id, "token", Turn(), memory);
+        History().Delete(chat.Id);
+        Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.Equal(image, History().LoadContinuation(other.Id, new()).Snapshot()[0].Image);
+        History().Delete(other.Id);
+        Assert.Empty(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void CheckpointsPruneExpiredFramesAndCorruptImagesDoNotBreakChat()
+    {
+        var pending = Turn() with { Pending = "token" };
+        var chat = History().Append(null, pending);
+        var memory = new Assistant.Continuation();
+        memory.Remember(AssistantGrants.AnyFrame, "first", "data:image/png;base64,AQID", 1, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        memory.Remember(AssistantGrants.AnyFrame, "second", "data:image/png;base64,BAUG", 1, 4096);
+        History().Checkpoint(chat.Id, "token", pending, memory);
+        string path = Assert.Single(Directory.GetFiles(root, "*.png", SearchOption.AllDirectories));
+        Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(path));
+        File.WriteAllBytes(path, [0, 0, 0]);
+        Assert.All(History().LoadContinuation(chat.Id, new()).Snapshot(), entry => Assert.Null(entry.Image));
+        File.Delete(path);
+        Assert.Equal("second", History().LoadContinuation(chat.Id, new()).Snapshot()[1].Receipt);
+        Assert.Equal(chat.Id, Assert.Single(History().List()).Id);
+    }
 
     [Fact]
     public void AppendsTurnsAndListsThreadsNewestFirst()
@@ -37,6 +111,7 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.True(updated.Updated >= first.Updated);
     }
 
+    /// <summary>Protect manual titles from delayed checkpoints.</summary>
     [Fact]
     public void CheckpointsPreserveCustomTitleAndRejectStaleWriters()
     {
@@ -56,6 +131,7 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.Equal("完成", History().List().Single().Turns.Single().Answer);
     }
 
+    /// <summary>Keep service and project identities out of history files.</summary>
     [Fact]
     public void IsolatesProjectsAndEndpointsWithoutPersistingTheirKeys()
     {
@@ -74,6 +150,7 @@ public sealed class AssistantHistoryTests : IDisposable
         }
     }
 
+    /// <summary>Avoid destroying unreadable conversations.</summary>
     [Fact]
     public void IgnoresCorruptEntriesAndRefusesToOverwriteThem()
     {
@@ -86,6 +163,7 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.ThrowsAny<JsonException>(() => history.Append(thread.Id, Turn("next")));
     }
 
+    /// <summary>Treat conversation IDs as opaque data during file operations.</summary>
     [Fact]
     public void HashesIdsForLookupAndDeletion()
     {
@@ -105,6 +183,7 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.Equal("keep", File.ReadAllText(outside));
     }
 
+    /// <summary>Verify atomic and private history replacement.</summary>
     [Fact]
     public void WritesAtomicallyWithOwnerOnlyPermissions()
     {
@@ -124,6 +203,7 @@ public sealed class AssistantHistoryTests : IDisposable
         }
     }
 
+    /// <summary>Apply the storage budget to encoded text.</summary>
     [Fact]
     public void EnforcesUtf8ByteLimitsAndValidText()
     {
@@ -132,5 +212,21 @@ public sealed class AssistantHistoryTests : IDisposable
         Assert.Throws<ArgumentException>(() => history.Append(null, Turn(tooLong)));
         Assert.Throws<ArgumentException>(() => history.Append(null, Turn("\ud800")));
         Assert.Empty(history.List());
+    }
+
+    [Fact]
+    public void MatchesResolvedEndpointKeyLimit()
+    {
+        const string prefix = "https://example.invalid/";
+        const string suffix = "/chat/completions";
+        string atLimit = Assistant.ResolveEndpoint(prefix + new string('a', AssistantHistory.MaxKeyBytes - prefix.Length - suffix.Length)).AbsoluteUri;
+        Assert.Equal(AssistantHistory.MaxKeyBytes, System.Text.Encoding.UTF8.GetByteCount(atLimit));
+
+        var store = History("project", atLimit);
+        var saved = store.Append(null, Turn("hello", "world"));
+        Assert.Equal(saved.Id, Assert.Single(store.List()).Id);
+
+        Assert.Throws<ArgumentException>(() => History("project", new string('a', AssistantHistory.MaxKeyBytes + 1)));
+        Assert.Throws<ArgumentException>(() => History(new string('p', AssistantHistory.MaxKeyBytes + 1), atLimit));
     }
 }

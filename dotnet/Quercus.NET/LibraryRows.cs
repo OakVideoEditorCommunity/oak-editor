@@ -41,6 +41,7 @@ public sealed unsafe partial class EditorSession
         UpdateEntry(path, revision.Uuid, Utf8.GetBytes(expectedName), (uri, length, key, size, expected, count) =>
             Native.storage_library_delete_at(uri, length, key, size, expected, count, revision.Row, revision.Sequence), null);
 
+    /// <summary>Encode expected row state for the checked library update.</summary>
     private static byte[] Expected(LibraryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry.Name);
@@ -73,6 +74,7 @@ public sealed unsafe partial class EditorSession
 
     private delegate int RowCommand(byte* uri, nuint length, byte* uuid, nuint size, byte* value, nuint count);
 
+    /// <summary>Apply a verified row operation to a project identified by UUID.</summary>
     private static string UpdateEntry(string path, string uuid, byte[] value, RowCommand command, Action? verify)
     {
         if (!Guid.TryParse(uuid, out _) || uuid.Contains('\0')) throw new ArgumentException("Invalid project identifier");

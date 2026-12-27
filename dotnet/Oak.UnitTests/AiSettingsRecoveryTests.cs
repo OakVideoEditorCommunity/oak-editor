@@ -6,15 +6,19 @@ public sealed class AiSettingsRecoveryTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "oak-ai-recovery-" + Guid.NewGuid().ToString("N"));
     private string File => Path.Combine(root, AiSettingsStore.FileName);
 
+    /// <summary>Isolate settings recovery from the user profile.</summary>
     public AiSettingsRecoveryTests() => Directory.CreateDirectory(root);
 
+    /// <summary>Remove temporary configuration after the test.</summary>
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 
+    /// <summary>Check the full default configuration after recovery.</summary>
     private static void AssertDefaults(AiSettings settings) => Assert.Equal(new AiSettings(), settings);
 
+    /// <summary>Keep preferences usable with malformed JSON.</summary>
     [Theory]
     [InlineData("[]")]
     [InlineData("null")]
@@ -30,6 +34,7 @@ public sealed class AiSettingsRecoveryTests : IDisposable
         AssertDefaults(AiSettingsStore.Resolve(File, _ => null));
     }
 
+    /// <summary>Avoid loading unbounded settings into memory.</summary>
     [Fact]
     public void OversizedSettingsFallBackToDefaults()
     {
@@ -38,10 +43,12 @@ public sealed class AiSettingsRecoveryTests : IDisposable
         AssertDefaults(AiSettingsStore.Resolve(File, _ => null));
     }
 
+    /// <summary>Handle simultaneous file and environment failures.</summary>
     [Fact]
     public void MalformedSettingsWithInvalidEnvironmentStillResolveDefaults()
     {
         System.IO.File.WriteAllText(File, "{\"version\":2}");
+        // Supply isolated environment overrides.
         string? Environment(string key) => key switch
         {
             "OAK_AI_BASE_URL" => "not a url",
@@ -51,6 +58,7 @@ public sealed class AiSettingsRecoveryTests : IDisposable
         AssertDefaults(AiSettingsStore.Resolve(File, Environment));
     }
 
+    /// <summary>Keep valid user settings during recovery.</summary>
     [Fact]
     public void ValidSettingsStillLoad()
     {

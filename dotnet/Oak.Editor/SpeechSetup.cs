@@ -7,11 +7,14 @@ internal sealed partial class Workspace
 {
     // Shared by first run and the caption dialog. No model network access
     // until the user explicitly asks for a download.
+    /// <summary>Present model setup and local installation status.</summary>
     private Control SpeechSetup(Window owner, Action<bool> busyChanged, Action changed, SpeechDraft? draft = null)
     {
         var speech = SpeechService.Default;
         var paths = OakPaths.Current;
+        // Resolve the current speech configuration.
         string Current() => draft?.Selected ?? speech.ModelPath;
+        // Change the selected speech model.
         void SelectModel(string path)
         {
             if (draft != null) draft.Selected = path;
@@ -24,6 +27,7 @@ internal sealed partial class Workspace
             SelectedIndex = Current() == SpeechDownload.Turbo.Destination(paths) ? 1 : 0,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
         };
+        // Read the model selected in the setup dialog.
         SpeechDownload Selected() => choice.SelectedIndex == 1 ? SpeechDownload.Turbo : SpeechDownload.Base;
         var browse = new Button { Tag = "speech-browse", Content = Labels.Translate("ui.SpeechSetup.choose_local_model", "Choose local model…") };
         var download = new Button { Tag = "speech-download" };
@@ -37,6 +41,7 @@ internal sealed partial class Workspace
         bool closed = false;
         CancellationTokenSource? running = null;
 
+        // Refresh model availability and actions.
         void Refresh()
         {
             var model = Selected();

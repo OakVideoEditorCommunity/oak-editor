@@ -14,6 +14,7 @@ internal sealed class FrameStream : IDisposable
     private int consumed, dropped, requested, late, maxLag;
     private VideoFrame? pending;
 
+    /// <summary>Start decoding and acquire the initial frame before exposing the stream.</summary>
     public FrameStream(int fps)
     {
         producer = Task.Run(() => Produce(fps, stop.Token));
@@ -25,6 +26,7 @@ internal sealed class FrameStream : IDisposable
         }
     }
 
+    /// <summary>Feed the ready queue from the decoder until cancellation.</summary>
     private void Produce(int fps, CancellationToken token)
     {
         try
@@ -59,6 +61,8 @@ internal sealed class FrameStream : IDisposable
 
     // UI thread. Prefer the requested timestamp. After a stall, show the
     // newest available frame even when the decoder is slower than real time.
+    /// <summary>Publish the requested tick and check for a decoded replacement without blocking
+    /// presentation.</summary>
     public bool Prepare(int tick)
     {
         Volatile.Write(ref requested, tick);
@@ -76,6 +80,7 @@ internal sealed class FrameStream : IDisposable
     }
 
     // Worker only. A geometry update can request the same frame again.
+    /// <summary>Advance frame ownership only once per tick even when the surface redraws.</summary>
     public VideoFrame Next(int tick)
     {
         if (tick != lastTick && lastTick >= 0)
@@ -90,6 +95,7 @@ internal sealed class FrameStream : IDisposable
         return current!;
     }
 
+    /// <summary>Stop production before disposing queued and currently displayed frames.</summary>
     public void Dispose()
     {
         stop.Cancel();

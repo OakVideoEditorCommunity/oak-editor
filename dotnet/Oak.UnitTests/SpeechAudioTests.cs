@@ -3,6 +3,7 @@ using Xunit;
 
 public class SpeechAudioTests
 {
+    /// <summary>Count only complete decimation intervals.</summary>
     [Theory]
     [InlineData(0, 0)]
     [InlineData(2, 0)]
@@ -23,6 +24,7 @@ public class SpeechAudioTests
         Assert.Equal(expected, SpeechAudio.Downsample(new float[samples]).Length);
     }
 
+    /// <summary>Require complete stereo pairs.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -37,6 +39,7 @@ public class SpeechAudioTests
         Assert.Throws<ArgumentException>(() => SpeechAudio.Downsample(new float[samples]));
     }
 
+    /// <summary>Use equal left and right weights.</summary>
     [Fact]
     public void AveragesStereoChannelsToMono()
     {
@@ -52,6 +55,7 @@ public class SpeechAudioTests
         Assert.All(output, sample => Assert.InRange(sample, 0.59999f, 0.60001f));
     }
 
+    /// <summary>Replace invalid signal input before filtering.</summary>
     [Theory]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
@@ -65,6 +69,7 @@ public class SpeechAudioTests
         Assert.All(output, sample => Assert.Equal(0f, sample));
     }
 
+    /// <summary>Preserve valid samples on the opposite channel.</summary>
     [Fact]
     public void SanitizesOnlyTheNonFiniteChannel()
     {
@@ -80,6 +85,7 @@ public class SpeechAudioTests
         Assert.All(output, sample => Assert.InRange(sample, 0.24999f, 0.25001f));
     }
 
+    /// <summary>Limit excessive source amplitudes.</summary>
     [Theory]
     [InlineData(4f, 1f)]
     [InlineData(-4f, -1f)]
@@ -93,6 +99,7 @@ public class SpeechAudioTests
         Assert.All(output, sample => Assert.InRange(sample, expected - 0.00001f, expected + 0.00001f));
     }
 
+    /// <summary>Keep mixed output finite and bounded.</summary>
     [Fact]
     public void MixedInputAlwaysProducesFiniteClampedSamples()
     {
@@ -106,6 +113,7 @@ public class SpeechAudioTests
             Assert.True(float.IsFinite(sample) && sample >= -1f && sample <= 1f));
     }
 
+    /// <summary>Limit overshoot introduced by the filter.</summary>
     [Fact]
     public void ClampsFilterRingingForFullScaleSquareWave()
     {
@@ -122,6 +130,7 @@ public class SpeechAudioTests
             Assert.True(float.IsFinite(sample) && sample >= -1f && sample <= 1f));
     }
 
+    /// <summary>Attenuate frequencies above the output Nyquist limit.</summary>
     [Theory]
     [InlineData(9000)]
     [InlineData(12000)]
@@ -139,6 +148,7 @@ public class SpeechAudioTests
         Assert.True(Rms(highOut, 32, 15968) < 0.001);
     }
 
+    /// <summary>Preserve original input across repeat conversions.</summary>
     [Fact]
     public void ProducesDeterministicOutputWithoutMutatingInput()
     {
@@ -159,6 +169,7 @@ public class SpeechAudioTests
         Assert.Equal(copy, stereo);
     }
 
+    /// <summary>Generate a deterministic tone for frequency checks.</summary>
     private static float[] Sine(int frames, double frequency, float amplitude)
     {
         var stereo = new float[frames * 2];
@@ -171,6 +182,7 @@ public class SpeechAudioTests
         return stereo;
     }
 
+    /// <summary>Measure signal power after filtering.</summary>
     private static double Rms(float[] samples, int start, int end)
     {
         double sum = 0;

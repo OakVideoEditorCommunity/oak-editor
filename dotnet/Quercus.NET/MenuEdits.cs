@@ -4,17 +4,34 @@ public sealed unsafe partial class EditorSession
 {
     private QuercusClipboardClip[] clipboard = [];
 
+    /// <summary>Select the sequence before issuing active-timeline commands.</summary>
     private void ActivateSequence(ulong sequence)
     {
         if (CurrentSequence != sequence) SelectSequence(sequence);
     }
 
+    internal static ulong[] IntegralSelection(IReadOnlyList<TimelineTrack> tracks, Rational rate, IEnumerable<ulong> selected)
+    {
+        var ids = selected.ToHashSet();
+        return new ClipMove(0, rate, ClipMove.Spans(tracks, rate, ids), ids, tracks: tracks)
+            .Moving.Select(span => span.Id).ToArray();
+    }
+
+    private ulong[] IntegralSelection(ulong sequence, IEnumerable<ulong> selection, bool followLinks)
+    {
+        var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
+        var tracks = Tracks(sequence);
+        var ids = ResolveSelection(tracks, selection, followLinks ? LinkedBlocks : _ => []);
+        return IntegralSelection(tracks, rate, ids);
+    }
+
+    /// <summary>Capture selected clips for later pasting.</summary>
     public void CopyTimeline(ulong sequence, ulong[] selection, bool followLinks = true)
     {
         ActivateSequence(sequence);
         // Wire clipboard timestamps use frames. Reject non-integral bounds
         // before Cut can remove the originals or a paste can shorten them.
-        var ids = PlanMove(sequence, selection, followLinks).Moving.Select(span => span.Id).ToArray();
+        var ids = IntegralSelection(sequence, selection, followLinks);
         var copy = new QuercusClipboardClip[ids.Length];
         clipboard = [];
         fixed (ulong* blocks = ids)
@@ -30,6 +47,7 @@ public sealed unsafe partial class EditorSession
         clipboard = copy;
     }
 
+    /// <summary>Place clipboard content with the requested insert or overwrite semantics.</summary>
     public void PasteTimeline(ulong sequence, long frame, bool insert, ulong? targetTrack = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
@@ -43,6 +61,7 @@ public sealed unsafe partial class EditorSession
             }, "");
     }
 
+    /// <summary>Verify the destination against clipboard requirements.</summary>
     internal static ulong ValidatePaste(IReadOnlyList<TimelineTrack> tracks, QuercusClipboardClip[] clipboard,
         long frame, ulong? targetTrack)
     {
@@ -85,9 +104,11 @@ public sealed unsafe partial class EditorSession
         return new(checked((long)Math.Max(1m, count) * fps.Denominator), fps.Numerator);
     }
 
+    /// <summary>Supply the default transition duration to a clip operation.</summary>
     public void ClipCommand(ulong sequence, ulong[] selection, EditOperation op, string name = "", double speed = 1) =>
         ClipCommand(sequence, selection, op, name, speed, 0.5m);
 
+    /// <summary>Dispatch clip operations with an explicit duration in seconds.</summary>
     public void ClipCommand(ulong sequence, ulong[] selection, EditOperation op, string name, double speed, decimal transitionSeconds)
     {
         ActivateSequence(sequence);
@@ -99,7 +120,7 @@ public sealed unsafe partial class EditorSession
             or EditOperation.DuplicateClips or EditOperation.AddDefaultTransition))
             throw new ArgumentException(nameof(op));
         if (op is EditOperation.DuplicateClips or EditOperation.NestClips)
-            _ = PlanMove(sequence, ids);
+            _ = IntegralSelection(sequence, ids, followLinks: false);
         var output = new ulong[ids.Length];
         fixed (ulong* input = ids, result = output)
             RunEdit(op, new() {
@@ -109,6 +130,7 @@ public sealed unsafe partial class EditorSession
             }, name);
     }
 
+    /// <summary>Remove the requested timeline track.</summary>
     public void RemoveTrack(ulong sequence, ulong id)
     {
         var track = Tracks(sequence).Single(t => t.Id == id);
@@ -132,6 +154,7 @@ public sealed unsafe partial class EditorSession
         FinishEditGroup(true);
     }
 
+    /// <summary>Require an empty track before removal.</summary>
     public void RemoveEmptyTrack(ulong sequence, ulong id)
     {
         var track = Tracks(sequence).Single(t => t.Id == id);
@@ -140,6 +163,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(EditOperation.RemoveTrack, new() { a = id }, "");
     }
 
+    /// <summary>Delete the specified frame range with optional ripple behavior.</summary>
     public void DeleteRange(ulong sequence, long start, long end, bool ripple)
     {
         if (start < 0 || end <= start) throw new ArgumentOutOfRangeException(nameof(start));
@@ -147,6 +171,7 @@ public sealed unsafe partial class EditorSession
         RunEdit(EditOperation.DeleteArea, new() { in_ts = start, out_ts = end, ripple = ripple ? (byte)1 : (byte)0 }, "");
     }
 
+    /// <summary>Enumerate marker times and labels for one sequence.</summary>
     public IReadOnlyList<(Rational Time, string Label)> Markers(ulong sequence)
     {
         ActivateSequence(sequence);
@@ -162,6 +187,7 @@ public sealed unsafe partial class EditorSession
         return result;
     }
 
+    /// <summary>Apply a marker edit at the exact rational position.</summary>
     public void Marker(ulong sequence, Rational time, string? label)
     {
         ActivateSequence(sequence);
@@ -169,6 +195,7 @@ public sealed unsafe partial class EditorSession
         else RunEdit(EditOperation.MarkerRemove, new() { rate = time }, "");
     }
 
+    /// <summary>Read the optional marked interval for playback and export.</summary>
     public (Rational Start, Rational End)? WorkArea(ulong sequence)
     {
         ActivateSequence(sequence);
@@ -176,6 +203,7 @@ public sealed unsafe partial class EditorSession
         return Native.editor_workarea(session, &range) == 0 ? null : (range.in_, range.@out);
     }
 
+    /// <summary>Write both work-area boundaries and their enabled state.</summary>
     public void WorkArea(ulong sequence, Rational start, Rational end, bool enabled)
     {
         ActivateSequence(sequence);

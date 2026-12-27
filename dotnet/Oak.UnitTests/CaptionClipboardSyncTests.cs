@@ -9,6 +9,7 @@ public sealed class CaptionClipboardSyncTests
 {
     private static Captions Empty => Captions.Decode("""{"tracks":[]}"""u8);
 
+    /// <summary>Convert cue endpoints and relative word timing together.</summary>
     [Fact]
     public void CrossRatePasteMapsBothCueBoundariesAndRetimesWords()
     {
@@ -32,6 +33,7 @@ public sealed class CaptionClipboardSyncTests
         Assert.Equal(30L, Captions.ConvertFrame(30, film, film));
     }
 
+    /// <summary>Protect locked and straddling cues during ripple paste.</summary>
     [Fact]
     public void InsertPasteRipplesFollowingCuesWithoutMovingLockedOrSpanningCues()
     {
@@ -52,6 +54,7 @@ public sealed class CaptionClipboardSyncTests
         Assert.Throws<ArgumentOutOfRangeException>(() => before.InsertRange(10, 0));
     }
 
+    /// <summary>Split intersected cues before closing the editable gap.</summary>
     [Fact]
     public void RangeDeleteSplitsTargetedCuesAndOnlyRipplesEditableTail()
     {
@@ -76,6 +79,7 @@ public sealed class CaptionClipboardSyncTests
         Assert.Equal([(2L, 10L), (12L, 14L)], before.Tracks[0].Cues.Select(c => (c.Start, c.End)));
     }
 
+    /// <summary>Validate rates before rescaling clipboard times.</summary>
     [Fact]
     public void CrossRateConversionRejectsInvalidInput()
     {

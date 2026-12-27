@@ -4,9 +4,11 @@ using Xunit;
 
 public sealed class SpeechClipSourceTests
 {
+    /// <summary>Construct footage with known audio properties.</summary>
     private static Footage Footage(ulong id, bool audio = true) =>
         new(id, $"clip-{id}.mov", 1920, 1080, new(30, 1), new(120, 1), audio);
 
+    /// <summary>Build a lane containing the selected source.</summary>
     private static TimelineTrack Track(ulong track, TrackMedia media, ulong clip, ulong footage,
         long start = 20, long end = 30, long mediaIn = 5) =>
         new(track, media, 0,
@@ -15,6 +17,7 @@ public sealed class SpeechClipSourceTests
                 FootageId = footage, MediaIn = new(mediaIn, 1)
             }], false, false, false);
 
+    /// <summary>Retain clip media bounds and timeline placement for transcription.</summary>
     [Fact]
     public void SelectedAudioClipUsesItsMediaRangeAndTimelineOffset()
     {
@@ -30,6 +33,7 @@ public sealed class SpeechClipSourceTests
         Assert.Equal("Clip 10", result.Name);
     }
 
+    /// <summary>Resolve a separate audio partner for silent video.</summary>
     [Fact]
     public void SilentVideoUsesLinkedAudioClip()
     {
@@ -43,6 +47,7 @@ public sealed class SpeechClipSourceTests
         Assert.Equal("Clip 20", result.Name);
     }
 
+    /// <summary>Prefer embedded audio when available.</summary>
     [Fact]
     public void VideoWithAudioDoesNotRequireALinkedClip()
     {
@@ -54,6 +59,7 @@ public sealed class SpeechClipSourceTests
         Assert.Equal(300UL, result.Viewer);
     }
 
+    /// <summary>Use the sequence mix when no clip audio exists.</summary>
     [Fact]
     public void SilentUnlinkedVideoFallsBackToTheSequence()
     {

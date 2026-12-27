@@ -18,6 +18,7 @@ public static class AssistantContext
 {
     // This preference file contains switches only. A
     // different API path on the same server is a different recipient.
+    /// <summary>Restore context choices only from the selected service’s preference file.</summary>
     public static AssistantGrants Read(string directory, string endpoint)
     {
         string file = FileFor(directory, endpoint);
@@ -25,6 +26,7 @@ public static class AssistantContext
             ? (AssistantGrants)bits : AssistantGrants.None;
     }
 
+    /// <summary>Persist the selected grants independently for each endpoint.</summary>
     public static void Write(string directory, string endpoint, AssistantGrants value)
     {
         string file = FileFor(directory, endpoint);
@@ -38,6 +40,7 @@ public static class AssistantContext
         finally { File.Delete(temp); }
     }
 
+    /// <summary>Derive the preferences path without using an endpoint as a literal filename.</summary>
     private static string FileFor(string directory, string endpoint)
     {
         var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(endpoint));
@@ -46,6 +49,8 @@ public static class AssistantContext
 
     // Sample the middle of each visible edit interval. Spread a limited
     // request across long sequences instead of sending only their opening.
+    /// <summary>Choose representative sequence frames from visible video cuts while accounting for
+    /// gaps.</summary>
     public static long[] Samples(IReadOnlyList<TimelineTrack> tracks, Rational rate)
     {
         var spans = tracks.Where(t => t.Media == TrackMedia.Video && !t.Muted)

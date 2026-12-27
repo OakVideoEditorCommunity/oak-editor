@@ -40,11 +40,13 @@ public static class SpeechAudio
         return output;
     }
 
+    /// <summary>Clamp PCM samples and substitute silence for nonfinite values.</summary>
     private static float Sanitize(float sample) =>
         float.IsFinite(sample) ? Math.Clamp(sample, -1f, 1f) : 0f;
 
     // 127-tap Blackman-windowed sinc low-pass; 7 kHz leaves the speech band
     // intact and strongly rejects content above the 8 kHz output Nyquist.
+    /// <summary>Prepare filter coefficients for speech-rate resampling.</summary>
     private static double[] BuildKernel()
     {
         var kernel = new double[Taps];

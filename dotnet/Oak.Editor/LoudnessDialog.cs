@@ -8,6 +8,7 @@ internal sealed partial class Workspace
 {
     // A linked selection often starts with the picture. Resolve audio by track
     // membership, and never choose an arbitrary clip from a multi-selection.
+    /// <summary>Resolve the clip used for loudness analysis.</summary>
     private static ulong? LoudnessClip(IReadOnlyList<TimelineTrack> tracks, ulong[] selection)
     {
         var ids = selection.ToHashSet();
@@ -25,6 +26,7 @@ internal sealed partial class Workspace
         return result;
     }
 
+    /// <summary>Configure loudness measurement and normalization for the chosen scope.</summary>
     private void LoudnessDialog()
     {
         if (selected is not { } seq) return;
@@ -36,7 +38,9 @@ internal sealed partial class Workspace
         var options = new LoudnessOptions(clip.HasValue);
         bool updating = false;
 
+        // Localize loudness controls.
         static string Text(string key, string zh, string en) => Labels.Translate(key, Local(zh, en));
+        // Describe a normalization target preset.
         static string PresetLabel(LoudnessPreset preset) => preset switch
         {
             LoudnessPreset.Streaming => Text("audio.normalize.preset.streaming", "流媒体 / YouTube（-14 LUFS）", "Streaming / YouTube (-14 LUFS)"),
@@ -103,21 +107,18 @@ internal sealed partial class Workspace
                 : Labels.Translate("ui.LoudnessDialog.to_normalize_a_clip_select_one", "To normalize a clip, select one audio clip on an unlocked track.")
         };
         var cancel = new Button { Content = Labels.Discard, IsCancel = true };
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 500,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var dialog = new Oak.Views.LoudnessView { DataContext = new Oak.Views.DialogHeading(title) };
 
+        // Dismiss validation feedback after input changes.
         void ClearError() => error.Text = "";
+        // Reveal values for custom targets.
         void ShowCustom()
         {
             updating = true;
             preset.SelectedIndex = (int)LoudnessPreset.Custom;
             updating = false;
         }
+        // Keep the selected preset consistent with numeric inputs.
         void SyncPreset()
         {
             updating = true;
@@ -127,6 +128,7 @@ internal sealed partial class Workspace
             peak.IsEnabled = options.TruePeakEnabled;
             updating = false;
         }
+        // Reject analysis that no longer describes the edited revision.
         void CheckRevision()
         {
             if (selected?.Id != seq.Id || document.Revision != revision)
@@ -217,26 +219,15 @@ internal sealed partial class Workspace
             catch (Exception ex) { error.Text = ex.Message; }
         };
         cancel.Click += (_, _) => dialog.Close();
-        dialog.Content = new ScrollViewer
-        {
-            Margin = new Thickness(16),
-            Content = new StackPanel
-            {
-                Spacing = 10,
-                Children =
-                {
-                    Field(Text("audio.normalize.scope", "作用范围", "Scope"), scope),
-                    scopeHint,
-                    Field(Text("audio.normalize.preset", "标准预设", "Preset"), preset),
-                    Field(Text("audio.normalize.target_lufs", "目标响度（LUFS）", "Target Loudness (LUFS)"), target),
-                    peakEnabled,
-                    Field(Text("audio.normalize.max_true_peak", "真峰值上限（dBFS）", "Max True Peak (dBFS)"), peak),
-                    measurement,
-                    error,
-                    Row(apply, measure, cancel)
-                }
-            }
-        };
+        dialog.Fields.Children.Insert(0, Field(Text("audio.normalize.scope", "作用范围", "Scope"), scope));
+        dialog.Fields.Children.Insert(1, scopeHint);
+        dialog.Fields.Children.Insert(2, Field(Text("audio.normalize.preset", "标准预设", "Preset"), preset));
+        dialog.Fields.Children.Insert(3, Field(Text("audio.normalize.target_lufs", "目标响度（LUFS）", "Target Loudness (LUFS)"), target));
+        dialog.Fields.Children.Insert(4, peakEnabled);
+        dialog.Fields.Children.Insert(5, Field(Text("audio.normalize.max_true_peak", "真峰值上限（dBFS）", "Max True Peak (dBFS)"), peak));
+        dialog.Fields.Children.Insert(6, measurement);
+        dialog.Fields.Children.Insert(7, error);
+        dialog.Fields.Children.Insert(8, Row(apply, measure, cancel));
         _ = dialog.ShowDialog(this);
     }
 }

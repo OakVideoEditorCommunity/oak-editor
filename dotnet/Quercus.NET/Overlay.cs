@@ -6,6 +6,7 @@ public sealed unsafe partial class EditorSession
 
     public readonly record struct EffectClock(double Start, double MediaIn, double Length, double Speed, bool Reversed)
     {
+        /// <summary>Convert sequence seconds to effect time using the clip’s speed and direction.</summary>
         public double At(double seconds)
         {
             double delta = (seconds - Start) * Speed;
@@ -13,6 +14,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Request a native interactive overlay for a node in the supplied graph.</summary>
     public Overlay? OpenOverlay(EffectGraph graph, ulong node)
     {
         CheckAccess();
@@ -21,6 +23,7 @@ public sealed unsafe partial class EditorSession
             return null;
         ulong instance = Native.effect_plugin_instance_handle(project, node);
         if (instance == 0) return null;
+        // Convert rational clip timing to the plug-in’s floating-point clock.
         static double Seconds(Rational value) => (double)value.Numerator / value.Denominator;
         var clock = new EffectClock(Seconds(Native.block_in(project, graph.Clip)),
             Seconds(Native.block_media_in(project, graph.Clip)), Seconds(Native.block_length(project, graph.Clip)),
@@ -43,15 +46,18 @@ public sealed unsafe partial class EditorSession
         private double time;
 
         private readonly EffectClock clock;
+        /// <summary>Associate the interact handle with its owning editor and clip clock.</summary>
         internal Overlay(EditorSession editor, ulong id, EffectClock clock) =>
             (this.editor, this.id, this.clock) = (editor, id, clock);
 
+        /// <summary>Require live interaction on the session owner thread.</summary>
         private void Check()
         {
             editor.CheckAccess();
             ObjectDisposedException.ThrowIf(editor.overlay != this, this);
         }
 
+        /// <summary>Retire the interact only if it still belongs to this editor.</summary>
         public void Dispose()
         {
             editor.CheckThread();
@@ -61,6 +67,7 @@ public sealed unsafe partial class EditorSession
             Native.ofx_interact_destroy(id);
         }
 
+        /// <summary>Forward focus transitions once so plug-ins can start and stop input capture.</summary>
         public void Focus(bool value)
         {
             Check();
@@ -70,6 +77,7 @@ public sealed unsafe partial class EditorSession
             focused = value;
         }
 
+        /// <summary>Run idle processing at the current effect time and report redraw demand.</summary>
         public bool Idle()
         {
             Check();
@@ -77,6 +85,7 @@ public sealed unsafe partial class EditorSession
             return (Native.ofx_interact_take_redraw(id) | Native.ofx_interact_take_swap(id)) != 0;
         }
 
+        /// <summary>Translate pointer state into native pen motion and button events.</summary>
         public bool Pen(double x, double y, bool pressed, bool motion)
         {
             Check();
@@ -86,6 +95,7 @@ public sealed unsafe partial class EditorSession
                 : Native.ofx_interact_pen_up(id, x, y, time)) == 0;
         }
 
+        /// <summary>Send both the key symbol and UTF-8 text for a keyboard transition.</summary>
         public bool Key(int symbol, string text, bool down)
         {
             Check();
@@ -95,6 +105,8 @@ public sealed unsafe partial class EditorSession
                     : Native.ofx_interact_key_up(id, symbol, p, (nuint)bytes.Length, time)) == 0;
         }
 
+        /// <summary>Rasterize the interactive overlay with separate buffer dimensions and logical
+        /// extents.</summary>
         public float[] Draw(int width, int height, double extentWidth, double extentHeight, double seconds)
         {
             Check();

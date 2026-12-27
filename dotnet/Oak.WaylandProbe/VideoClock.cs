@@ -7,6 +7,7 @@ internal sealed partial class Playback
     private volatile Exception? pumpError;
     private Thread? pump;
 
+    /// <summary>Advance playback from elapsed time independently of compositor callback cadence.</summary>
     private void StartClock(Stopwatch clock, WaylandSubsurfaceControl surface)
     {
         pump = new Thread(() =>

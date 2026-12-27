@@ -8,23 +8,20 @@ using Avalonia.Media;
 using Oak.Application;
 using Quercus;
 
-internal sealed class TrackAudioEffectsDialog : Window
+internal sealed class TrackAudioEffectsDialog : Oak.Views.TrackAudioView
 {
     private readonly IReadOnlyList<TimelineTrack> sequenceTracks;
     private readonly TrackAudioChain[] chains;
     private readonly TrackAudioDraft[] drafts;
     private readonly Action<IReadOnlyList<TrackAudioChanges>> commit;
-    private readonly ComboBox trackPicker = new();
-    private readonly ComboBox addPicker = new();
-    private readonly Button addButton;
-    private readonly StackPanel effectList = new() { Spacing = 10 };
-    private readonly TextBlock error = new() { Foreground = Brushes.Salmon, TextWrapping = TextWrapping.Wrap };
     private readonly List<(int Row, string Id, TextBox Box)> inputs = [];
     private int active;
     private bool rendering;
 
+    /// <summary>Translate track mixer labels.</summary>
     internal static string Text(string key, string zh, string en) => Labels.Translate(key, Labels.Chinese ? zh : en);
 
+    /// <summary>Edit the effect chain of a selected audio track.</summary>
     internal TrackAudioEffectsDialog(IEnumerable<TimelineTrack> tracks, IEnumerable<TrackAudioChain> audioChains,
         ulong preferredTrack, Action<IReadOnlyList<TrackAudioChanges>> commit)
     {
@@ -38,22 +35,16 @@ internal sealed class TrackAudioEffectsDialog : Window
         if (active < 0) active = 0;
 
         Title = Text("track_audio.title", "轨道音频效果", "Track Audio Effects");
-        Width = 640;
-        Height = 660;
-        MinWidth = 520;
-        MinHeight = 360;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
         trackPicker.ItemsSource = chains.Select(TrackLabel).ToArray();
         trackPicker.SelectedIndex = active;
-        trackPicker.HorizontalAlignment = HorizontalAlignment.Stretch;
+
         AutomationProperties.SetName(trackPicker, Text("track_audio.track", "音频轨道", "Audio Track"));
         trackPicker.SelectionChanged += (_, _) => SelectTrack();
 
         addPicker.ItemsSource = AudioChain.Types.Select(EffectName).ToArray();
         addPicker.SelectedIndex = 0;
-        addPicker.MinWidth = 220;
-        addButton = new Button { Content = Text("track_audio.add_button", "添加", "Add") };
+
+        addButton.Content = Text("track_audio.add_button", "添加", "Add");
         addButton.Click += (_, _) => RunUi(() =>
         {
             CommitInputs();
@@ -62,34 +53,17 @@ internal sealed class TrackAudioEffectsDialog : Window
             RenderEffects();
         });
 
-        var ok = new Button { Content = Labels.Apply, IsDefault = true };
-        var cancel = new Button { Content = Labels.Discard, IsCancel = true };
-        ok.Click += (_, _) => CommitAndClose();
-        cancel.Click += (_, _) => Close();
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 8, Margin = new Thickness(0, 10, 0, 0), Children = { cancel, ok }
-        };
+        Confirm.Content = Labels.Apply;
+        Dismiss.Content = Labels.Discard;
+        Confirm.Click += (_, _) => CommitAndClose();
+        Dismiss.Click += (_, _) => Close();
         addButton.IsEnabled = !drafts[active].Locked;
-
-        var root = new DockPanel { Margin = new Thickness(14) };
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        DockPanel.SetDock(error, Dock.Bottom);
-        root.Children.Add(buttons);
-        root.Children.Add(error);
-        var trackRow = Field(Text("track_audio.track", "音频轨道", "Audio Track"), trackPicker);
-        DockPanel.SetDock(trackRow, Dock.Top);
-        root.Children.Add(trackRow);
-        var addRow = Field(Text("track_audio.add_effect", "添加效果", "Add Effect"),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { addPicker, addButton } });
-        DockPanel.SetDock(addRow, Dock.Top);
-        root.Children.Add(addRow);
-        root.Children.Add(new ScrollViewer { Content = effectList, Margin = new Thickness(0, 10, 0, 0) });
-        Content = root;
+        TrackCaption.Text = Text("track_audio.track", "音频轨道", "Audio Track");
+        AddCaption.Text = Text("track_audio.add_effect", "添加效果", "Add Effect");
         RenderEffects();
     }
 
+    /// <summary>Describe the destination lane.</summary>
     private string TrackLabel(TrackAudioChain chain)
     {
         var track = sequenceTracks.Single(t => t.Id == chain.Track);
@@ -97,6 +71,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         return chain.Locked ? $"{label} ({Text("track_audio.locked_badge", "已锁定", "Locked")})" : label;
     }
 
+    /// <summary>Resolve an effect name for display.</summary>
     private static string EffectName(string type) => type.Split('.').Last() switch
     {
         "eq" => Text("track_audio.effect.eq", "三段均衡器", "3-Band EQ"),
@@ -106,6 +81,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         _ => Labels.AudioName(type)
     };
 
+    /// <summary>Build an editor for a mixer parameter.</summary>
     private static Grid Field(string label, Control control)
     {
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
@@ -116,6 +92,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         return row;
     }
 
+    /// <summary>Change the chain being inspected.</summary>
     private void SelectTrack()
     {
         if (rendering || trackPicker.SelectedIndex < 0 || trackPicker.SelectedIndex == active) return;
@@ -133,6 +110,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         RenderEffects();
     }
 
+    /// <summary>Rebuild the ordered effect list.</summary>
     private void RenderEffects()
     {
         rendering = true;
@@ -161,6 +139,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         finally { rendering = false; }
     }
 
+    /// <summary>Render controls for one track effect.</summary>
     private void RenderEffect(TrackAudioDraft draft, int index)
     {
         var row = draft.Rows[index];
@@ -229,10 +208,12 @@ internal sealed class TrackAudioEffectsDialog : Window
         });
     }
 
+    /// <summary>Show available sidechain inputs.</summary>
     private void RenderSidechain(TrackAudioDraft draft, int index, StackPanel body)
     {
         var row = draft.Rows[index];
         var options = draft.SidechainOptions(index);
+        // Label one parameter option.
         string OptionLabel(TrackAudioSidechainOption option)
         {
             if (!option.Track.HasValue) return Text("track_audio.sidechain_auto", "自动（兼容模式）", "Auto (Legacy)");
@@ -254,6 +235,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         body.Children.Add(Field(Text("track_audio.sidechain_source", "侧链源轨道", "Sidechain Source"), picker));
     }
 
+    /// <summary>Commit a single pending field.</summary>
     private void CommitInput(int index)
     {
         if (index < 0 || index >= inputs.Count) return;
@@ -261,6 +243,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         CommitInput(drafts[active], row, id, box);
     }
 
+    /// <summary>Apply the pending value to the effect input.</summary>
     private void CommitInput(TrackAudioDraft owner, int row, string id, TextBox box)
     {
         if (!ReferenceEquals(owner, drafts[active]) || inputs.All(input => !ReferenceEquals(input.Box, box))) return;
@@ -269,11 +252,13 @@ internal sealed class TrackAudioEffectsDialog : Window
         error.Text = "";
     }
 
+    /// <summary>Flush editor values before changing selection.</summary>
     private void CommitInputs()
     {
         for (int i = 0; i < inputs.Count; i++) CommitInput(i);
     }
 
+    /// <summary>Close only after pending values have been handled.</summary>
     private void CommitAndClose()
     {
         RunUi(() =>
@@ -290,6 +275,7 @@ internal sealed class TrackAudioEffectsDialog : Window
         });
     }
 
+    /// <summary>Report mixer action failures in the UI.</summary>
     private void RunUi(Action action)
     {
         try { action(); }
@@ -299,6 +285,7 @@ internal sealed class TrackAudioEffectsDialog : Window
 
 internal sealed partial class Workspace
 {
+    /// <summary>Open the mixer for the chosen track.</summary>
     internal TrackAudioEffectsDialog? OpenTrackAudioEffects(ulong preferredTrack)
     {
         var sequence = ActiveSequence;

@@ -3,6 +3,7 @@ using Quercus;
 internal static unsafe partial class Program
 {
     // Use only the first decoded row to limit the luminance of the displayed test.
+    /// <summary>Decode a file through Quercus and compare its ramp with the display fixture.</summary>
     static void DecodeRamp(string filename)
     {
         using var decoder = new VideoDecoder(filename);

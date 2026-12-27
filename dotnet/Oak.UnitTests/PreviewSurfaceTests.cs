@@ -4,6 +4,7 @@ using Xunit;
 
 public class PreviewSurfaceTests
 {
+    /// <summary>Let demand rendering recover missed prefetch positions.</summary>
     [Theory]
     [InlineData(4, 10, false)]
     [InlineData(9, 10, false)]
@@ -13,6 +14,7 @@ public class PreviewSurfaceTests
     public void PrefetchLeavesLateFramesToDemandRendering(long tail, long clock, bool expected) =>
         Assert.Equal(expected, PreviewSurface.CanPrefetchAfter(tail, clock, 12));
 
+    /// <summary>Bound queued frames by floating-point image size.</summary>
     [Theory]
     [InlineData(1920, 1080, 10)]
     [InlineData(3840, 2160, 10)]
@@ -22,10 +24,12 @@ public class PreviewSurfaceTests
     public void BoundedF32Lookahead(int width, int height, int depth) =>
         Assert.Equal(depth, PreviewSurface.PrefetchDepth(width, height));
 
+    /// <summary>Reject invalid prefetch dimensions.</summary>
     [Fact]
     public void InvalidLookaheadSize() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => PreviewSurface.PrefetchDepth(0, 1080));
 
+    /// <summary>Check initial preview resolution.</summary>
     [Theory]
     [InlineData(1920, 1080, false, 1)]
     [InlineData(1080, 1920, false, 1)]
@@ -37,6 +41,7 @@ public class PreviewSurfaceTests
     public void DefaultResolution(int width, int height, bool proxy, int expected) =>
         Assert.Equal(expected, PreviewSurface.DefaultDivisor(width, height, proxy));
 
+    /// <summary>Preserve exact source geometry during resolution changes.</summary>
     [Theory]
     [InlineData(1920, 1080, 1, 1920, 1080)]
     [InlineData(1920, 1080, 2, 960, 540)]
@@ -50,6 +55,7 @@ public class PreviewSurfaceTests
     public void ResolutionUsesExactSourceDimensions(int w, int h, int divisor, int rw, int rh) =>
         Assert.Equal((rw, rh), PreviewSurface.Size(w, h, divisor));
 
+    /// <summary>Validate preview allocation dimensions.</summary>
     [Theory]
     [InlineData(0, 1080, 1)]
     [InlineData(1920, 0, 1)]
@@ -59,6 +65,7 @@ public class PreviewSurfaceTests
     public void RejectsInvalidRenderSizes(int w, int h, int divisor) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => PreviewSurface.Size(w, h, divisor));
 
+    /// <summary>Account for DPI when matching physical pixels.</summary>
     [Fact]
     public void NativeSizeUsesPhysicalPixelsAtEveryDpi()
     {
@@ -68,6 +75,7 @@ public class PreviewSurfaceTests
         Assert.Equal((320.5, 480.5), PreviewSurface.LogicalSize(641, 961, 2));
     }
 
+    /// <summary>Require usable display scaling.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -76,6 +84,7 @@ public class PreviewSurfaceTests
     public void RejectsInvalidDesktopScaling(double scaling) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => PreviewSurface.LogicalSize(1920, 1080, scaling));
 
+    /// <summary>Preserve packed pixel values during exact preview.</summary>
     [Theory]
     [InlineData(1, 2, false)]
     [InlineData(641, 357, true)]
@@ -86,6 +95,7 @@ public class PreviewSurfaceTests
         Assert.Same(frame, PreviewSurface.Exact(frame, w, h));
     }
 
+    /// <summary>Check packed shape before exact presentation.</summary>
     [Theory]
     [InlineData(2, 1, 1, 1, 8)]
     [InlineData(1, 2, 1, 1, 8)]
@@ -93,6 +103,7 @@ public class PreviewSurfaceTests
     public void ExactPreviewRejectsPaddedOrMalformedFrames(int w, int h, int ew, int eh, int length) =>
         Assert.Throws<ArgumentException>(() => PreviewSurface.Exact(new(w, h, false, new float[length]), ew, eh));
 
+    /// <summary>Avoid resampling a fully occupied camera grid.</summary>
     [Fact]
     public void CompleteGridKeepsOriginalPixels()
     {
@@ -100,6 +111,7 @@ public class PreviewSurfaceTests
         Assert.Same(frame, PreviewSurface.Center(frame));
     }
 
+    /// <summary>Keep empty grid regions black without altering populated channels.</summary>
     [Theory]
     [InlineData(1, 2, false)]
     [InlineData(640, 357, true)]
@@ -124,6 +136,7 @@ public class PreviewSurfaceTests
         }
     }
 
+    /// <summary>Validate every tile before native access.</summary>
     [Theory]
     [InlineData(0, 1, 0)]
     [InlineData(1, 0, 0)]

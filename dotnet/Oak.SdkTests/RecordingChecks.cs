@@ -4,6 +4,7 @@ using Quercus;
 internal static class RecordingChecks
 {
     // The caller supplies an isolated ALSA config pointing at the virtual sink.
+    /// <summary>Exercise recording into the test sequence.</summary>
     internal static void Run(string path)
     {
         if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path) ||
@@ -21,6 +22,7 @@ internal static class RecordingChecks
         using var session = EditorSession.Create();
         var seq = session.CreateSequence("Recording", 64, 32, new(30000, 1001));
         var track = session.AddTrack(TrackMedia.Audio);
+        // Read the recorded clips after capture.
         TimelineBlock[] Clips() => session.Tracks(seq).Single(t => t.Id == track).Blocks.Where(b => b.IsClip).ToArray();
         session.PlaceRecording(seq, track, 7, take);
         var clip = Clips().Single();

@@ -18,6 +18,7 @@ public class ParameterVectorTests
         { ParameterKind.Vector2, "1e-3 2E2", new double[] { 0.001, 200 }, "0.001 200" },
     };
 
+    /// <summary>Preserve component order and invariant numeric output.</summary>
     [Theory]
     [MemberData(nameof(ValidVectorCases))]
     public void Parse_ValidVector_ExposesComponentsAndFormatsInvariantly(
@@ -32,6 +33,7 @@ public class ParameterVectorTests
         Assert.Equal(expectedFormat, ParameterValue.Format(value));
     }
 
+    /// <summary>Normalize whitespace between vector elements.</summary>
     [Theory]
     [InlineData(ParameterKind.Vector2, "  1   2  ", "1 2")]
     [InlineData(ParameterKind.Vector3, "  -1   0\t 1.5  ", "-1 0 1.5")]
@@ -97,6 +99,7 @@ public class ParameterVectorTests
         { ParameterKind.Vector4, "1 2 3 1e309" },
     };
 
+    /// <summary>Require each expected component to parse.</summary>
     [Theory]
     [MemberData(nameof(MalformedVectorCases))]
     public void Parse_MalformedOrMissingComponents_ThrowsFormatException(ParameterKind kind, string text)
@@ -127,6 +130,7 @@ public class ParameterVectorTests
         { ParameterKind.Vector4, "-5 0 5 10", Array.Empty<double>(), null },
     };
 
+    /// <summary>Accept both endpoints of the permitted interval.</summary>
     [Theory]
     [MemberData(nameof(ValidBoundCases))]
     public void Validate_WithinInclusiveBoundaries_DoesNotThrow(
@@ -152,6 +156,7 @@ public class ParameterVectorTests
         { ParameterKind.Vector4, "1 2 3 4", null, new double[] { 0, 0, 0, 3.999 } },
     };
 
+    /// <summary>Reject values beyond per-component bounds.</summary>
     [Theory]
     [MemberData(nameof(OutOfRangeCases))]
     public void Validate_OutsideBoundaries_ThrowsArgumentOutOfRangeException(
@@ -177,6 +182,7 @@ public class ParameterVectorTests
         { ParameterKind.Vector4, "1 2 3 4", new double[] { 0, 0, 0 }, new double[] { 10, 10 } },
     };
 
+    /// <summary>Require matching constraint dimensions.</summary>
     [Theory]
     [MemberData(nameof(MismatchedBoundCases))]
     public void Validate_BoundLengthMismatch_ThrowsInvalidDataException(
@@ -192,6 +198,7 @@ public class ParameterVectorTests
         Assert.Equal("Mismatched parameter bounds", exception.Message);
     }
 
+    /// <summary>Keep serialized vectors independent of decimal locale.</summary>
     [Theory]
     [InlineData("fr-FR")]
     [InlineData("de-DE")]
@@ -223,6 +230,7 @@ public class ParameterVectorTests
         }
     }
 
+    /// <summary>Ignore customized numeric symbols in stored values.</summary>
     [Fact]
     public void ParseAndFormat_CustomCultureSymbols_AreNotUsed()
     {
@@ -264,6 +272,7 @@ public class ParameterVectorTests
         }
     }
 
+    /// <summary>Reject culture-specific grouping in project vectors.</summary>
     [Theory]
     [InlineData("1,5 2")]
     [InlineData("1 2,5")]

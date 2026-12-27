@@ -62,6 +62,7 @@ public static class AssistantTitle
         (new Regex(@"\bvlogs?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), "vlog")
     ];
 
+    /// <summary>Derive a short conversation title locally from the first request.</summary>
     public static string Summarize(string prompt)
     {
         if (string.IsNullOrWhiteSpace(prompt)) return "剪辑会话";
@@ -81,6 +82,7 @@ public static class AssistantTitle
         return Truncate(title, ContainsChinese(title) ? MaxTextElements : 64);
     }
 
+    /// <summary>Prefer a named work from the prompt when it can serve as the conversation title.</summary>
     private static string? ExtractWorkTitle(string prompt)
     {
         foreach (Match match in WorkTitle.Matches(prompt))
@@ -91,6 +93,7 @@ public static class AssistantTitle
         return null;
     }
 
+    /// <summary>Collect editing targets in prompt order while accounting for overlapping matches.</summary>
     private static List<string> ExtractTargets(string prompt)
     {
         List<(int Start, int End, string Label)> matches = [];
@@ -112,6 +115,7 @@ public static class AssistantTitle
         return selected.Select(match => match.Label).ToList();
     }
 
+    /// <summary>Remove path-like content before using free text as a title.</summary>
     private static string CleanFallback(string prompt)
     {
         string value = QuotedPath.Replace(prompt, " ");
@@ -128,12 +132,16 @@ public static class AssistantTitle
         return value.Trim(' ', ',', '，', '.', '。', '!', '！', '?', '？', ';', '；', ':', '：');
     }
 
+    /// <summary>Recognize URLs and platform-specific paths that should stay out of titles.</summary>
     private static bool ContainsPath(string value) =>
         Url.IsMatch(value) || WindowsPath.IsMatch(value) || UnixPath.IsMatch(value);
 
+    /// <summary>Choose language-sensitive title handling when the prompt contains Chinese
+    /// characters.</summary>
     private static bool ContainsChinese(string value) =>
         value.Any(character => character is >= '\u4e00' and <= '\u9fff');
 
+    /// <summary>Limit the title by text elements so a combining sequence stays intact.</summary>
     private static string Truncate(string value, int limit)
     {
         if (new StringInfo(value).LengthInTextElements <= limit) return value;

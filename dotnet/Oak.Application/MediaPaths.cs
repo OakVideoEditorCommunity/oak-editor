@@ -5,6 +5,7 @@ namespace Oak.Application;
 
 public sealed record MediaPathMapping(string Source, string Target)
 {
+    /// <summary>Reject incomplete source and destination prefixes before persisting a mapping.</summary>
     internal void Validate()
     {
         if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Target) ||
@@ -22,6 +23,7 @@ public static class MediaPaths
     private static StringComparison Comparison => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+    /// <summary>Load this workstation’s media mappings independently of project storage.</summary>
     public static IReadOnlyList<MediaPathMapping> Load()
     {
         if (!File.Exists(MappingFile)) return [];
@@ -31,6 +33,7 @@ public static class MediaPaths
         return mappings;
     }
 
+    /// <summary>Persist a deduplicated set of local media prefix mappings.</summary>
     public static void Save(IEnumerable<MediaPathMapping> mappings)
     {
         var unique = new Dictionary<string, string>(StringComparer.FromComparison(Comparison));
@@ -46,9 +49,11 @@ public static class MediaPaths
         File.Move(temporary, MappingFile, true);
     }
 
+    /// <summary>Replace a previous mapping for the same source while keeping unrelated roots.</summary>
     public static void Add(MediaPathMapping mapping) =>
         Save(Load().Where(existing => !existing.Source.Equals(mapping.Source, Comparison)).Append(mapping));
 
+    /// <summary>Resolve a stored media path through the workstation’s prefix mappings.</summary>
     public static string Resolve(string path)
     {
         if (string.IsNullOrEmpty(path)) return path;
@@ -57,6 +62,7 @@ public static class MediaPaths
             .FirstOrDefault(mapped => mapped != null) ?? path;
     }
 
+    /// <summary>Replace a matched root while preserving the relative media path.</summary>
     public static string Remap(string path, string source, string target)
     {
         if (string.IsNullOrEmpty(path)) return path;
@@ -67,6 +73,7 @@ public static class MediaPaths
         return Path.Combine(target, path[directory.Length..]);
     }
 
+    /// <summary>Find a shared directory boundary suitable for relocating several sources.</summary>
     public static string CommonRoot(IEnumerable<string> paths)
     {
         string? root = null;

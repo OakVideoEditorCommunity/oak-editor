@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <EmbeddedResource Include="../Oak.Effects/assets/i18n/*.yaml" LogicalName="Oak.fx.%(Filename).yaml" WithCulture="false" />
     <EmbeddedResource Include="../../assets/i18n/*.yaml" LogicalName="Oak.i18n.%(Filename).yaml" WithCulture="false" />
     <EmbeddedResource Include="../../ai/schema/tools/project.get_overview.json" LogicalName="project.get_overview" />
     <EmbeddedResource Include="../../ai/schema/tools/timeline.add_track.json" LogicalName="timeline.add_track" />

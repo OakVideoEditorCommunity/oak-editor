@@ -4,6 +4,7 @@ namespace Quercus;
 
 public readonly record struct CaptionLayout(int Alignment, double X, double Y, double Width, double MarginX, double MarginY)
 {
+    /// <summary>Check normalized placement and alignment before changing the caption document.</summary>
     internal void Validate()
     {
         if ((uint)Alignment > 2 || X is not (>= -1 and <= 1) || Y is not (>= -1 and <= 1) ||
@@ -22,8 +23,12 @@ public sealed partial class Captions
 {
     private readonly JsonNode root;
     public IReadOnlyList<CaptionTrack> Tracks { get; }
+    /// <summary>Compare the complete stored JSON so unexposed fields participate in change
+    /// detection.</summary>
     public bool ContentEquals(Captions other) => JsonNode.DeepEquals(root, other.root);
+    /// <summary>Encode the current document as UTF-8 for the native caption API.</summary>
     internal byte[] Encode() => System.Text.Encoding.UTF8.GetBytes(root.ToJsonString());
+    /// <summary>Keep document metadata while removing the track payload from a copy.</summary>
     internal byte[] EncodeWithoutTracks()
     {
         var document = root.DeepClone();
@@ -31,9 +36,11 @@ public sealed partial class Captions
         return System.Text.Encoding.UTF8.GetBytes(document.ToJsonString());
     }
 
+    /// <summary>Parse a complete UTF-8 snapshot before exposing typed caption tracks.</summary>
     internal static Captions Decode(ReadOnlySpan<byte> bytes) =>
         new(JsonNode.Parse(bytes) ?? throw new InvalidDataException("Empty caption document"));
 
+    /// <summary>Build typed tracks while retaining the original JSON for lossless edits.</summary>
     private Captions(JsonNode root)
     {
         this.root = root;
@@ -49,6 +56,7 @@ public sealed partial class Captions
         Tracks = tracks.AsReadOnly();
     }
 
+    /// <summary>Append a language-tagged caption track with a default bottom-center anchor.</summary>
     public Captions AddTrack(string name, string language = "und", int anchor = 7)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -90,18 +98,22 @@ public sealed partial class Captions
         return new(snapshot.root);
     }
 
+    /// <summary>Restrict anchors to the nine cells of the alignment grid.</summary>
     private static void CheckAnchor(int anchor)
     {
         if ((uint)anchor > 8) throw new ArgumentOutOfRangeException(nameof(anchor));
     }
 
+    /// <summary>Read normalized layout fields for the selected track.</summary>
     public CaptionLayout Layout(int index)
     {
         var layout = root["tracks"]![index]!["layout"]!;
+        // Accept both integral and floating-point JSON representations.
         double Number(string key) => layout[key]!.AsValue().TryGetValue<double>(out var d) ? d : (int)layout[key]!;
         return new((int)layout["align"]!, Number("x"), Number("y"), Number("width"), Number("margin_x"), Number("margin_y"));
     }
 
+    /// <summary>Change the anchor and layout in one snapshot.</summary>
     public Captions Position(int index, int anchor, CaptionLayout position)
     {
         CheckAnchor(anchor);
@@ -119,6 +131,7 @@ public sealed partial class Captions
         return new(copy);
     }
 
+    /// <summary>Update track visibility, locking and anchor without rewriting its cues.</summary>
     public Captions Configure(int index, bool visible, bool locked, int anchor)
     {
         CheckAnchor(anchor);
@@ -132,6 +145,7 @@ public sealed partial class Captions
         return new(copy);
     }
 
+    /// <summary>Reject deletion of a locked caption track.</summary>
     public Captions RemoveTrack(int index)
     {
         if (Tracks[index].Locked) throw new InvalidOperationException("Track locked");
@@ -140,12 +154,15 @@ public sealed partial class Captions
         return new Captions(copy);
     }
 
+    /// <summary>Create a cue over the requested frame interval.</summary>
     public Captions Insert(int index, long start, long end, string text) => Write(index, null, start, end, text);
 
+    /// <summary>Retain cue identity while replacing its timing and text.</summary>
     public Captions Revise(int index, Guid id, long start, long end, string text) =>
         Write(index, id, start, end, text);
 
     // Clone only once, even when selecting an entire subtitle reel.
+    /// <summary>Remove the requested cue IDs across tracks as one snapshot edit.</summary>
     public Captions RemoveCues(IEnumerable<Guid> ids)
     {
         var remaining = ids.ToHashSet();
@@ -165,6 +182,7 @@ public sealed partial class Captions
         return new(copy);
     }
 
+    /// <summary>Delete one cue by persistent ID from an unlocked track.</summary>
     public Captions Remove(int index, Guid id)
     {
         var track = Tracks[index];
@@ -174,6 +192,7 @@ public sealed partial class Captions
         return new(copy);
     }
 
+    /// <summary>Resolve a cue by ID rather than a possibly stale row number.</summary>
     private static int CueIndex(CaptionTrack track, Guid id)
     {
         for (int i = 0; i < track.Cues.Count; i++)
@@ -181,6 +200,7 @@ public sealed partial class Captions
         throw new ArgumentException("Missing caption", nameof(id));
     }
 
+    /// <summary>Require usable text and a positive frame interval.</summary>
     private static void ValidateCue(long start, long end, string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -188,6 +208,7 @@ public sealed partial class Captions
         if (start < 0 || end <= start || end > int.MaxValue) throw new ArgumentException("Invalid caption range");
     }
 
+    /// <summary>Share overlap handling between insertion and revision of a cue.</summary>
     private Captions Write(int index, Guid? id, long start, long end, string text)
     {
         ValidateCue(start, end, text);
@@ -222,6 +243,7 @@ public sealed partial class Captions
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Read the sequence’s serialized captions into an independent managed snapshot.</summary>
     public Captions ReadCaptions(ulong sequence)
     {
         CheckAccess();
@@ -234,6 +256,8 @@ public sealed unsafe partial class EditorSession
         return Captions.Decode(data.AsSpan(0, length));
     }
 
+    /// <summary>Compare the expected snapshot with live captions before publishing the
+    /// replacement.</summary>
     public void ReplaceCaptions(ulong sequence, Captions before, Captions after)
     {
         CheckAccess();

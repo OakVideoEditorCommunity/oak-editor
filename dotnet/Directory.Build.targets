@@ -1,0 +1,12 @@
+<Project>
+  <!-- NativeAOT tools are implicit direct NuGet dependencies. Keep their
+       versions in sync with packages*.lock.json across .NET 10 SDK patches.
+       Do not override the installed runtime or the application's roll-forward policy. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(PublishAot)' == 'true'">
+    <OakAotToolsVersion>10.0.14</OakAotToolsVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OakAotToolsVersion)' != ''">
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="$(OakAotToolsVersion)" />
+    <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks" ILLinkPackVersion="$(OakAotToolsVersion)" />
+  </ItemGroup>
+</Project>

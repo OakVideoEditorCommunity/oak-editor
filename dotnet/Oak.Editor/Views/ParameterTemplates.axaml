@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.ParameterTemplates" >
+  <DataTemplate x:Key="Scalar" x:DataType="v:ParameterModel">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="32" HorizontalAlignment="Stretch">
+      <Slider Tag="{Binding Key}" MinWidth="0" MinHeight="32" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+    </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="Component" x:DataType="v:ParameterModel">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" HorizontalAlignment="Stretch"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Property" x:DataType="v:ParameterModel">
+    <Grid ColumnDefinitions="100,*" ColumnSpacing="8" MinWidth="0" HorizontalAlignment="Stretch">
+      <TextBlock Text="{Binding Key}" Width="100" TextWrapping="Wrap" TextAlignment="Left"
+                 HorizontalAlignment="Left" VerticalAlignment="Top"/>
+      <StackPanel Grid.Column="1" Spacing="4" MinWidth="0" HorizontalAlignment="Stretch"/>
+    </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="Keyframe" x:DataType="v:ParameterModel">
+    <Grid ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
+      <TextBlock Text="{Binding Key}" TextWrapping="Wrap"/>
+      <TextBlock Grid.Column="1" TextWrapping="Wrap"/>
+      <TextBox Grid.Row="1" Text="0" MinWidth="0" HorizontalAlignment="Stretch"/>
+      <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="0" HorizontalAlignment="Stretch"/>
+      <Button Grid.Row="1" Grid.Column="2" Content="◆"/>
+    </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="SavedKey" x:DataType="v:ParameterModel">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6"/>
+  </DataTemplate>
+</ResourceDictionary>

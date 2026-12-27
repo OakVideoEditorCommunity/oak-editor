@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class CaptionChecks
 {
+    /// <summary>Exercise caption rendering and editing.</summary>
     public static void Run()
     {
         using var session = EditorSession.Create();
@@ -52,9 +53,11 @@ internal static class CaptionChecks
         if (EditHistory.Position != before + 1 || current.Tracks.Count != 2 ||
             session.Tracks(seq).Count(t => t.Media == TrackMedia.Subtitle) != 2 ||
             current.Tracks[0].Cues[0] != pair.Tracks[0].Cues[0]) throw new Exception("Caption transaction");
+        // Compare the observed caption state.
         void Check(int tick, bool top, bool bottom)
         {
             var frame = session.RenderAsync(seq, new(tick * 1001, 30000), 640, 360).GetAwaiter().GetResult();
+            // Count visible subtitle pixels.
             bool Lit(int half)
             {
                 var data = frame.Pixels.Span;
@@ -95,6 +98,7 @@ internal static class CaptionChecks
             Color = "FF0000FF", Size = .08, Duration = 6 };
         var custom = plain.SetStyle(0, cue.Id, red);
         session.ReplaceCaptions(seq, plain, custom);
+        // Measure rendered signal energy.
         double Energy(int tick, int channel)
         {
             var frame = session.RenderAsync(seq, new(tick * 1001, 30000), 640, 360).GetAwaiter().GetResult();

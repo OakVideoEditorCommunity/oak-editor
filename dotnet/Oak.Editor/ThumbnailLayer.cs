@@ -15,6 +15,7 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
     private readonly record struct Version(long Length, DateTime Modified);
     private readonly Dictionary<VideoSource, (Version Stamp, WriteableBitmap Image)> cache = [];
 
+    /// <summary>Identify a thumbnail source by file size and modification time.</summary>
     private static Version? ReadVersion(string path)
     {
         try
@@ -29,22 +30,26 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
     internal int Generated { get; private set; }
     internal int Drawn { get; private set; }
 
+    /// <summary>Discard entries belonging to the previous timeline.</summary>
     internal void Reset()
     {
         clips.Clear();
         Drawn = 0;
     }
 
+    /// <summary>Register a clip for thumbnail presentation.</summary>
     internal void Add(double x, double y, double width, VideoSource source)
     {
         if (width >= 16 && source.MediaIn.Denominator > 0 && source.MediaIn.Numerator >= 0)
             clips.Add(new(x + 2, y + 27, width - 4, source));
     }
 
+    /// <summary>Check whether the thumbnail intersects the viewport.</summary>
     private bool Visible(Entry entry) =>
         entry.X < scroll.Offset.X + scroll.Viewport.Width && entry.X + Math.Min(96, entry.Width) > scroll.Offset.X &&
         entry.Y < scroll.Offset.Y + scroll.Viewport.Height && entry.Y + 24 > scroll.Offset.Y;
 
+    /// <summary>Schedule work for visible entries.</summary>
     internal void Refresh()
     {
         if (stopped) return;
@@ -58,6 +63,7 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
         _ = LoadAsync(wanted, active);
     }
 
+    /// <summary>Decode a thumbnail without publishing obsolete results.</summary>
     private async Task LoadAsync(HashSet<VideoSource> wanted, CancellationTokenSource owner)
     {
         var token = owner.Token;
@@ -105,6 +111,7 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
         }
     }
 
+    /// <summary>Pack floating-point preview pixels into an Avalonia bitmap.</summary>
     internal static WriteableBitmap Create(DisplayFrame frame)
     {
         int[] packed = ThumbnailPixels.Pack(frame);
@@ -120,12 +127,14 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
         catch { image.Dispose(); throw; }
     }
 
+    /// <summary>Stop accepting requests and release cached images.</summary>
     internal void Stop()
     {
         stopped = true;
         ClearImages();
     }
 
+    /// <summary>Cancel pending loads before disposing cached bitmaps.</summary>
     internal void ClearImages()
     {
         active?.Cancel();
@@ -134,6 +143,7 @@ internal sealed class ThumbnailLayer(ProjectDocument document, ScrollViewer scro
         cache.Clear();
     }
 
+    /// <summary>Paint available thumbnails for visible entries.</summary>
     public override void Render(DrawingContext context)
     {
         Drawn = 0;

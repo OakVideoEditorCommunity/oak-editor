@@ -22,6 +22,7 @@ internal static partial class Shortcuts
 
     // Limit the accepted vocabulary so numeric enum values and malformed
     // imported strings cannot turn into unrelated Avalonia input events.
+    /// <summary>Parse a persisted shortcut into a platform gesture.</summary>
     internal static KeyGesture? Parse(string text)
     {
         string key = text.Trim().ToLowerInvariant();
@@ -51,6 +52,7 @@ internal static partial class Shortcuts
         return new(code, mods);
     }
 
+    /// <summary>Serialize a gesture for shortcut storage.</summary>
     internal static string? Format(Key key, KeyModifiers mods)
     {
         string? name = Named.FirstOrDefault(p => p.Value == key).Key ?? key switch
@@ -67,12 +69,15 @@ internal static partial class Shortcuts
             (mods.HasFlag(KeyModifiers.Shift) ? "shift-" : "") + name;
     }
 
+    /// <summary>Detect gestures reserved by the editor.</summary>
     internal static bool Reserved(string id, KeyGesture gesture) =>
         gesture.Equals(Parse("ctrl-shift-l")) || (id != "linkunlink" && gesture.Equals(Parse("ctrl-l")));
 
+    /// <summary>Check that an imported gesture is supported.</summary>
     internal static bool Valid(string id, string text) =>
         text.Length == 0 || Parse(text) != null || !Registry.Any(a => a.Id == id);
 
+    /// <summary>Validate the complete binding set before adopting a file.</summary>
     internal static ShortcutFile Load(string path)
     {
         var file = ShortcutFile.Read(path, Valid);
@@ -80,6 +85,7 @@ internal static partial class Shortcuts
         return file;
     }
 
+    /// <summary>Build command lookup tables from the supplied bindings.</summary>
     internal static Dictionary<KeyGesture, KeyGesture?> Build(ShortcutFile file)
     {
         // Validate the final mapping rather than individual overrides: a swap
@@ -124,6 +130,7 @@ internal sealed partial class Workspace
     private readonly Dictionary<string, MenuItem> commandItems = [];
     private readonly Dictionary<KeyGesture, string> commandKeys = [];
 
+    /// <summary>Register the menu control and attach its gesture.</summary>
     private MenuItem BindCommand(string id, MenuItem item)
     {
         commandItems[id] = item;
@@ -131,12 +138,14 @@ internal sealed partial class Workspace
         return item;
     }
 
+    /// <summary>Look up the gesture for a command.</summary>
     private KeyGesture? CommandGesture(string id)
     {
         if (shortcutFile[id] is { } text) return Shortcuts.Parse(text);
         return id == "openlibrary" ? Shortcuts.Parse(document == null ? "ctrl-l" : "ctrl-shift-l") : null;
     }
 
+    /// <summary>Check the focus scope required by a binding.</summary>
     private bool CommandHasFocus(string id) => id switch
     {
         "nest" or "syncsourcetime" or "syncwaveformspeed" => timeline.IsKeyboardFocusWithin,
@@ -146,6 +155,7 @@ internal sealed partial class Workspace
         _ => true
     };
 
+    /// <summary>Replace active bindings and refresh command displays.</summary>
     private void SetShortcuts(ShortcutFile file)
     {
         redirects = Shortcuts.Build(file);
@@ -162,6 +172,7 @@ internal sealed partial class Workspace
             if (reference.TryGetTarget(out var item)) item.InputGesture = DisplayGesture(gesture);
     }
 
+    /// <summary>Format the current shortcut for display.</summary>
     private KeyGesture? DisplayGesture(KeyGesture gesture)
     {
         if (document == null && gesture.Equals(Shortcuts.Parse("ctrl-l"))) return gesture;
@@ -170,6 +181,7 @@ internal sealed partial class Workspace
         return action != null && shortcutFile[action.Id] is string text ? Shortcuts.Parse(text) : null;
     }
 
+    /// <summary>Attach workspace bindings to the input surface.</summary>
     internal void AttachShortcuts(Window window)
     {
         AttachEyedropperInput(window);

@@ -10,10 +10,13 @@ public sealed class SpeechServiceTests : IDisposable
         Path.Combine(root.FullName, "state"), Path.Combine(root.FullName, "cache"),
         Path.Combine(root.FullName, "preview"));
     private string Config => Path.Combine(Paths.Config, "speech.txt");
+    /// <summary>Build a speech service with isolated state.</summary>
     private SpeechService Service() => new(Paths);
 
+    /// <summary>Clean up model and preference files.</summary>
     public void Dispose() => root.Delete(true);
 
+    /// <summary>Create a fixture model on disk.</summary>
     private string Model()
     {
         string path = Path.Combine(root.FullName, "model.bin");
@@ -21,6 +24,7 @@ public sealed class SpeechServiceTests : IDisposable
         return path;
     }
 
+    /// <summary>Check the initial speech configuration.</summary>
     private void AssertDefaults(SpeechService service)
     {
         Assert.Equal(Path.Combine(Paths.Data, "models", "ggml-base.bin"), service.ModelPath);
@@ -28,6 +32,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.False(service.Ready);
     }
 
+    /// <summary>Keep transcription keys deterministic without modifying input.</summary>
     [Fact]
     public void CacheKeyIsStableUppercaseSha256WithoutMutatingSamples()
     {
@@ -44,6 +49,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.Equal(32, Convert.FromHexString(key).Length);
     }
 
+    /// <summary>Include samples, model and language in cache identity.</summary>
     [Fact]
     public void CacheKeyChangesWithEverySampleModelAndLanguage()
     {
@@ -58,6 +64,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.NotEqual(key, SpeechService.Key(samples, model, "fr"));
     }
 
+    /// <summary>Fit overlapping recognition segments to timeline bounds.</summary>
     [Fact]
     public void NormalizeConvertsTrimsAndClampsOverlappingCues()
     {
@@ -73,6 +80,7 @@ public sealed class SpeechServiceTests : IDisposable
         ], result);
     }
 
+    /// <summary>Avoid shifting valid cues after a discarded segment.</summary>
     [Fact]
     public void NormalizeSkipsInvalidCuesWithoutAdvancingTheCursor()
     {
@@ -92,6 +100,7 @@ public sealed class SpeechServiceTests : IDisposable
         ], result);
     }
 
+    /// <summary>Preserve silence and allow an empty transcript.</summary>
     [Fact]
     public void NormalizePreservesGapsAndAcceptsNoCues()
     {
@@ -107,6 +116,7 @@ public sealed class SpeechServiceTests : IDisposable
         ], result);
     }
 
+    /// <summary>Do not persist settings merely by reading defaults.</summary>
     [Fact]
     public void DefaultsDoNotCreateConfiguration()
     {
@@ -114,6 +124,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.False(File.Exists(Config));
     }
 
+    /// <summary>Canonicalize language during settings persistence.</summary>
     [Theory]
     [InlineData("auto", "auto")]
     [InlineData(" EN ", "en")]
@@ -139,6 +150,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.False(restored.Ready);
     }
 
+    /// <summary>Retain the prior model on invalid updates.</summary>
     [Fact]
     public void InvalidModelPathsDoNotReplaceSavedConfiguration()
     {
@@ -159,6 +171,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.Equal("en", Service().Language);
     }
 
+    /// <summary>Avoid creating a file for an invalid language.</summary>
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
@@ -177,6 +190,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.False(File.Exists(Config));
     }
 
+    /// <summary>Recover from malformed preferences during initialization.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("relative.bin\nen")]
@@ -193,6 +207,7 @@ public sealed class SpeechServiceTests : IDisposable
         AssertDefaults(Service());
     }
 
+    /// <summary>Keep a missing model visible for repair.</summary>
     [Fact]
     public void MissingConfiguredModelRemainsSelectedButNotReady()
     {
@@ -207,6 +222,7 @@ public sealed class SpeechServiceTests : IDisposable
         Assert.False(service.Ready);
     }
 
+    /// <summary>Separate pending model edits from committed choices.</summary>
     [Fact]
     public void SpeechPreferenceIsOnlyActivatedOnConfirmation()
     {

@@ -10,6 +10,7 @@ internal sealed partial class Workspace
 {
     // Exercise actual pointer routing and the document undo boundary, not just
     // the immutable caption operation. The two test tracks overlap in time.
+    /// <summary>Exercise selection and trimming of subtitle cues.</summary>
     private void VerifyCueTimeline(ulong sequence, CaptionCue original)
     {
         using var mouse = new Pointer(73, PointerType.Mouse, true);
@@ -17,11 +18,13 @@ internal sealed partial class Workspace
         var before = document.ReadCaptions(sequence);
         long position = EditHistory.Position;
         long head = sequenceViewer.Position;
+        // Find the timeline control for a cue.
         Button Find(string text)
         {
             UpdateLayout();
             return lanes.Children.OfType<Button>().Single(b => b.Content is TextBlock t && t.Text == text);
         }
+        // Reverse the last edit before testing another gesture.
         void UndoEdit()
         {
             if (EditHistory.Position != position + 1) throw new Exception($"Expected one subtitle edit: {status.Text}");
@@ -30,6 +33,7 @@ internal sealed partial class Workspace
             for (int i = 0; i < tracks.Count; i++)
                 if (!tracks[i].Cues.SequenceEqual(before.Tracks[i].Cues)) throw new Exception("Subtitle undo lost fragments");
         }
+        // Simulate a cue pointer gesture.
         void Gesture(bool? headEdge, int frames, bool transfer = false, int clicks = 1)
         {
             var button = Find(original.Text);
@@ -52,6 +56,7 @@ internal sealed partial class Workspace
             if (timeline.PreviewCount != 0 || sequenceViewer.Position != head) throw new Exception("Cue gesture moved playhead");
         }
 
+        // Activate a subtitle track switch.
         void ToggleHeader(string key)
         {
             UpdateLayout();
@@ -101,6 +106,7 @@ internal sealed partial class Workspace
         lanes.RaiseEvent(new PointerReleasedEventArgs(lanes, mouse, this, endBox, 1,
             new(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
         if (timeline.SelectedCues.Count != 2) throw new Exception("Box missed subtitle tracks");
+        // Extend selection by clicking another cue.
         void AddClick(KeyModifiers modifier) => second.RaiseEvent(new PointerPressedEventArgs(second, mouse, this,
             second.TranslatePoint(new Point(5, 10), this)!.Value, 0,
             new(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), modifier, 1));

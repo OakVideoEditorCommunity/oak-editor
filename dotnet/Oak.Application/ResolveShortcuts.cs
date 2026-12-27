@@ -36,6 +36,7 @@ public static class ResolveShortcuts
         ["viewActiveWindowSelectionMediaPoolClips"]="focusproject"
     };
 
+    /// <summary>Map numbered multicam shortcuts to Oak angle commands.</summary>
     static ResolveShortcuts()
     {
         for (int i = 1; i <= 9; i++)
@@ -45,6 +46,7 @@ public static class ResolveShortcuts
         }
     }
 
+    /// <summary>Load Resolve bindings and report skipped entries.</summary>
     public static IReadOnlyList<KeyValuePair<string,string>> Read(string path, out int ignored)
     {
         using var file = File.OpenRead(path);
@@ -53,6 +55,7 @@ public static class ResolveShortcuts
         return Parse(reader.ReadToEnd(), out ignored);
     }
 
+    /// <summary>Translate recognized Resolve commands while counting unsupported bindings.</summary>
     public static IReadOnlyList<KeyValuePair<string,string>> Parse(string body, out int ignored)
     {
         ignored = 0;
@@ -70,6 +73,7 @@ public static class ResolveShortcuts
         return updates;
     }
 
+    /// <summary>Normalize modifiers and key names to Oak gestures.</summary>
     private static string? Gesture(string value)
     {
         string key = value.Trim().ToLowerInvariant();

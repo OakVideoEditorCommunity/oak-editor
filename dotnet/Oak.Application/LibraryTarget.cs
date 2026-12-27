@@ -13,12 +13,15 @@ public sealed class LibraryTarget : IDisposable
 
     // Display only a redacted label. The full connection is sent down an
     // anonymous pipe to a short-lived worker, never a command-line argument.
+    /// <summary>Serialize the target location for the library operation while its identity is still
+    /// pinned.</summary>
     public void WriteLocation(BinaryWriter stream)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         stream.Write(endpoint ?? Path);
     }
 
+    /// <summary>Bind a remote library to its engine connection URI.</summary>
     public LibraryTarget(PostgresLibrary connection)
     {
         endpoint = connection.EngineUri;
@@ -27,6 +30,7 @@ public sealed class LibraryTarget : IDisposable
 
     public string Path { get; }
 
+    /// <summary>Pin the local database identity alongside the absolute path.</summary>
     public LibraryTarget(string path)
     {
         Path = System.IO.Path.GetFullPath(path);
@@ -35,6 +39,7 @@ public sealed class LibraryTarget : IDisposable
 
     public (ulong Volume, ulong File) Identity => original == null ? default : ProjectFileIdentity.Id(original);
 
+    /// <summary>Reject a different file occupying the expected database path.</summary>
     public static void VerifyExpected(string path, (ulong Volume, ulong File) expected)
     {
         using var current = ProjectFileIdentity.Pin(path);
@@ -42,6 +47,7 @@ public sealed class LibraryTarget : IDisposable
             throw new IOException("The library was replaced during transfer");
     }
 
+    /// <summary>Check that the target still identifies the original library before use.</summary>
     public void Verify()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -51,6 +57,8 @@ public sealed class LibraryTarget : IDisposable
             throw new IOException("The library was replaced. Open it again before writing.");
     }
 
+    /// <summary>Create a local backup under the supplied root, leaving remote backups to the database
+    /// service.</summary>
     public async Task<string> BackupAsync(string root)
     {
         if (Remote) throw new InvalidOperationException("Use a project backup for a remote library");
@@ -67,6 +75,7 @@ public sealed class LibraryTarget : IDisposable
         return file;
     }
 
+    /// <summary>Release the local identity pin and prevent subsequent operations.</summary>
     public void Dispose()
     {
         disposed = true;

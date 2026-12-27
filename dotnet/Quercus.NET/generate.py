@@ -26,7 +26,7 @@ ofx_interact_key_down ofx_interact_key_up ofx_interact_idle_at ofx_interact_take
 ofx_gl_acquire ofx_gl_release ofx_gl_create_output_texture ofx_gl_create_fbo ofx_gl_bind_fbo ofx_gl_set_viewport
 ofx_gl_clear_color ofx_gl_clear ofx_gl_read_pixels_f32 ofx_gl_delete_fbo ofx_gl_delete_texture
 ofx_sequence_metadata ofx_set_project_metadata ofx_set_viewer_time ofx_clear_viewer ofx_take_viewer_seek
-core_config_set_int64 core_config_set_bool editor_add_ref editor_proxy_status editor_proxy_path editor_proxy_generate editor_proxy_complete
+core_config_set_int64 core_config_set_bool editor_add_ref editor_proxy_status editor_proxy_path editor_set_path_mappings editor_relocate_path_prefix editor_proxy_generate editor_proxy_complete
 node_id_invalid editor_graph_snapshot editor_graph_release editor_graph_revision editor_graph_can_connect
 editor_graph_node_count editor_graph_node_at editor_graph_node_label_at editor_graph_node_type_at
 editor_graph_edge_count editor_graph_edge_at editor_graph_edge_input_at
@@ -36,9 +36,9 @@ editor_params_snapshot editor_params_release editor_params_count editor_params_a
 editor_params_value_element_at editor_params_value_at editor_params_value_text_at editor_params_keyframe_count editor_params_keyframe_at
 editor_params_property_at editor_params_property_key_at editor_params_property_text_at
 editor_new editor_open editor_save editor_release editor_project
-editor_save_to_bytes project_load_from_bytes editor_from_project_handle
+editor_import_sequences editor_save_to_bytes project_load_from_bytes editor_from_project_handle
 editor_workarea editor_marker_at editor_marker_count editor_marker_name_at project_filename project_modified
-editor_current_sequence editor_set_current_sequence
+editor_current_sequence editor_set_current_sequence editor_multicam_connected_sequence
 editor_captions_v1 editor_replace_captions_v1 editor_legacy_text_v1 editor_convert_text_v1
 editor_preview_subtitles_v2 editor_serialize_subtitles_v1 editor_text_has_caption_design editor_text_extent
 editor_multicam_clip_at editor_multicam_state editor_multicam_grid editor_multicam_source_track editor_multicam_source_name
@@ -155,7 +155,7 @@ for name in functions:
         # editor_from_project_handle consumes its argument, not a borrowed SafeHandle.
         if cs == "nint" and not name.endswith("_release") and name not in ("capture_read", "capture_stop", "thumbnail_info", "thumbnail_copy_pixels", "waveform_info", "waveform_point_at", "editor_from_project_handle", "audio_buffer_info", "audio_buffer_copy_samples", "video_buffer_info", "video_buffer_copy_bytes"):
             cs = {"params": "ParamHandle" if name.startswith("editor_params_") else "OptionsHandle", "graph": "GraphHandle", "session": "DecoderHandle" if name.startswith("codec_") else "SessionHandle",
-                  "project": "ProjectHandle", "this_": "DisplayHandle" if name.startswith("core_colorproc_") else "FrameHandle",
+                  "source": "SessionHandle", "project": "ProjectHandle", "this_": "DisplayHandle" if name.startswith("core_colorproc_") else "FrameHandle",
                   "p": "OptionsHandle"}[arg]
         if arg in ("params", "out", "in", "error"):
             arg = "@" + arg

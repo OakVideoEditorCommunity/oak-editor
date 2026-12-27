@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <DefineConstants Condition="'$(MSBuildProjectName)'=='Oak.Editor'">$(DefineConstants);OAK_WAYLAND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Oak.Effects/*.cs" Link="Effects/%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="../Oak.Effects/*.axaml" Link="Effects/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Oak.Editor/Views/icons/*.svg" LogicalName="Workspace.%(Filename).svg"/>
+  </ItemGroup>
+</Project>

@@ -9,6 +9,7 @@ using Quercus;
 
 internal static class TransitionLabels
 {
+    /// <summary>Localize a transition style.</summary>
     internal static string Name(TransitionStyle style) => Labels.Translate("transition." + style, style switch
     {
         TransitionStyle.CrossDissolve => Labels.Chinese ? "交叉溶解" : "Cross dissolve",
@@ -30,6 +31,7 @@ internal sealed partial class TimelineView
         Width = 4, Background = Brushes.Gold, IsHitTestVisible = false
     };
 
+    /// <summary>Highlight the prospective transition placement.</summary>
     internal void ShowTransitionTarget((ulong Clip, bool Head)? edge)
     {
         if (edge is not { } target || !clipButtons.TryGetValue(target.Clip, out var button))
@@ -45,6 +47,7 @@ internal sealed partial class TimelineView
 
     // Resolve against the displayed snapshot in pixel coordinates. Avoid rounding
     // the pointer down a frame, particularly at fractional frame rates.
+    /// <summary>Resolve a transition target from the pointer position.</summary>
     internal (ulong Clip, bool Head)? TransitionTarget(TimelineTrack? track, double x)
     {
         if (track is not { Media: TrackMedia.Video, Locked: false }) return null;
@@ -69,6 +72,7 @@ internal sealed partial class TimelineView
     internal Action<ulong>? RemoveTransition;
     internal Func<ulong, ContextMenu>? TransitionMenu;
 
+    /// <summary>Clear visual state from previous transition targets.</summary>
     private void ResetTransitionButtons(ulong? sequenceId, IReadOnlyList<TimelineTrack> tracks)
     {
         transitionButtons.Clear();
@@ -76,6 +80,7 @@ internal sealed partial class TimelineView
             SelectedTransition = null;
     }
 
+    /// <summary>Make the chosen transition available for inspection.</summary>
     internal void SelectTransition(ulong id)
     {
         if (!transitionButtons.ContainsKey(id)) return;
@@ -87,6 +92,7 @@ internal sealed partial class TimelineView
         Inspect?.Invoke(null);
     }
 
+    /// <summary>Draw a transition at its timeline boundary.</summary>
     private void DrawTransition(TimelineTrack track, TimelineBlock block, double y)
     {
         if (block.Transition is not { } info) return;
@@ -128,6 +134,7 @@ internal sealed partial class Workspace
     private static string TransitionHint => Labels.Translate("transition.Hint", Local(
         "拖到片段接缝、片头或片尾，或双击应用到选中片段。", "Drag to a cut or clip edge, or double-click to apply to the selection."));
 
+    /// <summary>Apply a library transition to the resolved edit point.</summary>
     private void ApplyLibraryTransition(TransitionStyle style)
     {
         if (selected is not { } seq) return;
@@ -160,9 +167,11 @@ internal sealed partial class Workspace
         status.Text = TransitionHint;
     }
 
+    /// <summary>Compare transitions by the cut they occupy.</summary>
     private static bool SameCut(Rational a, Rational b) =>
         (Int128)a.Numerator * b.Denominator == (Int128)b.Numerator * a.Denominator;
 
+    /// <summary>Replace an existing transition at the same boundary.</summary>
     private void ReplaceTransition(TimelineBlock existing, TransitionStyle style)
     {
         if (existing.Transition is { } info && info.Style != style)
@@ -172,11 +181,13 @@ internal sealed partial class Workspace
 
     private string RemoveTransitionLabel => Labels.Translate("transition.Remove", Local("移除转场", "Remove transition"));
 
+    /// <summary>Remove the chosen transition from the timeline.</summary>
     private void RemoveTimelineTransition(ulong id) =>
         Change(() => document.EditTransition(ActiveSequence.Id, id, null));
 
     // Choose the nearest edge. Two touching clips share a centered transition;
     // an exposed edge receives a single-sided fade against the background.
+    /// <summary>Create a transition within the available clip durations.</summary>
     private void AddTimelineTransition(ulong clip, bool head, TransitionStyle style)
     {
         var seq = ActiveSequence;
@@ -192,6 +203,7 @@ internal sealed partial class Workspace
         var neighbor = lane.Blocks.SingleOrDefault(b => b.IsClip && !b.IsAdjustment && b.Id != clip &&
             (head ? SameCut(b.End, block.Start) : SameCut(b.Start, block.End)));
         var rate = seq.FrameRate;
+        // Subtract rounded endpoints in sequence frames.
         long Length(TimelineBlock b) => FrameTime.Count(b.End, rate) - FrameTime.Count(b.Start, rate);
         long max = neighbor == null ? Length(block) : Math.Min(Length(block), Length(neighbor));
         long frames = Math.Clamp((long)decimal.Round(preferences.TransitionSeconds * rate.Numerator /
@@ -202,6 +214,7 @@ internal sealed partial class Workspace
         timeline.SelectTransition(id);
     }
 
+    /// <summary>Build commands for the selected transition.</summary>
     private void PopulateTransitionMenu(MenuItem menu)
     {
         foreach (bool head in new[] { true, false })
@@ -216,6 +229,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Show duration and style for the current transition.</summary>
     private bool InspectTransition()
     {
         if (timeline.SelectedTransition is not ulong id || selected is not { } seq) return false;
@@ -226,6 +240,7 @@ internal sealed partial class Workspace
         var styles = new ComboBox { Tag = "transition.type", ItemsSource = Enum.GetValues<TransitionStyle>().Select(TransitionLabels.Name).ToArray(),
             SelectedIndex = (int)info.Style, IsEnabled = editable };
         effectStack.Children.Add(Field(Labels.Translate("node.transition.input.type_in", Local("类型", "Type")), styles));
+        // Commit inspector changes to the selected transition.
         void Apply(TransitionInfo next) => Try(() =>
         {
             if (timeline.SelectedTransition == id && ActiveSequence.Id == seq.Id && next != info)
@@ -235,6 +250,7 @@ internal sealed partial class Workspace
         {
             if (styles.SelectedIndex >= 0) Apply(info with { Style = (TransitionStyle)styles.SelectedIndex });
         };
+        // Build the transition width editor.
         void WidthField(bool left, Rational value, string caption)
         {
             var rate = seq.FrameRate;

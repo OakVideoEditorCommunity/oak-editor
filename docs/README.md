@@ -26,6 +26,8 @@ footer: Copyright © Oak Video Editor
 
 Oak Video Editor is a renamed fork of Olive, focused on delivering a polished, creator-friendly editing experience. This site hosts build notes, project file references, and test plans for contributors.
 
+[Read the source](internals/README.md) · [源码阅读手册](zh/internals/README.md)
+
 ## Quick Start
 
 - Build from source on Windows, macOS, or Linux using the Build guide.

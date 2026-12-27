@@ -5,6 +5,7 @@ namespace Oak.Application.Tests;
 
 public class DisplayPolicyTests
 {
+    /// <summary>Identify the active window compositor.</summary>
     [Theory]
     [InlineData(true, false, false, null, null, DisplayHost.Windows)]
     [InlineData(false, true, false, null, null, DisplayHost.MacOS)]
@@ -15,6 +16,7 @@ public class DisplayPolicyTests
     public void DetectCompositor(bool windows, bool mac, bool linux, string? display, string? session, DisplayHost expected) =>
         Assert.Equal(expected, DisplayPolicy.Detect(windows, mac, linux, display, session));
 
+    /// <summary>Avoid applying display conversion twice.</summary>
     [Theory]
     [InlineData(DisplayHost.Windows, true, true, false)]
     [InlineData(DisplayHost.Windows, false, true, true)]

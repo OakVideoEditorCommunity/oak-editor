@@ -1,0 +1,55 @@
+<Grid xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Oak.Views"
+    x:Class="Oak.Views.AssistantView" x:DataType="v:AssistantModel" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+  <Grid x:Name="HeaderRow" ColumnDefinitions="Auto,*,Auto" Margin="12,10">
+    <TextBlock Text="Oak AI" FontSize="13" FontWeight="SemiBold" Foreground="{Binding TextBrush}" VerticalAlignment="Center"/>
+    <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"/>
+  </Grid>
+  <TextBlock x:Name="StatusLine" Grid.Row="1" FontSize="11" Foreground="{Binding MutedBrush}"
+             TextWrapping="Wrap" Margin="12,0,12,4" IsVisible="False"/>
+  <Grid x:Name="Models" Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="12,0,12,4">
+    <TextBlock Text="{Binding ModelLabel}" FontSize="11" Foreground="{Binding MutedBrush}" VerticalAlignment="Center"/>
+    <ComboBox x:Name="ModelChoices" SelectedItem="{Binding SessionModel, Mode=TwoWay}" Grid.Column="1" Tag="assistant-models" MinWidth="0" Margin="8,0" HorizontalAlignment="Stretch"/>
+  </Grid>
+  <Grid Grid.Row="3" x:Name="History" Margin="12,0" ClipToBounds="True">
+    <ScrollViewer x:Name="EmptyScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" ClipToBounds="True">
+      <Grid x:Name="EmptyViewport">
+        <StackPanel x:Name="EmptyPanel" Spacing="6" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Welcome}" FontSize="16" FontWeight="SemiBold" Foreground="{Binding TextBrush}" TextAlignment="Center"/>
+          <TextBlock Text="{Binding Hint}" FontSize="12" Foreground="{Binding MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300"/>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+  <Border Grid.Row="4" x:Name="SuggestionCard" Margin="12,8,12,0" Padding="10" BorderThickness="1" CornerRadius="7"/>
+  <StackPanel Grid.Row="5" x:Name="ContextPanel" Spacing="5" Margin="12,7,12,0">
+    <WrapPanel x:Name="Modes">
+        <CheckBox x:Name="AutoEdit" IsChecked="{Binding AutoEdit, Mode=TwoWay}"><TextBlock Text="{Binding AutoEditText}" TextWrapping="Wrap"/></CheckBox>
+    </WrapPanel>
+    <Grid x:Name="Destination" ColumnDefinitions="Auto,*">
+      <TextBlock x:Name="DestinationPath" Grid.Column="1" FontSize="11" Foreground="{Binding MutedBrush}"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    </Grid>
+    <ToggleButton x:Name="ContextToggle" IsChecked="False" FontSize="11" Foreground="{Binding MutedBrush}"
+                  Background="Transparent" BorderThickness="0" Padding="0,3" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"/>
+    <ScrollViewer x:Name="OptionsScroll" IsVisible="False" MaxHeight="160" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="Options" Spacing="7" Margin="8,2,0,2" IsVisible="False">
+        <CheckBox x:Name="ShareFrame" IsChecked="{Binding ShareFrame, Mode=TwoWay}"><TextBlock Text="{Binding ShareFrameText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareAnyFrame" IsChecked="{Binding ShareAnyFrame, Mode=TwoWay}" IsVisible="{Binding !#AutoEdit.IsChecked}"><TextBlock Text="{Binding ShareAnyFrameText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareShots" IsChecked="{Binding ShareShots, Mode=TwoWay}"><TextBlock Text="{Binding ShareShotsText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareProject" IsChecked="{Binding ShareProject, Mode=TwoWay}" IsVisible="{Binding !#AutoEdit.IsChecked}"><TextBlock Text="{Binding ShareProjectText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareMedia" IsChecked="{Binding ShareMedia, Mode=TwoWay}" IsVisible="{Binding !#AutoEdit.IsChecked}"><TextBlock Text="{Binding ShareMediaText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareNodes" IsChecked="{Binding ShareNodes, Mode=TwoWay}" IsVisible="{Binding !#AutoEdit.IsChecked}"><TextBlock Text="{Binding ShareNodesText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="ShareSpeech" IsChecked="{Binding ShareSpeech, Mode=TwoWay}"><TextBlock Text="{Binding ShareSpeechText}" TextWrapping="Wrap"/></CheckBox>
+        <CheckBox x:Name="AllowEdit" IsChecked="{Binding AllowEdit, Mode=TwoWay}" IsVisible="{Binding !#AutoEdit.IsChecked}"><TextBlock Text="{Binding AllowEditText}" TextWrapping="Wrap"/></CheckBox>
+        <TextBlock Text="{Binding GrantHint}" TextWrapping="Wrap" Foreground="{Binding MutedBrush}" FontSize="11"/>
+      </StackPanel>
+    </ScrollViewer>
+  </StackPanel>
+  <Grid Grid.Row="6" x:Name="Composer" ColumnDefinitions="*,Auto" Margin="12,8,12,12">
+    <Border Background="{Binding ComposerBrush}" BorderBrush="{Binding BorderBrush}" BorderThickness="1" CornerRadius="8">
+      <TextBox x:Name="PromptBox" PlaceholderText="{Binding Prompt}" Text="{Binding Question,Mode=TwoWay}"
+               AcceptsReturn="True" MaxLength="8192" TextWrapping="Wrap" MinHeight="64" MaxHeight="144"
+               Background="Transparent" Foreground="{Binding TextBrush}" BorderThickness="0" Padding="10,8" MinWidth="0"/>
+    </Border>
+  </Grid>
+</Grid>

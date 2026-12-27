@@ -10,6 +10,7 @@ internal sealed partial class Workspace
 
     // Explicitly requested trusted plugins only. The child host parses plugin.toml,
     // negotiates OPP/1 grants and owns heartbeat, restart and shutdown.
+    /// <summary>Start the external command and its protocol loop.</summary>
     private void StartExtension(string manifest)
     {
         if (stopReader.IsCancellationRequested || reader != null) throw new InvalidOperationException("Extension already started");
@@ -29,6 +30,7 @@ internal sealed partial class Workspace
         _ = ServeExtension(reader, stopReader.Token);
     }
 
+    /// <summary>Exchange messages with the running extension.</summary>
     private async Task ServeExtension(Process process, CancellationToken token)
     {
         try
@@ -51,6 +53,7 @@ internal sealed partial class Workspace
         finally { StopExtension(); }
     }
 
+    /// <summary>Stop serving requests and release the child process.</summary>
     private void StopExtension()
     {
         if (reader is not { } process) return;
@@ -63,6 +66,7 @@ internal sealed partial class Workspace
         finally { Reap(process); }
     }
 
+    /// <summary>Finish child cleanup outside the interaction path.</summary>
     private static void Reap(Process process)
     {
         using (process)

@@ -7,6 +7,7 @@ public sealed partial class GenerationClient
 {
     private const int VideoPollLimit = 900;
 
+    /// <summary>Select the provider’s video protocol.</summary>
     private async Task<byte[]> VideoAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         return (p.Provider ?? "").Trim().ToLowerInvariant() switch
@@ -19,6 +20,7 @@ public sealed partial class GenerationClient
         };
     }
 
+    /// <summary>Submit the OpenAI job and retrieve its completed content.</summary>
     private async Task<byte[]> OpenAiVideoAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         using var form = new MultipartFormDataContent();
@@ -46,6 +48,7 @@ public sealed partial class GenerationClient
         throw new TimeoutException("Video generation timed out");
     }
 
+    /// <summary>Create an asynchronous Aliyun task and follow its status.</summary>
     private async Task<byte[]> AliyunVideoAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         var input = new JsonObject { ["prompt"] = r.Prompt };
@@ -84,6 +87,7 @@ public sealed partial class GenerationClient
         throw new TimeoutException("Video generation timed out");
     }
 
+    /// <summary>Poll the SiliconFlow job for its output.</summary>
     private async Task<byte[]> SiliconFlowVideoAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         var body = new JsonObject
@@ -116,6 +120,7 @@ public sealed partial class GenerationClient
         throw new TimeoutException("Video generation timed out");
     }
 
+    /// <summary>Resolve a Gemini long-running operation to a video.</summary>
     private async Task<byte[]> GeminiVideoAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         string model = (p.Model ?? "").Trim();
@@ -162,6 +167,7 @@ public sealed partial class GenerationClient
         throw new TimeoutException("Video generation timed out");
     }
 
+    /// <summary>Select the download route for provider or external media.</summary>
     private async Task<byte[]> DownloadVideoAsync(GenerationProfile p, string url, CancellationToken cancel)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.UserInfo.Length != 0 ||
@@ -176,6 +182,7 @@ public sealed partial class GenerationClient
         return await DownloadAsync(uri.AbsoluteUri, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Find a usable video location in the result list.</summary>
     private static string? VideoUrl(JsonNode? node)
     {
         if (node is not JsonArray videos) return null;
@@ -189,6 +196,7 @@ public sealed partial class GenerationClient
         return null;
     }
 
+    /// <summary>Validate an operation name before polling.</summary>
     private static string VideoOperation(string name)
     {
         var parts = name.Trim().Split('/');
@@ -198,6 +206,7 @@ public sealed partial class GenerationClient
         return "operations/" + VideoRouteSegment(parts[1]);
     }
 
+    /// <summary>Restrict job IDs to a safe route segment.</summary>
     private static string VideoRouteSegment(string value, bool allowDot = false)
     {
         value = value.Trim();
@@ -207,28 +216,35 @@ public sealed partial class GenerationClient
         return value;
     }
 
+    /// <summary>Reject missing metadata required to continue polling.</summary>
     private static string RequiredVideoText(JsonObject source, string name) =>
         OptionalVideoText(source, name) ?? throw new InvalidDataException("Invalid video response");
 
+    /// <summary>Read optional job metadata without assuming success.</summary>
     private static string? OptionalVideoText(JsonObject source, string name) =>
         source[name] is JsonValue value && value.TryGetValue<string>(out var text) &&
         !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
+    /// <summary>Recognize terminal success states across providers.</summary>
     private static bool VideoSucceeded(string status) => status.Trim().ToLowerInvariant() is
         "complete" or "completed" or "success" or "succeed" or "succeeded";
 
+    /// <summary>Distinguish pending jobs from terminal failures.</summary>
     private static bool VideoPending(string status) => status.Trim().ToLowerInvariant() is
         "pending" or "queued" or "submitted" or "running" or "processing" or "in_progress";
 
+    /// <summary>Wait between polls while remaining cancellable.</summary>
     private static Task VideoPollDelay(CancellationToken cancel) =>
         Task.Delay(TimeSpan.FromSeconds(2), cancel);
 
+    /// <summary>Reduce the raster dimensions to an aspect ratio.</summary>
     private static string VideoAspectRatio(int width, int height)
     {
         int divisor = Gcd(width, height);
         return $"{width / divisor}:{height / divisor}";
     }
 
+    /// <summary>Find the shared integer scale of both dimensions.</summary>
     private static int Gcd(int a, int b)
     {
         while (b != 0) (a, b) = (b, a % b);

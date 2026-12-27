@@ -1,0 +1,6 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.RenameItemView"
+        x:DataType="v:DialogHeading" Title="{Binding Title}"
+        Width="380" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel x:Name="Fields" Spacing="8" Margin="12"/>
+</Window>

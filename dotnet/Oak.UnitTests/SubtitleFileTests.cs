@@ -3,6 +3,7 @@ using Xunit;
 
 public class SubtitleFileTests
 {
+    /// <summary>Identify subtitle formats from the last suffix.</summary>
     [Theory]
     [InlineData("a.zh.Srt", "srt")]
     [InlineData("字幕.VTT", "vtt")]
@@ -10,6 +11,7 @@ public class SubtitleFileTests
     public void ReadsFinalExtension(string path, string expected) =>
         Assert.Equal(expected, SubtitleFiles.Extension(path));
 
+    /// <summary>Reject unsupported subtitle formats.</summary>
     [Fact]
     public void RejectsUnknown()
     {
@@ -17,6 +19,7 @@ public class SubtitleFileTests
         Assert.Throws<ArgumentException>(() => SubtitleFiles.Extension("srt"));
     }
 
+    /// <summary>Enforce size limits before replacing subtitle files.</summary>
     [Fact]
     public void AtomicWriteAndSizeLimit()
     {

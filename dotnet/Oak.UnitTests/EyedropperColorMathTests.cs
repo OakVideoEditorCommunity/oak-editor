@@ -4,6 +4,7 @@ using Xunit;
 
 public class EyedropperColorMathTests
 {
+    /// <summary>Map logical view coordinates into raster pixels.</summary>
     [Theory]
     [InlineData(0, 0, 200, 100, 20, 10, 0, 0)]
     [InlineData(50, 50, 200, 100, 20, 10, 5, 5)]
@@ -17,6 +18,7 @@ public class EyedropperColorMathTests
         Assert.Equal((column, row), (actualColumn, actualRow));
     }
 
+    /// <summary>Exclude empty margins from sampling.</summary>
     [Theory]
     [InlineData(-.01, 20, 200, 100)]
     [InlineData(200, 20, 200, 100)]
@@ -27,6 +29,7 @@ public class EyedropperColorMathTests
     public void PixelMappingRejectsLetterboxAndInvalidGeometry(double x, double y, double width, double height) =>
         Assert.False(EyedropperColorMath.TryPixel(x, y, width, height, 20, 10, out _, out _));
 
+    /// <summary>Preserve neutral values during SDR conversion.</summary>
     [Fact]
     public void SdrSrgbUsesTheSdrEotfAndPreservesNeutralScale()
     {
@@ -47,6 +50,7 @@ public class EyedropperColorMathTests
         Assert.Equal(.02061559, red.B, 5);
     }
 
+    /// <summary>Retain values above SDR white during PQ conversion.</summary>
     [Fact]
     public void PqUsesBt2020AndDoesNotClipHdr()
     {
@@ -64,6 +68,7 @@ public class EyedropperColorMathTests
         Assert.Equal(1000d / 203, hdr.B, 6);
     }
 
+    /// <summary>Interpret packed channels using frame metadata.</summary>
     [Fact]
     public void DisplayFrameSelectsTheTransferAndReadsPackedPixels()
     {

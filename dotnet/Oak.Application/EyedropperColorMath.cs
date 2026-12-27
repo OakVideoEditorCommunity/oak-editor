@@ -4,6 +4,8 @@ namespace Oak.Application;
 
 public static class EyedropperColorMath
 {
+    /// <summary>Map a viewer point into a raster pixel and reject positions outside the displayed
+    /// image.</summary>
     public static bool TryPixel(double x, double y, double width, double height,
         int pixelWidth, int pixelHeight, out int column, out int row)
     {
@@ -17,6 +19,8 @@ public static class EyedropperColorMath
         return true;
     }
 
+    /// <summary>Interpret the selected display pixel according to its transfer function before returning a
+    /// working color.</summary>
     public static RgbaColor ColorAt(DisplayFrame frame, int column, int row)
     {
         if (column < 0 || row < 0 || column >= frame.Width || row >= frame.Height ||
@@ -29,6 +33,7 @@ public static class EyedropperColorMath
             : SdrSrgbToAcesCg(pixel[0], pixel[1], pixel[2], pixel[3]);
     }
 
+    /// <summary>Decode SDR sRGB before converting the sample to the ACEScg working space.</summary>
     public static RgbaColor SdrSrgbToAcesCg(double r, double g, double b, double a = 1)
     {
         double red = SrgbLinear(r), green = SrgbLinear(g), blue = SrgbLinear(b);
@@ -38,6 +43,7 @@ public static class EyedropperColorMath
         return XyzD65ToAcesCg(x, y, z, a);
     }
 
+    /// <summary>Decode PQ and transform the BT.2020 primaries before returning an ACEScg sample.</summary>
     public static RgbaColor PqBt2020ToAcesCg(double r, double g, double b, double a = 1)
     {
         // Match the preview compositor's reference: ACEScg 1.0 is 203 nits,
@@ -50,6 +56,7 @@ public static class EyedropperColorMath
         return XyzD65ToAcesCg(x, y, z, a);
     }
 
+    /// <summary>Convert D65 tristimulus values to the editor’s ACEScg primaries.</summary>
     private static RgbaColor XyzD65ToAcesCg(double x, double y, double z, double a)
     {
         // Combined inverse AP1 primary matrix and Bradford D65 → ACES
@@ -60,12 +67,14 @@ public static class EyedropperColorMath
             .009002569137834152 * x - .00356687639033731 * y + .9136433127631041 * z, a);
     }
 
+    /// <summary>Apply the piecewise inverse sRGB transfer function.</summary>
     private static double SrgbLinear(double value)
     {
         double signal = Signal(value);
         return signal <= .04045 ? signal / 12.92 : Math.Pow((signal + .055) / 1.055, 2.4);
     }
 
+    /// <summary>Recover linear light from a normalized PQ code value.</summary>
     private static double PqLinear(double value)
     {
         const double m1 = 2610d / 16384, m2 = 2523d / 32, c1 = 3424d / 4096,
@@ -74,5 +83,6 @@ public static class EyedropperColorMath
         return Math.Pow(Math.Max(power - c1, 0) / (c2 - c3 * power), 1 / m1);
     }
 
+    /// <summary>Keep invalid display samples outside nonlinear transfer calculations.</summary>
     private static double Signal(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
 }

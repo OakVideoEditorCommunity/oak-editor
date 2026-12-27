@@ -4,8 +4,10 @@ using Xunit;
 public class RecoveryTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
+    /// <summary>Remove temporary recovery data.</summary>
     public void Dispose() => root.Delete(true);
 
+    /// <summary>Limit discovery to well-formed recovery filenames.</summary>
     [Fact]
     public void FindRejectsUnrelatedAndMalformedNames()
     {
@@ -18,6 +20,7 @@ public class RecoveryTests : IDisposable
         Assert.Throws<IOException>(() => RecoveryJournal.Find(Path.Combine(root.FullName, "other.ove")).ToList());
     }
 
+    /// <summary>Keep missing libraries absent when opening recovery fails.</summary>
     [Fact]
     public async Task MissingOrCancelledLibraryNeverCreatesSource()
     {

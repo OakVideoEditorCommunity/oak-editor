@@ -6,6 +6,7 @@ namespace Oak.Application;
 /// 72 points per 96 pixels. Display size is independent of desktop DPI.</summary>
 public static class CaptionTypography
 {
+    /// <summary>Express a height-relative caption size as display points in the selected culture.</summary>
     public static string Points(double fraction, int height, CultureInfo culture)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -14,6 +15,8 @@ public static class CaptionTypography
         return pt.ToString(pt < .001 ? "G6" : "0.###", culture);
     }
 
+    /// <summary>Convert edited points back to a picture-height fraction, retaining the original on
+    /// failure.</summary>
     public static bool TryFraction(string? text, double original, int height, CultureInfo culture, out double value)
     {
         value = original;
@@ -29,6 +32,7 @@ public static class CaptionTypography
         return true;
     }
 
+    /// <summary>Convert a font-relative decoration to display pixels for the current raster.</summary>
     public static string EffectPixels(double size, double effect, int height, double emRatio,
         CultureInfo culture)
     {
@@ -40,6 +44,7 @@ public static class CaptionTypography
         return Math.Ceiling(size * height * effect * emRatio).ToString("0", culture);
     }
 
+    /// <summary>Map the pixel field back into caption style units using the current font size.</summary>
     public static bool TryEffect(string? text, double original, double size, int height, double emRatio,
         CultureInfo culture, out double value)
     {
@@ -63,6 +68,8 @@ public static class CaptionTypography
 
     public readonly record struct Family(string Name, bool Missing);
 
+    /// <summary>Offer installed families without losing the project’s current font when it is unavailable
+    /// locally.</summary>
     public static Family[] Families(IEnumerable<string> installed, string current)
     {
         var names = new SortedSet<string>(installed.Where(name => !string.IsNullOrWhiteSpace(name)),

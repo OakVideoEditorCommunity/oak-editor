@@ -19,6 +19,8 @@ public sealed class SequenceCachePolicy
     private readonly int capacity;
     private long nextToken, clock;
 
+    /// <summary>Limit resident frame ranges independently of the number of pending render
+    /// requests.</summary>
     public SequenceCachePolicy(int capacity = DefaultCapacity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
@@ -28,11 +30,14 @@ public sealed class SequenceCachePolicy
     public int Capacity => capacity;
     public int Count { get { lock (sync) return entries.Count; } }
 
+    /// <summary>Reserve a monotonically increasing token before asynchronous rendering starts.</summary>
     public long Begin()
     {
         lock (sync) return checked(++nextToken);
     }
 
+    /// <summary>Publish a half-open frame range and return the least recently used tokens whose buffers the
+    /// caller can release.</summary>
     public IReadOnlyList<long> Publish(SequenceCacheKey key, long first, long end, long token)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(first);
@@ -65,6 +70,8 @@ public sealed class SequenceCachePolicy
         }
     }
 
+    /// <summary>Prefer the greatest request token covering the frame, even if renders completed out of
+    /// order.</summary>
     public bool TryFind(SequenceCacheKey key, long frame, out long token)
     {
         lock (sync)
@@ -74,6 +81,8 @@ public sealed class SequenceCachePolicy
             foreach (var (candidateToken, candidate) in entries)
             {
                 if (candidate.Key != key || frame < candidate.First || frame >= candidate.End) continue;
+                // Tokens order requests. LastUsed tracks eviction priority and must never
+                // let a recent cache hit displace a newer render of the same frame here.
                 if (selected == null || candidateToken > selectedToken)
                 {
                     selected = candidate;
@@ -91,6 +100,8 @@ public sealed class SequenceCachePolicy
         }
     }
 
+    /// <summary>Return discarded tokens so the owner can retire buffers for other revisions, sequences or
+    /// sizes.</summary>
     public IReadOnlyList<long> RemoveStale(SequenceCacheKey key)
     {
         lock (sync)
@@ -103,10 +114,12 @@ public sealed class SequenceCachePolicy
         }
     }
 
+    /// <summary>Forget all ranges without recycling tokens still held by in-flight work.</summary>
     public void Clear()
     {
         lock (sync) entries.Clear();
     }
 
+    /// <summary>Advance the recency clock under the cache lock, independent of wall time.</summary>
     private long NextClock() => checked(++clock);
 }

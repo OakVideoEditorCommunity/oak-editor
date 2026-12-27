@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 
 internal static class BoxSelection
 {
+    /// <summary>Attach marquee selection to the timeline surface.</summary>
     internal static void Attach(Control surface, Canvas overlay, Func<bool> enabled,
         Action<Rect?, KeyModifiers, Point> finish)
     {
@@ -25,12 +26,14 @@ internal static class BoxSelection
             pointer.Capture(surface);
             e.Handled = true;
         };
+        // Normalize the selection rectangle for either drag direction.
         Rect? Area(Point end)
         {
             if (((Vector)(end - start)).Length < 4) return null;
             return new Rect(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y),
                 Math.Max(1, Math.Abs(end.X - start.X)), Math.Max(1, Math.Abs(end.Y - start.Y)));
         }
+        // Remove transient selection visuals.
         void Clear()
         {
             overlay.Children.Remove(shape);
@@ -59,6 +62,7 @@ internal static class BoxSelection
         };
     }
 
+    /// <summary>Find timeline items intersecting the current marquee.</summary>
     internal static IEnumerable<ulong> Hits(Control root, IReadOnlyDictionary<ulong, Button> items, Rect rect)
     {
         foreach (var (id, button) in items)
@@ -66,6 +70,7 @@ internal static class BoxSelection
                 rect.Intersects(new Rect(p, button.Bounds.Size))) yield return id;
     }
 
+    /// <summary>Update selection feedback as the captured pointer moves.</summary>
     internal static void Update<T>(HashSet<T> selection, IEnumerable<T> hits, KeyModifiers modifiers)
     {
         if ((modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) selection.SymmetricExceptWith(hits);

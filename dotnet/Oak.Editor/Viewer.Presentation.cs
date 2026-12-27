@@ -24,6 +24,7 @@ internal sealed partial class Viewer
     private ViewerFpsReading? fpsReading;
     private bool showFps;
 
+    /// <summary>Expose the optional playback rate readout through the viewer context menu.</summary>
     private void AddPresentationFpsItems(ContextMenu menu)
     {
         string title = Labels.Translate("viewer.context.show_presented_fps",
@@ -40,6 +41,7 @@ internal sealed partial class Viewer
         UpdatePresentationFpsHeader();
     }
 
+    /// <summary>Drop the previous run’s timing samples and its displayed rate together.</summary>
     private void ResetPresentationFps()
     {
         fpsMeter.Reset();
@@ -47,6 +49,8 @@ internal sealed partial class Viewer
         UpdatePresentationFpsHeader();
     }
 
+    /// <summary>Collect presentation and delivery observations only for the playing viewer with the readout
+    /// enabled.</summary>
     private void SamplePresentationFps()
     {
         if (!showFps || transport.Active != this) return;
@@ -58,6 +62,8 @@ internal sealed partial class Viewer
         UpdatePresentationFpsHeader();
     }
 
+    /// <summary>Distinguish delivery estimates from actual compositor feedback in the displayed
+    /// rate.</summary>
     private void UpdatePresentationFpsHeader()
     {
         bool delivered = fpsReading?.Source == ViewerFpsSource.DeliveredFrames;

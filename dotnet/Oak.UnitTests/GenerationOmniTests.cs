@@ -8,6 +8,7 @@ public sealed class GenerationOmniTests
     private sealed class Interaction : HttpMessageHandler
     {
         public int Calls;
+        /// <summary>Capture requests sent to the Omni adapter.</summary>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
@@ -29,6 +30,7 @@ public sealed class GenerationOmniTests
         }
     }
 
+    /// <summary>Validate duration locally and extract only model output.</summary>
     [Fact]
     public async Task OmniUsesOnlyModelOutputAndRejectsInvalidDurationBeforeSending()
     {

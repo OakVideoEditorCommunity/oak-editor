@@ -10,9 +10,11 @@ internal sealed partial class Workspace
     private long nextHeartbeat;
     private Task? renewing;
 
+    /// <summary>Send a lease operation for a particular revision and writer session.</summary>
     private Task<string> LeaseRequest(LibraryTarget target, LibraryRevision revision, Guid session, string action) =>
         ApplyRow(target, action, revision.Uuid, null, Environment.UserName, null, revision, session);
 
+    /// <summary>Schedule writer renewal while the library is active.</summary>
     private void Heartbeat()
     {
         if (Environment.TickCount64 < nextHeartbeat || renewing is { IsCompleted: false }) return;
@@ -20,6 +22,7 @@ internal sealed partial class Workspace
         renewing = RenewWriter(targetLibrary!, liveRevision, writerSession);
     }
 
+    /// <summary>Extend the current writer lease without adopting stale replies.</summary>
     private async Task RenewWriter(LibraryTarget target, LibraryRevision revision, Guid session)
     {
         try { await LeaseRequest(target, revision, session, "renew"); }
@@ -36,6 +39,7 @@ internal sealed partial class Workspace
 
     // A process exiting during release is safe because the lease expires.
     // Never let a delayed release from an old window unlock a newer session.
+    /// <summary>Relinquish write access for the closing session.</summary>
     private async Task ReleaseWriter(LibraryTarget target, LibraryRevision revision, Guid session)
     {
         try { await LeaseRequest(target, revision, session, "release"); }
@@ -44,6 +48,7 @@ internal sealed partial class Workspace
 
     // Live opens retain the selected row identity and take a backup before
     // enabling autosave. The context action remains an independent copy.
+    /// <summary>Open a managed working copy for live edits.</summary>
     private async Task OpenLive(LibrarySnapshot snapshot, LibraryTarget target, int index)
     {
         if (picking || document != null || snapshot != library || target != targetLibrary) return;
@@ -99,10 +104,12 @@ internal sealed partial class Workspace
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
+    /// <summary>Present alternatives when another writer holds the lease.</summary>
     private Avalonia.Controls.StackPanel WriterChoices(Action retry, Action copy) => Row(
         ActionButton(Labels.Translate("manager.lease.retry", Local("重试", "Retry")), retry),
         ActionButton(Labels.Translate("manager.lease.copy", Local("打开独立副本", "Open independent copy")), copy));
 
+    /// <summary>Initialize editing and renewal for a writable session.</summary>
     private void StartWriter(LibraryEntry entry, LibraryRevision token, Guid session)
     {
         writerSession = session;
@@ -121,6 +128,7 @@ internal sealed partial class Workspace
         status.Text = string.Empty;
     }
 
+    /// <summary>Disconnect library state from the active document.</summary>
     private void DetachLibrary()
     {
         if (writerSession != Guid.Empty)
@@ -141,6 +149,7 @@ internal sealed partial class Workspace
     // the graph. Only the head of the queue talks to the database. Every
     // successor uses its predecessor's acknowledged revision and lease.
     private long queuedRevision = -1;
+    /// <summary>Queue a revision for ordered persistence.</summary>
     private void QueueEdit()
     {
         if (!HasWriterLease || queuedRevision == document.Revision) return;
@@ -172,6 +181,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Capture the current revision for a live save.</summary>
     private Task<bool> SaveLive(bool automatic = false)
     {
         if (!HasWriterLease) return Task.FromResult(false);
@@ -180,6 +190,7 @@ internal sealed partial class Workspace
         return pendingCommit ?? Task.FromResult(!document.Dirty);
     }
 
+    /// <summary>Wait for the preceding save and apply results only to the originating session.</summary>
     private async Task<bool> CommitLive(Task<bool>? previous, Guid session, long revision,
         byte[]? snapshot, Exception? captureError, long? branch = null)
     {
@@ -210,6 +221,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Drain outstanding edits before leaving the project.</summary>
     private async Task<bool> FinishLibraryEdits()
     {
         picking = true;
@@ -227,6 +239,7 @@ internal sealed partial class Workspace
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
+    /// <summary>Complete shutdown after pending library writes settle.</summary>
     private async void CloseAfterLibrarySave()
     {
         // A synchronously rejected save must not re-enter Window.Closing.

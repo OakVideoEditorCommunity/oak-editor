@@ -7,9 +7,11 @@ internal sealed partial class Workspace
     private TextBlock generationDestinationPath = null!;
     private bool generationDestinationPicking;
 
+    /// <summary>Resolve generated media storage relative to the current project identity.</summary>
     private GenerationDestination CurrentGenerationDestination() =>
         new(OakPaths.Current, ChatScope().Project, Path.Combine(OakPaths.Current.Data, "generated"));
 
+    /// <summary>Reflect the current project’s output preference in the assistant controls.</summary>
     private void RefreshGenerationDestination()
     {
         if (generationDestinationPath == null) return;
@@ -21,6 +23,7 @@ internal sealed partial class Workspace
             Path.Combine(OakPaths.Current.Data, "generated"));
     }
 
+    /// <summary>Update the active project only after a successful folder selection.</summary>
     private async Task ChooseGenerationDestination()
     {
         try
@@ -37,6 +40,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Return the chosen output directory or null on cancellation.</summary>
     private async Task<string?> PickGenerationDestination(CancellationToken token)
     {
         if (generationDestinationPicking || windowClosed) return null;
@@ -55,6 +59,7 @@ internal sealed partial class Workspace
         finally { generationDestinationPicking = false; }
     }
 
+    /// <summary>Tell the user where unattended generation wrote the imported file.</summary>
     private void ShowGeneratedDestination(string path)
     {
         if (windowClosed || conversation.Children.Count == 0) return;

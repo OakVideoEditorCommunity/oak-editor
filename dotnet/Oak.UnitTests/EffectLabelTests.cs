@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class EffectLabelTests
 {
+    /// <summary>Preserve Rust translation keys and fallback names.</summary>
     [Fact]
     public void BuiltInLabelsUseRustNodeKeysAndMissingLabelsKeepTheirFallbacks()
     {
@@ -16,6 +17,7 @@ public sealed class EffectLabelTests
         Assert.Equal("Blur", EffectLabels.Name(null, "org.olivevideoeditor.Olive.blur", "Blur"));
     }
 
+    /// <summary>Check bundled mixer and grading translations.</summary>
     [Fact]
     public void AllAudioControlsAndLinearGradingUseTheShippedLanguagePack()
     {
@@ -33,6 +35,7 @@ public sealed class EffectLabelTests
         Assert.Equal("Fallback", EffectLabels.Parameter(null, linear, "unknown", "Fallback"));
     }
 
+    /// <summary>Resolve geometry switch labels through language resources.</summary>
     [Theory]
     [InlineData("zh-CN", "等比缩放", "裁剪后填满画面")]
     [InlineData("en-US", "Uniform Scale", "Scale to fill")]
@@ -43,6 +46,7 @@ public sealed class EffectLabelTests
         Assert.Equal(fill, EffectLabels.Parameter(packs, "org.olivevideoeditor.Olive.crop", "fill_in", ""));
     }
 
+    /// <summary>Honor explicit third-party translations.</summary>
     [Fact]
     public void ThirdPartyLabelsUseTranslationsWhenProvided()
     {

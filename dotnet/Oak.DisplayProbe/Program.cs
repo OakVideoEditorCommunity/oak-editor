@@ -13,6 +13,7 @@ internal sealed class ProbeHost : NativeControlHost
 {
     internal bool Called { get; private set; }
 
+    /// <summary>Create the native child surface used by the display probe.</summary>
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
         Called = true;
@@ -23,6 +24,7 @@ internal sealed class ProbeHost : NativeControlHost
 
 internal sealed class ProbeApp : Application
 {
+    /// <summary>Install the probe window once platform initialization has completed.</summary>
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
@@ -52,23 +54,34 @@ internal sealed class ProbeApp : Application
 internal static unsafe partial class Program
 {
     const string Engine = "quercus_engine";
+    /// <summary>Load the default color configuration for reference measurements.</summary>
     [LibraryImport(Engine)] private static partial byte quercus_core_color_set_up_default_config();
+    /// <summary>Encode relative linear light using the engine’s PQ transfer.</summary>
     [LibraryImport(Engine)] private static partial float quercus_core_colormath_pq_oetf(float x);
+    /// <summary>Decode a PQ code for comparison with reference light levels.</summary>
     [LibraryImport(Engine)] private static partial float quercus_core_colormath_pq_eotf(float x);
+    /// <summary>Apply the native HLG encoding curve.</summary>
     [LibraryImport(Engine)] private static partial float quercus_core_colormath_hlg_oetf(float x);
+    /// <summary>Recover linear light from the HLG test signal.</summary>
     [LibraryImport(Engine)] private static partial float quercus_core_colormath_hlg_eotf(float x);
+    /// <summary>Transform an output sample to the common D65 reference space.</summary>
     [LibraryImport(Engine)] private static partial byte quercus_core_colormath_output_spec_to_xyz_d65(
         float* rgba, nuint length, byte* gamut, nuint gamutLength, byte* transfer, nuint transferLength);
+    /// <summary>Construct the native display processor used by the ICC probe.</summary>
     [LibraryImport(Engine)] private static partial nint quercus_core_colorproc_create_display_icc_xyz(byte* path, nuint length);
+    /// <summary>Convert floating-point RGBA through the selected color processor.</summary>
     [LibraryImport(Engine)] private static partial byte quercus_core_colorproc_convert_f32_rgba(nint processor, float* rgba, long pixels);
+    /// <summary>Release the native processor after the ICC check.</summary>
     [LibraryImport(Engine)] private static partial void quercus_core_colorproc_release(nint processor);
 
+    /// <summary>Compare measured channel values within the probe tolerance.</summary>
     static void Near(float value, float reference, float tolerance = .0001f)
     {
         if (!float.IsFinite(value) || Math.Abs(value - reference) > tolerance)
             throw new InvalidDataException($"Expected {reference}, got {value}");
     }
 
+    /// <summary>Check the primary conversion against the expected red reference.</summary>
     static void CheckRed(ReadOnlySpan<byte> gamut, float x, float y, float z)
     {
         float* rgba = stackalloc float[] { 1, 0, 0, .375f };
@@ -81,6 +94,7 @@ internal static unsafe partial class Program
         Near(rgba[3], .375f, 0);
     }
 
+    /// <summary>Exercise a display profile through the native conversion path.</summary>
     static void CheckIcc(string path)
     {
         if (quercus_core_color_set_up_default_config() == 0) throw new InvalidDataException("OCIO initialization failed");
@@ -135,6 +149,7 @@ internal static unsafe partial class Program
     }
 
     // The native test owns the top-level. Only SDR controls go through Skia.
+    /// <summary>Rasterize the Avalonia UI fixture with the headless backend.</summary>
     static void WriteChrome()
     {
         AppBuilder.Configure<Application>().UseSkia().UseHarfBuzz()
@@ -165,6 +180,8 @@ internal static unsafe partial class Program
         Console.OpenStandardOutput().Write(pixels);
     }
 
+    /// <summary>Write the selected test raster in the binary format consumed by the probe
+    /// harness.</summary>
     static void WriteFrame(string mode, uint[]? decoded = null)
     {
         using var writer = new BinaryWriter(Console.OpenStandardOutput());
@@ -185,6 +202,7 @@ internal static unsafe partial class Program
         }
     }
 
+    /// <summary>Translate probe failures into a process exit status.</summary>
     static int Main(string[] args)
     {
         try { return Run(args); }
@@ -195,6 +213,7 @@ internal static unsafe partial class Program
         }
     }
 
+    /// <summary>Select a display or decoder probe from command-line arguments.</summary>
     static int Run(string[] args)
     {
         if (args is ["decode", var path])

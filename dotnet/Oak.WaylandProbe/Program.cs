@@ -7,12 +7,16 @@ using System.Runtime.InteropServices;
 
 internal sealed partial class Plane : IWaylandSubsurfaceRenderer
 {
+    /// <summary>Attach a native plane using the requested transfer mode.</summary>
     [LibraryImport("oakplane")] private static partial nint plane_open(nint display, nint surface, int pq);
+    /// <summary>Submit a pinned test raster to a live plane.</summary>
     [LibraryImport("oakplane")] private static unsafe partial int plane_draw(nint plane, byte* pixels);
+    /// <summary>Return the final presentation count while releasing the plane.</summary>
     [LibraryImport("oakplane")] private static partial int plane_close(nint plane);
     internal sealed class Stats
     {
         internal int Opened, Closed, Frames, Presented, Width, InitialWidth, Before;
+        /// <summary>Check that plane creation, presentation and teardown agree.</summary>
         internal bool Valid(string name)
         {
             Console.WriteLine($"{name} opened={Opened} closed={Closed} frames={Frames} presented={Presented}");
@@ -24,6 +28,7 @@ internal sealed partial class Plane : IWaylandSubsurfaceRenderer
     private readonly byte[] pixels;
     private readonly nint handle;
 
+    /// <summary>Associate a Wayland surface with the SDR or PQ accounting bucket.</summary>
     public Plane(nint display, nint surface, bool pq, byte[] pixels)
     {
         stats = pq ? PQ : P3;
@@ -33,8 +38,10 @@ internal sealed partial class Plane : IWaylandSubsurfaceRenderer
         Interlocked.Increment(ref stats.Opened);
     }
 
+    /// <summary>Keep the calibration strip at its exact source dimensions.</summary>
     public PixelSize GetBufferSize(PixelSize suggestedSize) => new(1024, 32);
     public bool CommitsSurface => false;
+    /// <summary>Pin the ramp only for the native submission.</summary>
     public unsafe void Draw(PixelSize size)
     {
         fixed (byte* ptr = pixels)
@@ -44,6 +51,7 @@ internal sealed partial class Plane : IWaylandSubsurfaceRenderer
         Interlocked.Increment(ref stats.Frames);
     }
 
+    /// <summary>Account for late presentations while closing the plane.</summary>
     public void Dispose()
     {
         Interlocked.Add(ref stats.Presented, plane_close(handle));
@@ -53,6 +61,7 @@ internal sealed partial class Plane : IWaylandSubsurfaceRenderer
 
 internal sealed class Probe : Application
 {
+    /// <summary>Require the expected byte layout before sending the fixture to native code.</summary>
     private static byte[] Load(string name)
     {
         var pixels = File.ReadAllBytes(name);
@@ -60,11 +69,13 @@ internal sealed class Probe : Application
         return pixels;
     }
 
+    /// <summary>Install the comparison surfaces after the Wayland backend starts.</summary>
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
             throw new InvalidOperationException();
         bool failed = false;
+        // Construct a named calibration surface for the chosen transfer function.
         WaylandSubsurfaceControl Create(string name, bool pq)
         {
             var pixels = Load(name);
@@ -129,6 +140,7 @@ internal sealed class Probe : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    /// <summary>Select the Wayland probe and return its process result.</summary>
     public static int Main(string[] args)
     {
         var wayland = new WaylandPlatformOptions();

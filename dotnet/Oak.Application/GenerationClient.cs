@@ -11,6 +11,7 @@ public sealed record GenerationRequest(bool Video, string Prompt, int Width, int
 /// API root receives credentials. Temporary media URLs are fetched anonymously.</summary>
 public sealed partial class GenerationClient(HttpClient http)
 {
+    /// <summary>Dispatch by provider and requested media kind.</summary>
     public async Task<byte[]> GenerateAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
@@ -31,8 +32,10 @@ public sealed partial class GenerationClient(HttpClient http)
                        : await ImageAsync(p, r, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Encode provider JSON with an explicit UTF-8 content type.</summary>
     private static StringContent Json(JsonObject body) => new(body.ToJsonString(), Encoding.UTF8, "application/json");
 
+    /// <summary>Bind authentication to the configured service route.</summary>
     private static HttpRequestMessage Request(GenerationProfile p, HttpMethod method, string route)
     {
         var root = new Uri(p.BaseUrl.TrimEnd('/') + "/");
@@ -54,6 +57,7 @@ public sealed partial class GenerationClient(HttpClient http)
         return request;
     }
 
+    /// <summary>Require an object response for provider field extraction.</summary>
     private async Task<JsonObject> SendAsync(GenerationProfile profile, HttpMethod method, string route,
         HttpContent? content, CancellationToken cancel)
     {
@@ -63,6 +67,7 @@ public sealed partial class GenerationClient(HttpClient http)
         return JsonNode.Parse(data)?.AsObject() ?? throw new InvalidDataException("Empty response");
     }
 
+    /// <summary>Retrieve an output URL separately from authenticated API requests.</summary>
     private async Task<byte[]> DownloadAsync(string url, CancellationToken cancel)
     {
         var uri = new Uri(url, UriKind.Absolute);
@@ -72,12 +77,14 @@ public sealed partial class GenerationClient(HttpClient http)
         return await Fetch(request, 256 << 20, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Fetch binary content through an authenticated provider route.</summary>
     private async Task<byte[]> ReadAsync(GenerationProfile p, string route, CancellationToken cancel)
     {
         using var request = Request(p, HttpMethod.Get, route);
         return await Fetch(request, 256 << 20, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Enforce the body limit while reading and propagate cancellation.</summary>
     private async Task<byte[]> Fetch(HttpRequestMessage request, int max, CancellationToken cancel)
     {
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);

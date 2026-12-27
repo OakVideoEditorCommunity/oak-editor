@@ -5,6 +5,7 @@ public sealed class DockLayoutTests
 {
     private static readonly DockTab A = new(0, 0, true), B = new(1, 0, false, 780, 490);
 
+    /// <summary>Preserve tab membership across docking and detachment.</summary>
     [Fact]
     public void RoundTripMovedAndDetachedTabs()
     {
@@ -28,9 +29,11 @@ public sealed class DockLayoutTests
         finally { directory.Delete(true); }
     }
 
+    /// <summary>Validate all layout entries before moving controls.</summary>
     [Fact]
     public void RejectIncompatibleOrIncompleteLayoutsBeforeReparenting()
     {
+        // Check rejection of one invalid layout.
         void Reject(DockLayout layout) => Assert.Throws<InvalidDataException>(() => layout.Validate([1, 1]));
         new DockLayout(1, [[A with { Active = false, Closed = true }], [B with { Closed = true }]]).Validate([1, 1]);
         Reject(new(1, [[A with { Closed = true }], [B]]));

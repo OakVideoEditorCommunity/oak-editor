@@ -10,6 +10,7 @@ public static class LibraryLease
     public static async Task<T> PrepareAsync<T>(Func<Task<T>> prepare, Func<Task> renew, TimeSpan interval)
     {
         using var timer = new PeriodicTimer(interval);
+        // Await each lease renewal before accepting another timer tick.
         async Task Pulse()
         {
             while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
@@ -24,6 +25,8 @@ public static class LibraryLease
         }
     }
 
+    /// <summary>Hold the returned stream for the lifetime of the project lock, keyed by library identity
+    /// and project UUID.</summary>
     public static FileStream Acquire(string state, LibraryTarget target, string uuid)
     {
         var id = Guid.Parse(uuid);

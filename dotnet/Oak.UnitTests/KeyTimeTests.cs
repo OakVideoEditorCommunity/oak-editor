@@ -4,6 +4,7 @@ using Xunit;
 
 public class KeyTimeTests
 {
+    /// <summary>Read fractional seconds without intermediate rounding.</summary>
     [Theory]
     [InlineData("0", 0L, 1L)]
     [InlineData(" 12 ", 12L, 1L)]
@@ -20,6 +21,7 @@ public class KeyTimeTests
     public void ParsesExactRationals(string text, long numerator, long denominator) =>
         Assert.Equal(new Rational(numerator, denominator), KeyTime.Parse(text));
 
+    /// <summary>Reject malformed input and arithmetic overflow.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -53,6 +55,7 @@ public class KeyTimeTests
     public void RejectsMalformedOrOverflowTimes(string? text) =>
         Assert.Throws<FormatException>(() => KeyTime.Parse(text));
 
+    /// <summary>Display integral and fractional times distinctly.</summary>
     [Theory]
     [InlineData(0L, 1L, "0")]
     [InlineData(0L, 5L, "0")]
@@ -63,6 +66,7 @@ public class KeyTimeTests
     public void FormatsWholeAndFractionalSeconds(long numerator, long denominator, string expected) =>
         Assert.Equal(expected, KeyTime.Format(new Rational(numerator, denominator)));
 
+    /// <summary>Avoid spurious fractions at decimal boundaries.</summary>
     [Fact]
     public void FormatsDecimalBoundariesAsIntegers()
     {
@@ -73,6 +77,7 @@ public class KeyTimeTests
             KeyTime.Format(KeyTime.Parse("9223372036.854775807")));
     }
 
+    /// <summary>Retain full-width timing values through formatting.</summary>
     [Fact]
     public void LongRangeValuesRoundTrip()
     {

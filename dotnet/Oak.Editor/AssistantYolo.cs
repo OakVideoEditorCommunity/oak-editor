@@ -28,6 +28,7 @@ internal sealed partial class Workspace
         assistantYolo.IsCheckedChanged += OnAssistantYoloCheckedChanged;
     }
 
+    /// <summary>Confirm entry into automatic approval while allowing immediate opt-out.</summary>
     private async void OnAssistantYoloCheckedChanged(object? sender, RoutedEventArgs e)
     {
         if (yoloSyncing) return;
@@ -52,6 +53,7 @@ internal sealed partial class Workspace
         SetAssistantYoloChecked(enabled);
     }
 
+    /// <summary>Explain skipped permission prompts and potential third-party charges.</summary>
     private async Task<bool> ConfirmAssistantYolo()
     {
         var enable = new Button
@@ -96,13 +98,8 @@ internal sealed partial class Workspace
             }
         };
         var title = Labels.Translate("assistant.yolo.title", Local("启用 YOLO 模式", "Enable YOLO mode"));
-        var dialog = new Window
-        {
-            Tag = "assistant-yolo-warning", Title = title, Width = 520,
-            MaxHeight = Math.Max(320, Bounds.Height - 40), SizeToContent = SizeToContent.Height,
-            Background = Panels.Surface, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new ScrollViewer { Content = body }
-        };
+        var dialog = new Oak.Views.AssistantYoloView { DataContext = new Oak.Views.DialogHeading(title), Tag = "assistant-yolo-warning", MaxHeight = Math.Max(320, Bounds.Height - 40), Background = Panels.Surface };
+        dialog.Scroller.Content = body;
         AutomationProperties.SetName(dialog, title);
         bool accepted = false;
         enable.Click += (_, _) => { accepted = true; dialog.Close(); };
@@ -117,6 +114,7 @@ internal sealed partial class Workspace
         return accepted;
     }
 
+    /// <summary>Update the checkbox without recursively reopening the warning.</summary>
     private void SetAssistantYoloChecked(bool value)
     {
         yoloSyncing = true;

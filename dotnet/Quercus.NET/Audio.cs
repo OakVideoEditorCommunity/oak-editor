@@ -54,6 +54,7 @@ public sealed unsafe partial class EditorSession
         });
     }
 
+    /// <summary>Place an audio range using sequence frames and an independent source offset.</summary>
     public ulong PlaceAudio(ulong footage, nuint track, long start, long end, long sourceStart = 0)
     {
         if (start < 0 || end <= start || sourceStart < 0) throw new ArgumentException("Invalid clip range");
@@ -72,6 +73,7 @@ public sealed unsafe partial class AudioOutput : IDisposable
     private readonly int owner = Environment.CurrentManagedThreadId;
     private bool disposed;
 
+    /// <summary>Claim the process-wide audio manager on the creating thread.</summary>
     public AudioOutput()
     {
         if (Interlocked.Exchange(ref active, 1) != 0)
@@ -83,6 +85,7 @@ public sealed unsafe partial class AudioOutput : IDisposable
         catch { Interlocked.Exchange(ref active, 0); throw; }
     }
 
+    /// <summary>Require a live manager on its owner thread before touching the device.</summary>
     private void Check()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -91,9 +94,12 @@ public sealed unsafe partial class AudioOutput : IDisposable
 
     public long QueuedFrames { get { Check(); return RequireCount(Native.audio_manager_output_queued_frames()); } }
 
+    /// <summary>Reject native error sentinels before using a count as a clock position.</summary>
     private static long RequireCount(long count) =>
         count >= 0 ? count : throw new IOException("Audio output is unavailable");
 
+    /// <summary>Drain the underrun counter so inserted silence can be distinguished from played
+    /// media.</summary>
     public long TakeUnderrunFrames()
     {
         Check();
@@ -110,6 +116,7 @@ public sealed unsafe partial class AudioOutput : IDisposable
         }
     }
 
+    /// <summary>Queue interleaved samples for playback after checking the buffer shape.</summary>
     public void Push(ReadOnlySpan<float> samples)
     {
         Check();
@@ -123,6 +130,7 @@ public sealed unsafe partial class AudioOutput : IDisposable
                 throw new IOException(System.Text.Encoding.UTF8.GetString(error).TrimEnd('\0'));
     }
 
+    /// <summary>Stop output without giving up ownership of the manager.</summary>
     public void Stop()
     {
         Check();
@@ -130,6 +138,7 @@ public sealed unsafe partial class AudioOutput : IDisposable
             throw new IOException("Cannot reset audio output");
     }
 
+    /// <summary>Release the native manager before allowing another output instance.</summary>
     public void Dispose()
     {
         if (disposed) return;

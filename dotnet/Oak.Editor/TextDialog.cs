@@ -7,6 +7,7 @@ internal sealed partial class Workspace
 {
     private Button addTitle = null!;
 
+    /// <summary>Open the editor for the targeted title.</summary>
     private bool OpenTitle(ulong clip)
     {
         if (selected is not { } seq || !document.Tracks(seq.Id).Any(t =>
@@ -24,6 +25,7 @@ internal sealed partial class Workspace
         return opened;
     }
 
+    /// <summary>Translate a generator kind for display.</summary>
     private string GeneratorLabel(VideoGenerator kind) => kind switch
     {
         VideoGenerator.Adjustment => Labels.Translate("timeline.context.add_adjustment_layer", Local("添加调整图层", "Add Adjustment Layer")),
@@ -35,17 +37,14 @@ internal sealed partial class Workspace
     };
 
     // Titles and video generators share track selection and frame validation.
+    /// <summary>Edit text content and style for a title clip.</summary>
     private void TextDialog(EffectGraph? view, string original, VideoGenerator? generator = null, ulong? target = null, long? at = null)
     {
         if (selected is not { } seq) return;
         EnsureApplied();
         transport.Stop();
         var caption = generator is { } kind ? GeneratorLabel(kind) : view == null ? Labels.AddTextClip : Labels.EditTextClip;
-        var dialog = new Window
-        {
-            Title = caption, Width = 470, Height = generator != null ? 225 : view == null ? 405 : 320,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var dialog = new Oak.Views.TextSettingsView { DataContext = new Oak.Views.DialogHeading(caption), Height = generator != null ? 225 : view == null ? 405 : 320 };
         var body = new TextBox { Tag = "title", Text = original, AcceptsReturn = true, MinHeight = 140,
             TextWrapping = TextWrapping.Wrap };
         var first = new TextBox { Width = 120, Text = (at ?? sequenceViewer.Position).ToString() };
@@ -91,11 +90,12 @@ internal sealed partial class Workspace
         if (generator == null) content.Children.Add(body);
         content.Children.Add(error);
         content.Children.Add(Row(apply, cancel));
-        dialog.Content = new ScrollViewer { Content = content };
+        dialog.Scroller.Content = content;
         dialog.Opened += (_, _) => (generator == null ? body : duration).Focus();
         _ = dialog.ShowDialog(this);
     }
 
+    /// <summary>Collect settings for title conversion.</summary>
     private void ConvertTitleDialog()
     {
         if (selected is not { } seq) return;
@@ -109,8 +109,7 @@ internal sealed partial class Workspace
             .Prepend(Labels.NewCaptionLane).ToArray(), SelectedIndex = 0 };
         var language = new TextBox { Text = "und", Width = 100 };
         target.SelectionChanged += (_, _) => language.IsEnabled = target.SelectedIndex == 0;
-        var dialog = new Window { Title = Labels.ConvertTitles,
-            Width = 480, Height = 325, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Oak.Views.TextTargetView { DataContext = new Oak.Views.DialogHeading(Labels.ConvertTitles) };
         var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
         var apply = new Button { Content = Labels.Apply };
         var cancel = new Button { Content = Labels.Discard };
@@ -128,11 +127,11 @@ internal sealed partial class Workspace
             }
             catch (Exception ex) { error.Text = ex.Message; }
         };
-        dialog.Content = new ScrollViewer { Content = new StackPanel { Margin = new Thickness(16), Spacing = 10,
-            Children = {
-                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Labels.Format("ui.TextDialog.0_selected_use_static_text_without", "{0} selected. Use static text without effects on visible unlocked tracks. Originals will be disabled. Captions keep text and timing but lose styling.", ids.Length) },
-                target, Field(Labels.CaptionLanguage, language), error, Row(apply, cancel)
-            } } };
+        dialog.Message3.Text = Labels.Format("ui.TextDialog.0_selected_use_static_text_without", "{0} selected. Use static text without effects on visible unlocked tracks. Originals will be disabled. Captions keep text and timing but lose styling.", ids.Length);
+        dialog.Fields.Children.Insert(1, target);
+        dialog.Fields.Children.Insert(2, Field(Labels.CaptionLanguage, language));
+        dialog.Fields.Children.Insert(3, error);
+        dialog.Fields.Children.Insert(4, Row(apply, cancel));
         _ = dialog.ShowDialog(this);
     }
 }

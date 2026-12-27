@@ -38,6 +38,7 @@ internal sealed partial class TimelineView : DockPanel
     internal readonly Border EmptyDrop = new() { Background = Panels.Canvas, IsVisible = false };
     internal readonly CheckBox MatchSource = new() { IsChecked = true };
 
+    /// <summary>Resolve the track under a timeline position.</summary>
     internal TimelineTrack? TrackAt(Point p)
     {
         int row = (int)Math.Floor((p.Y - RulerHeight) / RowHeight);
@@ -45,6 +46,7 @@ internal sealed partial class TimelineView : DockPanel
         return snapshot.FirstOrDefault(t => t.Id == trackRows[row]);
     }
 
+    /// <summary>Construct synchronized timeline headers, ruler and lanes.</summary>
     public TimelineView(ProjectDocument document, Action<long> seek, Button addVideo, Button addAudio, Button addCaptionTrack, Button split, Button addTitle)
     {
         Focusable = true;
@@ -150,12 +152,14 @@ internal sealed partial class TimelineView : DockPanel
         Children.Add(new Grid { Children = { scroll, EmptyDrop } });
     }
 
+    /// <summary>Keep track labels aligned with scrolled content.</summary>
     private void UpdateVerticalOffsets()
     {
         Canvas.SetTop(names, -scroll.Offset.Y);
         Canvas.SetTop(ruler, scroll.Offset.Y);
     }
 
+    /// <summary>Create a zoom action for the toolbar.</summary>
     private Button ZoomButton(string text, string hint, double factor)
     {
         var button = new Button { Content = text, Width = 32, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -165,6 +169,7 @@ internal sealed partial class TimelineView : DockPanel
         return button;
     }
 
+    /// <summary>Change the time scale around the chosen anchor.</summary>
     internal void Zoom(double factor, double? pointer = null)
     {
         double before = pixelsPerSecond;
@@ -176,6 +181,7 @@ internal sealed partial class TimelineView : DockPanel
         scroll.Offset = new Vector(Math.Max(0, anchor * pixelsPerSecond - center), scroll.Offset.Y);
     }
 
+    /// <summary>Interpret platform wheel units and modifiers as a timeline action.</summary>
     internal static TimelineWheel ScrollDelta(Vector delta, PointerWheelPlatformDeltaUnit unit, KeyModifiers keys)
     {
         bool wheel = unit is PointerWheelPlatformDeltaUnit.Value120 or PointerWheelPlatformDeltaUnit.Detents
@@ -184,6 +190,7 @@ internal sealed partial class TimelineView : DockPanel
             keys.HasFlag(KeyModifiers.Alt), keys.HasFlag(KeyModifiers.Shift), keys.HasFlag(KeyModifiers.Meta));
     }
 
+    /// <summary>Apply wheel navigation to the appropriate axis.</summary>
     private void Scroll(object? sender, PointerWheelEventArgs e)
     {
         if (drag != null) { e.Handled = true; return; }
@@ -200,13 +207,17 @@ internal sealed partial class TimelineView : DockPanel
         e.Handled = true;
     }
 
+    /// <summary>Convert timeline time to a horizontal coordinate.</summary>
     private double X(Rational time) => time.Denominator <= 0 ? 0 : pixelsPerSecond * time.Numerator / time.Denominator;
+    /// <summary>Map a horizontal coordinate back to a sequence frame.</summary>
     internal long FrameAt(double x) => (long)Math.Floor(Math.Max(0, x) * rate.Numerator / (pixelsPerSecond * rate.Denominator));
+    /// <summary>Position the playhead at the requested frame.</summary>
     internal void MoveTo(long position)
     {
         frame = position;
         Canvas.SetLeft(playhead, frame * pixelsPerSecond * rate.Denominator / rate.Numerator);
     }
+    /// <summary>Update ruler colors after a theme change.</summary>
     internal void RefreshRulerTheme()
     {
         EmptyDrop.Background = lanes.Background = Panels.Canvas;
@@ -235,8 +246,10 @@ internal sealed partial class TimelineView : DockPanel
     internal double Head => Canvas.GetLeft(playhead);
     internal int BlockCount => lanes.Children.Count - 5;
 
+    /// <summary>Distinguish audio lanes for track controls.</summary>
     internal bool IsAudioTrack(ulong id) => snapshot.Any(t => t.Id == id && t.Media == TrackMedia.Audio);
 
+    /// <summary>Refresh lane switches from document state.</summary>
     internal void RefreshSwitches(IReadOnlyList<TimelineTrack> tracks)
     {
         for (int i = 0; i < tracks.Count; i++)
@@ -257,6 +270,7 @@ internal sealed partial class TimelineView : DockPanel
 
     // SDK snapshots allocate fresh lists for every edit. Compare the values that
     // drive clip geometry, labels, controls and source overlays, not list identity.
+    /// <summary>Check whether existing rows can be reused.</summary>
     private bool SameRows(IReadOnlyList<TimelineTrack> tracks, Captions? next)
     {
         if (snapshot.Count != tracks.Count || (captions == null) != (next == null)) return false;
@@ -283,6 +297,7 @@ internal sealed partial class TimelineView : DockPanel
     // A source may have been replaced in place without any change to its
     // path. Let the existing asynchronous caches check file stamps once after
     // a burst of edits. Keep valid images and waveforms visible in the meantime.
+    /// <summary>Schedule media revalidation without duplicating timers.</summary>
     private void RevalidateSources()
     {
         if (revalidateSources == null)
@@ -299,6 +314,7 @@ internal sealed partial class TimelineView : DockPanel
         revalidateSources.Start();
     }
 
+    /// <summary>Reconcile displayed tracks and clips with the selected sequence.</summary>
     public void Load(Sequence? sequence, IReadOnlyList<TimelineTrack> tracks, Rational length, Captions? captions = null)
     {
         CancelDrag();
@@ -351,6 +367,7 @@ internal sealed partial class TimelineView : DockPanel
         names.Children.Add(new TextBlock { Text = sequence?.Name, Foreground = Panels.Text, Height = RulerHeight, Padding = new Thickness(8, 5),
             TextTrimming = TextTrimming.CharacterEllipsis, Width = 168 });
         double y = RulerHeight, end = X(length);
+        // Create the control and interaction state for one clip.
         void AddClip(double x, double width, string label, string color, ulong? clipId = null, CaptionCue? cue = null, int layerIndex = -1)
         {
             end = Math.Max(end, x + width);

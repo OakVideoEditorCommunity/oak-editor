@@ -22,6 +22,7 @@ public sealed class ExampleMcpTools
     private readonly Func<string, JsonObject, JsonObject> read;
     private readonly Action<string, JsonObject>? propose;
 
+    /// <summary>Bind the example tool adapter to host-provided read and action callbacks.</summary>
     public ExampleMcpTools(Func<string, JsonObject, JsonObject> read, Action<string, JsonObject>? propose = null)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -29,6 +30,7 @@ public sealed class ExampleMcpTools
         this.propose = propose;
     }
 
+    /// <summary>Advertise the supported operations as OpenAI function definitions.</summary>
     public JsonArray OpenAITools()
     {
         var tools = new JsonArray();
@@ -85,6 +87,7 @@ public sealed class ExampleMcpTools
         return tools;
     }
 
+    /// <summary>Validate and route an example tool call to its host callback.</summary>
     public JsonObject Call(string name, JsonObject? arguments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -139,6 +142,7 @@ public sealed class ExampleMcpTools
         };
     }
 
+    /// <summary>Package a function name, model-facing description and argument schema.</summary>
     private static JsonObject Function(string name, string description, JsonObject parameters) => new()
     {
         ["type"] = "function",
@@ -148,6 +152,7 @@ public sealed class ExampleMcpTools
         }
     };
 
+    /// <summary>Construct a closed object schema with the declared required fields.</summary>
     private static JsonObject Schema(JsonObject properties, params string[] required)
     {
         var schema = new JsonObject
@@ -163,11 +168,13 @@ public sealed class ExampleMcpTools
         return schema;
     }
 
+    /// <summary>Reject undeclared arguments before dispatch.</summary>
     private static void Only(JsonObject args, params string[] allowed)
     {
         if (args.Any(pair => Array.IndexOf(allowed, pair.Key) < 0)) throw InvalidArguments();
     }
 
+    /// <summary>Require a text argument under the requested key.</summary>
     private static string String(JsonObject args, string key)
     {
         if (args[key] is not JsonValue value || !value.TryGetValue<string>(out string? text) ||
@@ -175,6 +182,7 @@ public sealed class ExampleMcpTools
         return text;
     }
 
+    /// <summary>Normalize the time argument for a seconds-based request.</summary>
     private static JsonObject Seconds(JsonObject args)
     {
         if (args["time"] is not JsonValue value || !value.TryGetValue<decimal>(out decimal seconds) || seconds < 0)
@@ -198,5 +206,6 @@ public sealed class ExampleMcpTools
         return new JsonObject { ["num"] = numerator / a, ["den"] = denominator / a };
     }
 
+    /// <summary>Report malformed input without echoing the caller’s arguments.</summary>
     private static JsonException InvalidArguments() => new("Invalid tool arguments");
 }

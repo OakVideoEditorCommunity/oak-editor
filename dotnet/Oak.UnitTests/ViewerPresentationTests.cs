@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class ViewerPresentationTests
 {
+    /// <summary>Count presented tags while excluding discarded frames.</summary>
     [Fact]
     public void CountsBatchedFeedbackWithoutCountingDiscardedTags()
     {
@@ -13,6 +14,7 @@ public sealed class ViewerPresentationTests
         Assert.Equal(ViewerFpsSource.DeliveredFrames, meter.Sample(1, 0, 4.3, 1)!.Value.Source);
     }
 
+    /// <summary>Prefer measured presentation over delivery rate.</summary>
     [Fact]
     public void UsesMeasuredPresentationFeedbackWhenAvailable()
     {
@@ -26,6 +28,7 @@ public sealed class ViewerPresentationTests
         Assert.Equal(30d, reading.Value.FramesPerSecond, 3);
     }
 
+    /// <summary>Measure delivered images when feedback is absent.</summary>
     [Fact]
     public void FallsBackToActualDeliveredFrames()
     {
@@ -39,6 +42,7 @@ public sealed class ViewerPresentationTests
         Assert.Equal(24d, reading.Value.FramesPerSecond, 3);
     }
 
+    /// <summary>Count each delivered image only once.</summary>
     [Fact]
     public void RepeatedTagsDoNotInflateDeliveredRate()
     {
@@ -52,6 +56,7 @@ public sealed class ViewerPresentationTests
         Assert.Equal(10d, reading.Value.FramesPerSecond, 3);
     }
 
+    /// <summary>Start a clean sample window after playback restarts.</summary>
     [Fact]
     public void ResetDropsPreviousPlaybackWindow()
     {
@@ -65,6 +70,7 @@ public sealed class ViewerPresentationTests
         Assert.Null(meter.Sample(101, 101, 2 + 1 / 60d));
     }
 
+    /// <summary>Expire stale measurements when delivery stops.</summary>
     [Fact]
     public void StaleRateExpiresWithoutNewFrames()
     {

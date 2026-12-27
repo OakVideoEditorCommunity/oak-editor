@@ -226,3 +226,74 @@ fn unknown_tool_keeps_the_structured_lookup_error() {
 	assert_eq!(error["code"], "UNKNOWN_TOOL");
 	assert_eq!(error["step"], "lookup");
 }
+
+/// A packaged build with no frozen schemas must be a **returned** error,
+/// not a panic: `tool_list` runs while the caller holds the server
+/// mutex, and a panic there poisons it, taking every later request down.
+#[test]
+fn tools_list_returns_an_error_when_schemas_are_missing() {
+	let err = Server::build_tool_list(
+		oak_ai_tools::dispatch::registry(),
+		&oak_ai_tools::schema::SchemaRegistry::empty(),
+	)
+	.expect_err("an empty schema set must be an error, not a panic");
+	assert_eq!(
+		err.code,
+		oak_ai_tools::error::CODE_SCHEMA_LOAD,
+		"the structured code must name the real cause: {}",
+		err.message
+	);
+	assert!(
+		err.message.contains("no compiled frozen schema"),
+		"the message must name the missing schema: {}",
+		err.message
+	);
+
+	// The same call under a lock: an `Err` unwinds with the mutex usable,
+	// where a panic would leave it poisoned.
+	let cell = std::sync::Mutex::new(());
+	let result = {
+		let guard = cell.lock().expect("lock");
+		let _ = &*guard;
+		Server::build_tool_list(
+			oak_ai_tools::dispatch::registry(),
+			&oak_ai_tools::schema::SchemaRegistry::empty(),
+		)
+	};
+	assert!(result.is_err());
+	assert!(
+		cell.lock().is_ok(),
+		"the mutex must not be poisoned by a schema failure"
+	);
+}
+
+/// The `tools/list` error arm must be a JSON-RPC error envelope with the
+/// structured code in `data` — not a success with a missing list, and
+/// not a panic.
+#[test]
+fn tools_list_error_arm_is_a_jsonrpc_error_envelope() {
+	let err = ToolError::new(
+		oak_ai_tools::error::CODE_SCHEMA_LOAD,
+		"registry tool 'timeline.split_clip' has no compiled frozen schema",
+	);
+	let reply = Server::tools_list_reply(json!(9), Err(err));
+	assert_eq!(reply["jsonrpc"], "2.0");
+	assert_eq!(reply["id"], 9);
+	assert_eq!(reply["error"]["code"], rpc::INTERNAL_ERROR);
+	assert_eq!(reply["error"]["data"]["code"], "SCHEMA_LOAD_FAILED");
+	assert!(
+		reply.get("result").is_none(),
+		"an error reply must not also carry a result"
+	);
+	assert!(
+		reply["error"]["message"]
+			.as_str()
+			.is_some_and(|m| m.contains("tools/list failed")),
+		"the message must name the failing method: {reply}"
+	);
+
+	// The success arm keeps the plain result envelope.
+	let ok = Server::tools_list_reply(json!(1), Ok(vec![json!({"name": "a"})]));
+	assert_eq!(ok["result"]["tools"].as_array().expect("tools").len(), 1);
+	assert!(ok.get("error").is_none());
+}

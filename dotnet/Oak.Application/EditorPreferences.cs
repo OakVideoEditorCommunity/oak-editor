@@ -13,8 +13,9 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     bool UseProxyMedia = true, string CacheRoot = "", int SnapshotSeconds = 600, decimal TransitionSeconds = 0.5m,
     bool UseDisplayProfile = true, string DisplayProfilePath = "",
     bool StartWithPostgres = false, string PostgresBookmark = "", string LibraryService = "", string LibraryUser = "",
-    string LibraryDatabase = "", bool LibraryUseService = true)
+    string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = false)
 {
+    /// <summary>Restore preferences with defaults for fields absent from older settings.</summary>
     public static EditorPreferences Read(string file)
     {
         bool updates = true;
@@ -31,7 +32,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
                 (string?)json["displayProfilePath"] ?? "", (bool?)json["startWithPostgres"] ?? false,
                 (string?)json["postgresBookmark"] ?? "", (string?)json["libraryService"] ?? "",
                 (string?)json["libraryUser"] ?? "", (string?)json["libraryDatabase"] ?? "",
-                (bool?)json["libraryUseService"] ?? true);
+                (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? false);
             settings.Validate();
             return settings;
         }
@@ -40,6 +41,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
         { return new(CheckUpdates: updates); }
     }
 
+    /// <summary>Check persisted ranges before applying them to editor services.</summary>
     public void Validate()
     {
         if (SnapshotSeconds is < 0 or > 86400 || TransitionSeconds is < 0 or > 60)
@@ -68,6 +70,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     public string CacheDirectory => CacheRoot == "" ? OakPaths.Current.Cache :
         Directory.Exists(CacheRoot) ? CacheRoot : throw new DirectoryNotFoundException(CacheRoot);
 
+    /// <summary>Validate and serialize editor preferences independently of the current project.</summary>
     public void Save(string file)
     {
         Validate();
@@ -81,7 +84,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
             ["useDisplayProfile"] = UseDisplayProfile, ["displayProfilePath"] = DisplayProfilePath,
             ["startWithPostgres"] = StartWithPostgres, ["postgresBookmark"] = PostgresBookmark,
             ["libraryService"] = LibraryService, ["libraryUser"] = LibraryUser,
-            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService
+            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService, ["autoProxy"] = AutoProxy
         };
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         string temp = file + "." + Guid.NewGuid().ToString("N");

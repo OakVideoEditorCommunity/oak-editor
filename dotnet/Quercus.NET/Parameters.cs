@@ -4,7 +4,9 @@ namespace Quercus;
 
 internal sealed class ParamHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
+    /// <summary>Own a native parameter enumeration.</summary>
     internal ParamHandle(nint address) : base(true) => SetHandle(address);
+    /// <summary>Release parameter storage after copying the descriptors.</summary>
     protected override bool ReleaseHandle()
     {
         Native.editor_params_release(handle);
@@ -23,9 +25,11 @@ public sealed record EffectParameter(string Id, string Label, int Element, Param
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Enumerate value inputs for a specific graph node.</summary>
     public IReadOnlyList<EffectParameter> Parameters(EffectGraph graph, ulong node) =>
         Parameters(graph, node, includeButtons: false);
 
+    /// <summary>Optionally expose momentary actions alongside value inputs.</summary>
     public IReadOnlyList<EffectParameter> Parameters(EffectGraph graph, ulong node, bool includeButtons)
     {
         CheckAccess();
@@ -109,6 +113,7 @@ public sealed unsafe partial class EditorSession
 
     // The engine stores reduced fractions with signed 32-bit components.
     // Reject approximations before they can target a neighbouring key.
+    /// <summary>Normalize key positions to a valid nonnegative rational time.</summary>
     internal static Rational KeyTime(Rational time)
     {
         long n = time.Numerator, d = time.Denominator;
@@ -120,6 +125,7 @@ public sealed unsafe partial class EditorSession
         return new(n / a, d / a);
     }
 
+    /// <summary>Verify graph ownership and node editability before parameter writes.</summary>
     private void CheckEditableParameter(EffectGraph graph, ulong node)
     {
         graph.Validate(this);
@@ -128,6 +134,7 @@ public sealed unsafe partial class EditorSession
             throw new InvalidOperationException("Edit the caption design instead of plain text parameters");
     }
 
+    /// <summary>Trigger a transient plug-in command without storing it as a parameter value.</summary>
     public void PushParameterButton(EffectGraph graph, ulong node, string id)
     {
         CheckEditableParameter(graph, node);
@@ -136,6 +143,7 @@ public sealed unsafe partial class EditorSession
             RunEdit(EditOperation.PushNodeButton, new() { a = node, input_id = (nint)p, input_id_len = (nuint)input.Length }, "");
     }
 
+    /// <summary>Write a typed element as a static value or a key at the supplied time.</summary>
     public void SetParameter(EffectGraph graph, ulong node, string id, int element, string text,
         Rational? time = null, CurveMode mode = CurveMode.Linear)
     {
@@ -201,6 +209,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Delete the selected element’s key at one exact position.</summary>
     public void RemoveKey(EffectGraph graph, ulong node, string id, int element, Rational time)
     {
         CheckEditableParameter(graph, node);

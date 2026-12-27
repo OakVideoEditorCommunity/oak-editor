@@ -5,6 +5,7 @@ public class CaptionStyleTests
 {
     private static Captions Start => Captions.Decode("""{"tracks":[]}"""u8).AddTrack("A").Insert(0, 1, 5, "Hello");
 
+    /// <summary>Protect shared styles until the track is detached.</summary>
     [Fact]
     public void LinkedTrackNeedsExplicitDetach()
     {
@@ -25,6 +26,7 @@ public class CaptionStyleTests
         Assert.Equal(.123, result["tracks"]![0]!["style"]!["spacing"]!.GetValue<double>());
     }
 
+    /// <summary>Restore inherited style after clearing an override.</summary>
     [Fact]
     public void LocalOverrideAndReset()
     {

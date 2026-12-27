@@ -1,0 +1,170 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Oak.Application;
+using Quercus;
+
+namespace OakEffects;
+
+internal sealed record CompositionExport(Sequence Format, Rational Duration, string Json, byte[] Media)
+{
+    public void Encode(string path, IProgress<double> progress, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        using var player = Editor.Player(Json, Media, 0);
+        player.ExportVideo(path, (int)Format.FrameRate.Numerator, (int)Format.FrameRate.Denominator, cancel, progress);
+    }
+}
+
+public sealed partial class EffectsView
+{
+    Window Owner => (Window)TopLevel.GetTopLevel(this)!;
+    internal Action<bool> HostSave = null!, HostHistory = null!;
+    internal Action HostChanged = null!;
+    internal Action QueueWindow = null!;
+    internal Func<string, CompositionExport, Task> Submit = null!;
+    internal Func<ulong?> SelectedFootage = null!;
+    ProjectDocument host = null!;
+    Sequence format;
+    string? baseline;
+    bool syncing;
+    readonly Dictionary<string,ulong> sources = [];
+    internal Editor Model => vm;
+    internal CompositionExport FreezeExport()
+    {
+        var rate = vm.FrameRate;
+        var seq=new Sequence(0,vm.DocumentName,vm.Width,vm.Height,rate);
+        return new(seq,new Rational(vm.Count*rate.Denominator,rate.Numerator),vm.Json,vm.Bindings);
+    }
+    internal void Connect(ProjectDocument project, Sequence sequence)
+    {
+        host = project;
+        format = sequence;
+        Synchronize();
+        vm.Committed += Commit;
+    }
+
+    internal void Synchronize()
+    {
+        if (syncing || closed) return;
+        syncing = true;
+        try
+        {
+            var current = host.EffectsSnapshot;
+            var media = host.Sources.ToDictionary(f=>f.Id, f=>f.Path);
+            if (current != baseline)
+            {
+                var data = current.Length == 0 ? null : Editor.ReadProject(Encoding.UTF8.GetBytes(ProjectDocument.ReadEffects(current).ToJsonString()));
+                sources.Clear();
+                if (data == null)
+                    vm.SetComposition(format.Name, format.Width, format.Height, 10, (double)format.FrameRate.Numerator / format.FrameRate.Denominator, "New project");
+                else
+                {
+                    foreach (var (key,value) in data.Media)
+                        if (value.StartsWith("oak:",StringComparison.Ordinal) && ulong.TryParse(value.AsSpan(4),out var id)) sources[key]=id;
+                    vm.Restore(data with { Media = [] },null,false);
+                }
+                baseline=current;
+                vm.SavedProject(null);
+            }
+            vm.ResolveSources(sources,media);
+        }
+        finally { syncing=false; }
+    }
+
+    void Commit()
+    {
+        if (syncing || closed || !vm.HasChanges) return;
+        var map = new Dictionary<string,string>();
+        foreach (var asset in vm.Assets())
+            if (sources.TryGetValue(asset.Key,out var id)) map[asset.Key]="oak:"+id;
+        var json=vm.SerializeProject(map);
+        syncing=true;
+        try
+        {
+            baseline = host.EditEffects(baseline!, json);
+            vm.SavedProject(null);
+        }
+        catch (Exception ex)
+        {
+            baseline=null;
+            syncing=false;
+            Synchronize();
+            vm.Status=ex.Message;
+        }
+        finally { syncing=false; }
+        HostChanged();
+    }
+
+    internal void ShowPage(bool color)
+    {
+        Synchronize();
+        ColorTools.IsVisible=color;
+        LayerTools.IsVisible=!color;
+        InspectorScroll.Offset=default;
+        Request();
+    }
+    internal void Deactivate()
+    {
+        vm.Playing=false;
+        HidePlane();
+    }
+    void Grade(object? sender,RoutedEventArgs e)
+    {
+        if (sender is not Button {Tag:string name}) return;
+        vm.EffectIndex=Array.IndexOf(vm.Effects,name);
+        AddEffect(sender,e);
+    }
+    void ShowQueue(object? sender,RoutedEventArgs e) => QueueWindow();
+    async void Export(object? sender,RoutedEventArgs e)
+    {
+        try
+        {
+            if(await Destination("mp4") is not { } path || closed) return;
+            await Submit(path,FreezeExport());
+        }
+        catch(Exception ex){vm.Status=ex.Message;}
+    }
+    void AddMedia(object? sender,RoutedEventArgs e)=>AttachSource(false,false);
+    void AddAudio(object? sender,RoutedEventArgs e)=>AttachSource(true,false);
+    void Relink(object? sender,RoutedEventArgs e)=>AttachSource(false,true);
+    internal void AttachSource(bool audio,bool relink)=>Change(()=>{
+        if (SelectedFootage() is not ulong id || !host.Sources.Any(m=>m.Id==id))
+            throw new InvalidOperationException(L.T("Select footage on the Media page first"));
+        var item=host.Sources.Single(m=>m.Id==id);
+        audio = relink ? vm.Selected?["source"]?["audio"] != null : audio;
+        if(audio ? !item.HasAudio : item.Width<=0)throw new InvalidOperationException(L.T("Incompatible media"));
+        var key=relink ? vm.MediaKey! : Guid.NewGuid().ToString("N");
+        sources[key]=id;
+        if(relink) vm.Bind(key,item.Path);
+        else
+        {
+            var src=new JsonObject {["name"]=key};
+            if(!audio)src["size"]=new JsonArray(vm.Width,vm.Height);
+            var layer=new JsonObject {["id"]=vm.NextId,["name"]=Path.GetFileName(item.Path),
+                ["source"]=new JsonObject{[audio?"audio":"media"]=src}};
+            if(audio)layer["audio"]=new JsonObject{["gain_db"]=0,["pan"]=0,["mute"]=false};
+            vm.AddSource(layer,key,item.Path);
+        }
+    });
+}
+
+public sealed partial class Editor
+{
+    internal event Action? Committed;
+    internal void AddSource(JsonObject layer,string key,string path)
+    {
+        files[key]=path;
+        Add(layer);
+    }
+    internal void ResolveSources(Dictionary<string,ulong> ids, Dictionary<ulong,string> media)
+    {
+        var paths=ids.Where(p=>media.ContainsKey(p.Value)).ToDictionary(p=>p.Key,p=>media[p.Value]);
+        if(files.Count==paths.Count && files.All(p=>paths.GetValueOrDefault(p.Key)==p.Value)) return;
+        files.Clear();
+        foreach(var pair in paths)files.Add(pair.Key,pair.Value);
+        Reload();
+    }
+}

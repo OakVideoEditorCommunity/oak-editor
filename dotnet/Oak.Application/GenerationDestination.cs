@@ -15,6 +15,8 @@ public sealed class GenerationDestination
     private readonly string fallback;
     private readonly SemaphoreSlim selection;
 
+    /// <summary>Scope generated media preferences to a project and retain its unattended
+    /// fallback.</summary>
     public GenerationDestination(OakPaths paths, string project, string fallback)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -34,6 +36,7 @@ public sealed class GenerationDestination
         }
     }
 
+    /// <summary>Find an explicit output directory for this project, if configured.</summary>
     public string? Get()
     {
         lock (StoreLock)
@@ -44,6 +47,7 @@ public sealed class GenerationDestination
         }
     }
 
+    /// <summary>Update one project under the shared store lock.</summary>
     public void Set(string directory)
     {
         directory = Normalize(directory, nameof(directory));
@@ -55,6 +59,8 @@ public sealed class GenerationDestination
         }
     }
 
+    /// <summary>Prefer a saved choice, otherwise honor picker cancellation or use the unattended
+    /// fallback.</summary>
     public async Task<string?> ResolveAsync(bool prompt,
         Func<CancellationToken, Task<string?>> select, CancellationToken cancel = default)
     {
@@ -76,6 +82,7 @@ public sealed class GenerationDestination
         finally { selection.Release(); }
     }
 
+    /// <summary>Resolve an explicit destination to an absolute directory.</summary>
     private static string Normalize(string directory, string parameter)
     {
         if (string.IsNullOrWhiteSpace(directory) || directory.Any(char.IsControl) ||
@@ -83,6 +90,7 @@ public sealed class GenerationDestination
         return Path.GetFullPath(directory);
     }
 
+    /// <summary>Read destination settings without requiring prior configuration.</summary>
     private static Dictionary<string, string> Read(string file)
     {
         try
@@ -102,6 +110,7 @@ public sealed class GenerationDestination
         { return []; }
     }
 
+    /// <summary>Persist the full map so other projects retain their choices.</summary>
     private static void Write(string file, Dictionary<string, string> destinations)
     {
         var projects = new JsonObject();

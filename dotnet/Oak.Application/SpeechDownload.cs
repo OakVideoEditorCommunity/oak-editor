@@ -10,8 +10,10 @@ public sealed record SpeechDownload(string FileName, long Bytes, string Sha256)
     public static SpeechDownload Turbo { get; } = new("ggml-large-v3-turbo-q5_0.bin", 574041195,
         "394221709CD5AD1F40C46E6031CA61BCE88931E6E088C188294C6D5A55FFA7E2");
     public string Url => $"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{FileName}";
+    /// <summary>Keep downloaded models in application data outside project folders.</summary>
     public string Destination(OakPaths paths) => Path.Combine(paths.Data, "models", FileName);
 
+    /// <summary>Stream model data into staging storage before publication.</summary>
     internal async Task StoreAsync(Stream source, string destination, IProgress<double> progress, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();

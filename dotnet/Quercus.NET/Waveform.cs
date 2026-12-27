@@ -9,9 +9,11 @@ public sealed class Waveform
 {
     private readonly AudioPeak[] points;
     private readonly double frequency;
+    /// <summary>Associate peak samples with their time resolution.</summary>
     internal Waveform(AudioPeak[] points, double frequency) => (this.points, this.frequency) = (points, frequency);
     public int Count => points.Length;
 
+    /// <summary>Aggregate peaks across a time interval regardless of endpoint order.</summary>
     public AudioPeak Range(double start, double end)
     {
         double a = Math.Min(start, end) * frequency, b = Math.Max(start, end) * frequency;
@@ -32,6 +34,7 @@ public sealed class Waveform
         return ExtractCore(file, ordinal, cancel, 0);
     }
 
+    /// <summary>Extract peaks for one stream while monitoring cancellation.</summary>
     internal static unsafe Waveform ExtractCore(string file, int ordinal, CancellationToken cancel, int seconds)
     {
         cancel.ThrowIfCancellationRequested();
@@ -82,5 +85,6 @@ public sealed class Waveform
 
 public sealed record AudioSource(string Path, double MediaIn, double Duration, double Speed, bool Reversed)
 {
+    /// <summary>Translate a timeline offset to source time with speed and reverse playback.</summary>
     public double Time(double offset) => MediaIn + (Reversed ? Duration - offset * Speed : offset * Speed);
 }

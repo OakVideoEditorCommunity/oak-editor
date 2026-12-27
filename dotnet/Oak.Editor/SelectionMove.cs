@@ -11,6 +11,7 @@ internal sealed partial class TimelineView
     private int cueOffset;
     internal event Action<ClipMove, long, ClipMove.Transfer?, Captions, Guid[], int>? MoveWithCaptions;
 
+    /// <summary>Snapshot selected subtitle positions at gesture start.</summary>
     private CueGroup? CaptureCues(int? leader)
     {
         if (captions == null || selectedCues.Count == 0) return null;
@@ -22,6 +23,7 @@ internal sealed partial class TimelineView
 
     // Use a single time delta, regardless of whether the pointer started on a
     // caption or on media. Only tracks of the dragged kind shift vertically.
+    /// <summary>Draw a shared drag preview for selected items.</summary>
     private long? DrawGroup(Drag d, CueGroup group, Point point, double dx)
     {
         double unit = pixelsPerSecond * rate.Denominator / rate.Numerator;
@@ -48,6 +50,7 @@ internal sealed partial class TimelineView
             x.Cue.End + delta <= int.MaxValue);
         var mapping = transfer is { } target ? d.Plan?.Destinations(target) : null;
         int n = 0;
+        // Reuse a preview rectangle for each moving item.
         void Ghost(Button button, int offset)
         {
             if (n == preview.Children.Count)

@@ -8,8 +8,10 @@ namespace Oak.UnitTests;
 public sealed class OverwriteCaptionsTests
 {
     private static Captions Start => Captions.Decode("""{"tracks":[]}"""u8).AddTrack("A").AddTrack("B");
+    /// <summary>Create the raw cue representation for overwrite checks.</summary>
     private static JsonNode Raw(Captions doc) => JsonNode.Parse(doc.Encode())!["tracks"]![0]!["cues"]!;
 
+    /// <summary>Vacate the original range before replacing overlapping material.</summary>
     [Fact]
     public void MoveWithinTrackExcludesSourceBeforeClearingDestination()
     {
@@ -23,6 +25,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Equal(new CaptionCue[] { a, b with { Start = 6, End = 7 }, c }, narrowed.Tracks[0].Cues.ToArray());
     }
 
+    /// <summary>Preserve style without duplicating a split cue ID.</summary>
     [Fact]
     public void SplitCopiesStyleAndKeepsOnlyOneOriginalIdentity()
     {
@@ -40,6 +43,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Equal(before.Style(0), after.Style(0, cues[1].Id));
     }
 
+    /// <summary>Keep moved styles when replacing destination cues.</summary>
     [Fact]
     public void MoveBetweenTracksReplacesWholeCuesAndPreservesStyle()
     {
@@ -55,6 +59,7 @@ public sealed class OverwriteCaptionsTests
         Assert.NotEqual(style, moved.Style(1));
     }
 
+    /// <summary>Retain relative word positions and word count through retiming.</summary>
     [Fact]
     public void RelativeWordTimingCanBeMovedAndRetimeNeverDropsAWord()
     {
@@ -76,6 +81,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Throws<InvalidOperationException>(() => before.OverwriteInsert(0, 1, 8, "too short"));
     }
 
+    /// <summary>Validate the complete operation before any mutation.</summary>
     [Fact]
     public void LocksAndValidationApplyBeforeCommittingAndInsertRemainsStrict()
     {
@@ -94,6 +100,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Equal(new CaptionCue(id, 1, 3, "a"), before.Tracks[0].Cues.Single());
     }
 
+    /// <summary>Deep-copy pasted metadata and allocate a new cue identity.</summary>
     [Fact]
     public void PasteCueClonesJsonUsesFreshIdKeepsDurationAndOverwritesRange()
     {
@@ -127,6 +134,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Equal(3, before.Tracks[1].Cues.Count);
     }
 
+    /// <summary>Retain effective style across different track defaults.</summary>
     [Fact]
     public void PasteCuePreservesEffectiveInheritedStyleAcrossTracks()
     {
@@ -146,6 +154,7 @@ public sealed class OverwriteCaptionsTests
         Assert.Null(JsonNode.Parse(source.Encode())!["tracks"]![0]!["cues"]![0]!["style"]);
     }
 
+    /// <summary>Keep word timing independent of the source snapshot.</summary>
     [Fact]
     public void PasteCueFromSameSnapshotKeepsRelativeWordsAndSourceUnchanged()
     {
@@ -163,6 +172,7 @@ public sealed class OverwriteCaptionsTests
         Assert.True(JsonNode.DeepEquals(cue["words"], raw["words"]));
     }
 
+    /// <summary>Protect clipboard state from failed edits.</summary>
     [Fact]
     public void PasteCueValidatesArgumentsAndKeepsSnapshotsImmutable()
     {

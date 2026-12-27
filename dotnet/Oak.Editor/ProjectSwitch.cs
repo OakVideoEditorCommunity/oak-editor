@@ -9,9 +9,11 @@ internal sealed partial class Workspace
 {
     private readonly StackPanel recoveries = new() { Spacing = 6 };
 
+    /// <summary>Rebuild the list of recoverable sessions.</summary>
     private void RefreshRecoveries() => Try(() =>
     {
         recoveries.Children.Clear();
+        // Express stored snapshot size in readable units.
         string FormatSize(long bytes)
         {
             string[] units = ["B", "KiB", "MiB", "GiB"];
@@ -50,6 +52,7 @@ internal sealed partial class Workspace
 
     // The native undo stack is process-wide. Decode first, but don't construct
     // the next ProjectDocument until Closed has disposed the previous one.
+    /// <summary>Coordinate pending edits and resource teardown during project changes.</summary>
     private async void SwitchProject(bool revert)
     {
         if (switching || picking || document == null || windowClosed ||
@@ -71,18 +74,15 @@ internal sealed partial class Workspace
             }
             if (revert || document.Dirty)
             {
-                var prompt = new Window { Title = revert ? Labels.Translate("ui.ProjectSwitch.revert_project", "Revert project") : Labels.Translate("ui.ProjectSwitch.close_project", "Close project"),
-                    Width = 440, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                var prompt = new Oak.Views.ProjectSwitchView { DataContext = new Oak.Views.DialogHeading(revert ? Labels.Translate("ui.ProjectSwitch.revert_project", "Revert project") : Labels.Translate("ui.ProjectSwitch.close_project", "Close project")) };
                 var cancel = ActionButton(Labels.Translate("ui.CameraWizard.cancel", "Cancel"), () => prompt.Close(false));
                 cancel.IsCancel = true;
                 cancel.IsDefault = true;
                 var proceed = ActionButton(prompt.Title!, () => prompt.Close(true));
-                prompt.Content = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = {
-                    new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Text = revert
+                prompt.Message2.Text = revert
                         ? Labels.Translate("ui.ProjectSwitch.reload_from_disk_without_saving_current", "Reload from disk without saving current edits?") + "\n" + path
-                        : Labels.Translate("ui.ProjectSwitch.close_and_return_to_the_project", "Close and return to the project manager? Unsaved edits will only remain in recovery.") },
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, proceed } }
-                }};
+                        : Labels.Translate("ui.ProjectSwitch.close_and_return_to_the_project", "Close and return to the project manager? Unsaved edits will only remain in recovery.");
+                prompt.Fields.Children.Insert(1, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, proceed } });
                 if (!await prompt.ShowDialog<bool>(this) || windowClosed) return;
             }
             if (picking || exports.Count != 0 || proxyCancel != null) return;

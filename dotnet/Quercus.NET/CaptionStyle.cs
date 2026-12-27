@@ -23,9 +23,11 @@ public sealed record CaptionStyle
     public long Duration { get; init; } = 12;
     public bool Reverse { get; init; }
 
+    /// <summary>Encode a caption color in its persisted hexadecimal representation.</summary>
     private static string Hex(JsonNode? value, string fallback) => value == null ? fallback :
         Convert.ToHexString(value.AsArray().Select(n => n!.GetValue<byte>()).ToArray());
 
+    /// <summary>Recover normalized channels from a stored caption color.</summary>
     private static JsonArray Rgba(string hex)
     {
         if (hex.Length != 8) throw new FormatException("RRGGBBAA");
@@ -34,6 +36,7 @@ public sealed record CaptionStyle
         return array;
     }
 
+    /// <summary>Decode the stored caption style fields.</summary>
     internal static CaptionStyle Read(JsonNode style)
     {
         var fx = style["effects"];
@@ -52,6 +55,7 @@ public sealed record CaptionStyle
         };
     }
 
+    /// <summary>Serialize style attributes for a track or cue.</summary>
     internal void Write(JsonNode style)
     {
         if (Font.Contains('\0') || Weight is < 1 or > 1000 || Size is not (> 0 and <= 1) ||
@@ -79,8 +83,10 @@ public sealed record CaptionStyle
 
 public sealed partial class Captions
 {
+    /// <summary>Read the shared style reference for a track, if present.</summary>
     public string? StyleLink(int track) => (string?)root["tracks"]![track]!["link"];
 
+    /// <summary>Break the style link for an editable track.</summary>
     public Captions DetachStyle(int track)
     {
         if (Tracks[track].Locked) throw new InvalidOperationException("Track locked");
@@ -90,6 +96,7 @@ public sealed partial class Captions
         return new(copy);
     }
 
+    /// <summary>Resolve cue overrides against the track style.</summary>
     public CaptionStyle Style(int track, Guid? cue = null)
     {
         var row = root["tracks"]![track]!;
@@ -97,6 +104,7 @@ public sealed partial class Captions
         return CaptionStyle.Read(local ?? row["style"]!);
     }
 
+    /// <summary>Apply or clear a style override without mutating locked captions.</summary>
     public Captions SetStyle(int track, Guid? cue, CaptionStyle? style)
     {
         if (Tracks[track].Locked) throw new InvalidOperationException("Track locked");

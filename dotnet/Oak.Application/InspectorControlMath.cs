@@ -11,6 +11,7 @@ public static class InspectorColorMath
     private const double Neutral = .5;
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    /// <summary>Map angular hue and radial saturation to the wheel’s RGB sample.</summary>
     public static RgbaColor WheelToColor(double angle, double radius)
     {
         // Nonfinite angles have no valid hue; nonfinite radii clamp to neutral.
@@ -26,6 +27,7 @@ public static class InspectorColorMath
             Math.Clamp(Neutral + radius * db * scale, 0, 1), 1);
     }
 
+    /// <summary>Recover hue and saturation for positioning the picker on an existing color.</summary>
     public static WheelPosition ColorToWheel(RgbaColor color)
     {
         // Replace nonfinite channels with neutral before hue/radius arithmetic.
@@ -37,6 +39,7 @@ public static class InspectorColorMath
         return radius < 1e-4 ? new(0, 0) : new(Hue(r, g, b), radius);
     }
 
+    /// <summary>Resolve a pointer relative to the wheel’s center and usable radius.</summary>
     public static WheelPosition PointToWheel(double x, double y, double width, double height)
     {
         // Reject invalid geometry up front; Math.Min hides nonfinite extents.
@@ -52,9 +55,12 @@ public static class InspectorColorMath
         return new((angle % 360 + 360) % 360, radius);
     }
 
+    /// <summary>Keep picker components in the unit interval and replace nonfinite input with
+    /// zero.</summary>
     public static RgbaColor Clamp(RgbaColor color) => new(
         Unit(color.R), Unit(color.G), Unit(color.B), Unit(color.A));
 
+    /// <summary>Parse the numeric color representation used by effect parameters.</summary>
     public static bool TryParseColor(string? text, out RgbaColor color)
     {
         color = default;
@@ -68,10 +74,12 @@ public static class InspectorColorMath
         return true;
     }
 
+    /// <summary>Preserve round-trip component precision across UI cultures.</summary>
     public static string FormatColor(RgbaColor color) => string.Join(' ',
         color.R.ToString("R", Invariant), color.G.ToString("R", Invariant),
         color.B.ToString("R", Invariant), color.A.ToString("R", Invariant));
 
+    /// <summary>Decode a hexadecimal swatch into normalized color components.</summary>
     public static bool TryParseHex(string? text, out RgbaColor color)
     {
         color = default;
@@ -87,17 +95,22 @@ public static class InspectorColorMath
         return true;
     }
 
+    /// <summary>Quantize the swatch for hexadecimal display independently of the numeric editor.</summary>
     public static string FormatHex(RgbaColor color)
     {
         byte r = Byte(color.R), g = Byte(color.G), b = Byte(color.B), a = Byte(color.A);
         return a == 255 ? $"#{r:X2}{g:X2}{b:X2}" : $"#{r:X2}{g:X2}{b:X2}{a:X2}";
     }
 
+    /// <summary>Handle nonfinite values before clamping a color channel.</summary>
     private static double Unit(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
 
+    /// <summary>Round a normalized channel to the nearest eight-bit code with half steps rounded
+    /// up.</summary>
     private static byte Byte(double value) =>
         (byte)Math.Round(Unit(value) * 255, MidpointRounding.AwayFromZero);
 
+    /// <summary>Derive the hue sector from the dominant RGB component.</summary>
     private static double Hue(double r, double g, double b)
     {
         double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), delta = max - min;
@@ -107,6 +120,7 @@ public static class InspectorColorMath
         return hue * 60;
     }
 
+    /// <summary>Interpolate within the selected hue sector at the requested saturation and value.</summary>
     private static RgbaColor HsvToRgb(double hue, double saturation, double value)
     {
         double h = PositiveModulo(hue, 360) / 60;
@@ -125,17 +139,21 @@ public static class InspectorColorMath
         return new(r + m, g + m, b + m, 1);
     }
 
+    /// <summary>Wrap negative hue offsets onto the same cycle as positive angles.</summary>
     private static double PositiveModulo(double value, double modulus) => (value % modulus + modulus) % modulus;
 }
 
 public static class InspectorNumericMath
 {
+    /// <summary>Choose component captions from the field identity and arity without a loaded language
+    /// pack.</summary>
     public static string[] ComponentLabels(string fieldId, int count, bool chinese) =>
         ComponentLabels(fieldId, count, chinese, null);
 
     /// <summary>Component labels localized through the language pack keys ui.component.*.</summary>
     public static string[] ComponentLabels(string fieldId, int count, bool chinese, LanguagePacks? packs)
     {
+        // Resolve a component translation with a built-in bilingual fallback.
         string Label(string key, string zh, string en) =>
             packs?.Get($"ui.component.{key}", chinese ? zh : en) ?? (chinese ? zh : en);
         if (count == 4 && (fieldId.StartsWith("ocio_grading_primary_", StringComparison.Ordinal) ||
@@ -150,6 +168,8 @@ public static class InspectorNumericMath
         return Enumerable.Range(1, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
     }
 
+    /// <summary>Select a usable slider domain for the field, leaving unsuitable values to numeric
+    /// entry.</summary>
     public static NumericSliderRange? SliderRange(string fieldId, double value, double? minimum,
         double? maximum, bool integer, string type = "")
     {
@@ -167,6 +187,8 @@ public static class InspectorNumericMath
         return Range(value, low, high, integer);
     }
 
+    /// <summary>Derive a finite editing interval from the current value, optional bounds and integer
+    /// constraint.</summary>
     public static NumericSliderRange Range(double value, double? minimum, double? maximum, bool integer)
     {
         minimum = minimum is { } boundLow && double.IsFinite(boundLow) ? boundLow : null;
@@ -220,6 +242,8 @@ public static class InspectorNumericMath
 
     // A slider needs a finite interval even when adding 200 steps rounds
     // back to its starting value. Only MaxValue has no finite successor.
+    /// <summary>Expand a collapsed interval while accounting for the largest representable
+    /// endpoint.</summary>
     private static NumericSliderRange ExpandUp(double low, double step)
     {
         if (low == double.MaxValue) return new(Math.BitDecrement(low), low, step);
@@ -227,6 +251,7 @@ public static class InspectorNumericMath
         return new(low, Math.Max(upper, Math.BitIncrement(low)), step);
     }
 
+    /// <summary>Choose readable grid spacing targeting about 25 divisions.</summary>
     private static double NiceGridStep(double span)
     {
         double target = span / 25;
@@ -246,6 +271,8 @@ public static class InspectorNumericMath
         return best ?? span / Math.Max(Math.Round(span / target), 1);
     }
 
+    /// <summary>Scale decimal grid spacing without requiring an unrepresentable power as an
+    /// intermediate.</summary>
     private static double ScaleByPow10(double multiplier, int exponent)
     {
         double value = multiplier;

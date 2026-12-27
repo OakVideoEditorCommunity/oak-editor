@@ -3,6 +3,7 @@ using Xunit;
 
 public class StillTests
 {
+    /// <summary>Detect single-frame material across demuxers.</summary>
     [Theory]
     [InlineData("logo.jpg", 1, 25, true)]
     [InlineData("logo.JPEG", 2, 50, true)]
@@ -12,6 +13,7 @@ public class StillTests
     public void SingleFrameIsIndependentOfDemuxer(string path, int n, int d, bool expected) =>
         Assert.Equal(expected, EditorSession.IsStill(path, new(n, d), false, new(25, 1)));
 
+    /// <summary>Apply still duration only when image timing is absent.</summary>
     [Theory]
     [InlineData("frame.PNG", 0, false, true)]
     [InlineData("photo.JpEg", 0, false, true)]

@@ -4,6 +4,8 @@ namespace Oak.Application;
 
 public sealed partial class ProjectDocument
 {
+    /// <summary>Place the marked source range in insert or overwrite mode, allowing an untrimmed still to
+    /// extend past its default duration.</summary>
     public void EditSource(Sequence seq, Footage item, ulong? video, ulong? audio, long start, long length,
         long offset, bool insert)
     {
@@ -18,17 +20,25 @@ public sealed partial class ProjectDocument
 
     // One import gesture is one undo entry and one autosave snapshot. Never
     // publish a partially imported batch if probing or track placement fails.
+    /// <summary>Import files into the requested bin with optional placement in the same edit
+    /// group.</summary>
     public Footage[] ImportFiles(string[] paths, ulong? folder, Sequence? sequence = null,
-        ulong? destination = null, long start = 0)
+        ulong? destination = null, long start = 0) =>
+        ImportFilesAsync(paths, folder, sequence, destination, start, null).GetAwaiter().GetResult();
+
+    // The callback runs between probes on the session thread. Without one,
+    // all awaits complete synchronously for non-UI callers.
+    public async Task<Footage[]> ImportFilesAsync(string[] paths, ulong? folder, Sequence? sequence,
+        ulong? destination, long start, Func<string, int, int, Task>? progress)
     {
         var files = paths.Select(Path.GetFullPath).Distinct().ToArray();
         if (files.Length == 0) return [];
         foreach (var path in files)
             if (!File.Exists(path)) throw new FileNotFoundException(Path.GetFileName(path));
         Footage[] imported = [];
-        MediaGroup("Import media", () =>
+        await MediaGroupAsync("Import media", async () =>
         {
-            imported = ImportCore(files, folder);
+            imported = await ImportCore(files, folder, progress);
             if (destination is ulong track)
             {
                 var seq = sequence ?? throw new InvalidOperationException("Select a sequence");
@@ -42,35 +52,49 @@ public sealed partial class ProjectDocument
         return imported;
     }
 
-    private Footage[] ImportCore(IEnumerable<string> files, ulong? folder)
+    /// <summary>Move newly imported IDs into the destination folder and return their footage records in
+    /// input order.</summary>
+    private async Task<Footage[]> ImportCore(string[] files, ulong? folder, Func<string, int, int, Task>? progress)
     {
-        var ids = files.Select(session.Import).ToArray();
+        var ids = new ulong[files.Length];
+        for (int i = 0; i < files.Length; ++i)
+        {
+            if (progress != null) await progress(files[i], i, files.Length);
+            ids[i] = session.Import(files[i]);
+        }
         if (folder is ulong parent)
             foreach (var id in ids) session.MoveImported(id, parent);
         var sources = Sources.ToDictionary(s => s.Id);
         return ids.Select(id => sources[id]).ToArray();
     }
 
+    /// <summary>Place the supplied source ranges consecutively from the drop position.</summary>
     public void PlaceMedia(Sequence seq, ulong destination, long start,
         IReadOnlyList<(Footage Item, long Offset, long Length)> items) =>
         MediaGroup("Place media", () => PlaceMediaCore(seq, destination, start, items));
 
     // A rejected batch has no visible edits. Advance the revision only after
     // successful commit so a failed drop cannot invalidate a pending edit.
-    private void MediaGroup(string label, Action edits)
+    /// <summary>Group dependent media commands so a failed placement can roll back earlier edits.</summary>
+    private void MediaGroup(string label, Action edits) =>
+        MediaGroupAsync(label, () => { edits(); return Task.CompletedTask; }).GetAwaiter().GetResult();
+
+    private async Task MediaGroupAsync(string label, Func<Task> edits, Func<bool>? changed = null)
     {
         EnsureChangeAllowed();
         session.BeginEditGroup(label);
-        try { edits(); }
+        try { await edits(); }
         catch
         {
             try { session.FinishEditGroup(false); }
             catch { BeginChange(); throw; } // Native rollback was inconclusive.
             throw;
         }
-        Change(() => session.FinishEditGroup(true));
+        if (changed?.Invoke() == false) session.FinishEditGroup(false);
+        else Change(() => session.FinishEditGroup(true));
     }
 
+    /// <summary>Validate the complete placement plan before clearing any destination intervals.</summary>
     private void PlaceMediaCore(Sequence seq, ulong destination, long start,
         IReadOnlyList<(Footage Item, long Offset, long Length)> items)
     {
@@ -89,6 +113,8 @@ public sealed partial class ProjectDocument
                     FrameTime.SourceLength(item.Length, item.Rate) : item.Length, seq.FrameRate))
                 throw new InvalidOperationException("Invalid media range");
             long first = start, end = checked(start + length);
+            // Prefer the corresponding lane index, falling back to the first lane of that media kind if
+            // absent.
             nuint Lane(TrackMedia media)
             {
                 var lane = tracks.FirstOrDefault(t => t.Media == media && t.Index == target.Index)
@@ -109,6 +135,8 @@ public sealed partial class ProjectDocument
             start = end;
         }
         session.SelectSequence(seq.Id);
+        // Every lane has now passed validation. Clear all destinations before inserting
+        // the first linked pair so later clears cannot cut through newly placed material.
         session.ClearOverwrites(seq.Id, destinations);
         foreach (var edit in edits) edit();
     }

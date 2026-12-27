@@ -3,6 +3,7 @@ using Xunit;
 
 public class InspectorBoundaryTests
 {
+    /// <summary>Keep a valid slider interval for missing values.</summary>
     [Fact]
     public void NumericRangeWithNaNValueKeepsFiniteStepAndOrder()
     {
@@ -50,6 +51,7 @@ public class InspectorBoundaryTests
         AssertFiniteStepAndOrder(nonFiniteBounds);
     }
 
+    /// <summary>Avoid overflowing the step calculation across extreme bounds.</summary>
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.MaxValue)]
@@ -59,6 +61,7 @@ public class InspectorBoundaryTests
         AssertFiniteStepAndOrder(range);
     }
 
+    /// <summary>Expand a lower-only interval at the numeric limit.</summary>
     [Fact]
     public void NumericRangeFloorOnlyAtExtremeMinimumHasPositiveWidth()
     {
@@ -68,6 +71,7 @@ public class InspectorBoundaryTests
         Assert.True(range.Minimum < range.Maximum);
     }
 
+    /// <summary>Expand an upper-only interval at the numeric limit.</summary>
     [Fact]
     public void NumericRangeCeilingOnlyAtExtremeMaximumHasPositiveWidth()
     {
@@ -77,6 +81,7 @@ public class InspectorBoundaryTests
         Assert.True(range.Minimum < range.Maximum);
     }
 
+    /// <summary>Keep integer controls usable at coincident limits.</summary>
     [Fact]
     public void NumericRangeIntegerDegenerateAtExtremeBoundsHasPositiveWidth()
     {
@@ -86,6 +91,7 @@ public class InspectorBoundaryTests
         Assert.True(range.Minimum < range.Maximum);
     }
 
+    /// <summary>Validate both supported color text formats.</summary>
     [Fact]
     public void HexAndTextParsingRejectsInvalidAndNullInput()
     {
@@ -119,6 +125,7 @@ public class InspectorBoundaryTests
         Assert.Equal(1, spaced.A);
     }
 
+    /// <summary>Reject spaces inside color components.</summary>
     [Fact]
     public void HexParsingRejectsEmbeddedWhitespace()
     {
@@ -127,6 +134,7 @@ public class InspectorBoundaryTests
         Assert.False(InspectorColorMath.TryParseHex("# 12345", out _));
     }
 
+    /// <summary>Make invalid channel formatting predictable.</summary>
     [Fact]
     public void NonFiniteColorClampsAndFormatsDeterministically()
     {
@@ -148,6 +156,7 @@ public class InspectorBoundaryTests
         Assert.Equal("#0040FF00", InspectorColorMath.FormatHex(mixed));
     }
 
+    /// <summary>Prevent invalid channels from corrupting wheel geometry.</summary>
     [Fact]
     public void ColorToWheelWithNonFiniteChannelsStaysFinite()
     {
@@ -167,6 +176,7 @@ public class InspectorBoundaryTests
         }
     }
 
+    /// <summary>Return bounded channels for invalid wheel input.</summary>
     [Fact]
     public void WheelToColorWithNonFiniteParametersStaysFiniteAndInRange()
     {
@@ -192,6 +202,7 @@ public class InspectorBoundaryTests
         }
     }
 
+    /// <summary>Limit saturation to the wheel disk.</summary>
     [Fact]
     public void WheelRadiusIsClampedToUnitInterval()
     {
@@ -206,6 +217,7 @@ public class InspectorBoundaryTests
         Assert.Equal(0, green.B, 10);
     }
 
+    /// <summary>Center the control when its geometry is invalid.</summary>
     [Fact]
     public void InvalidGeometryReturnsNeutralPosition()
     {
@@ -228,6 +240,7 @@ public class InspectorBoundaryTests
         }
     }
 
+    /// <summary>Prevent invalid pointer values from escaping conversion.</summary>
     [Fact]
     public void PointToWheelWithNonFiniteCoordinatesStaysFinite()
     {
@@ -247,6 +260,7 @@ public class InspectorBoundaryTests
         }
     }
 
+    /// <summary>Check the primary colors at sector anchors.</summary>
     [Theory]
     [InlineData(0, 1, 0, 0)]
     [InlineData(30, 1, .5, 0)]
@@ -277,6 +291,7 @@ public class InspectorBoundaryTests
         Assert.Equal(1, color.A);
     }
 
+    /// <summary>Preserve boundary hues across conversion.</summary>
     [Fact]
     public void HueSectorBoundariesRoundTripThroughWheel()
     {
@@ -289,6 +304,7 @@ public class InspectorBoundaryTests
         }
     }
 
+    /// <summary>Require ordered limits and a usable finite increment.</summary>
     private static void AssertFiniteStepAndOrder(NumericSliderRange range)
     {
         Assert.True(double.IsFinite(range.Step));

@@ -3,6 +3,7 @@ using Xunit;
 
 public class ParameterPreviewTests
 {
+    /// <summary>Coalesce preview requests and verify the latest target after rendering.</summary>
     [Fact]
     public async Task KeepsLatestWhileRenderingAndRechecksReplacement()
     {
@@ -29,6 +30,7 @@ public class ParameterPreviewTests
         Assert.Null(queue.Close(true));
     }
 
+    /// <summary>Prevent delayed callbacks from mutating a finished gesture.</summary>
     [Theory]
     [InlineData(true, "3")]
     [InlineData(false, null)]

@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.RemoveLibraryView"
+        x:DataType="v:DialogHeading" Title="{Binding Title}"
+        Width="460" MaxHeight="480" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <ScrollViewer x:Name="Scroller">
+    <StackPanel x:Name="Fields" Margin="16" Spacing="12">
+      <TextBlock x:Name="Message3" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Message4" TextWrapping="Wrap"/>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

@@ -11,6 +11,8 @@ internal sealed partial class Viewer
     private Upcoming? tail;
     internal int PeakLookahead { get; private set; }
 
+    /// <summary>Start lookahead only for the active image view when shared rendering is eligible
+    /// again.</summary>
     internal void PrimePlayback(ProjectDocument project, ulong id)
     {
         PeakLookahead = 0;
@@ -19,17 +21,22 @@ internal sealed partial class Viewer
             QueueUpcoming(project, id);
     }
 
+    /// <summary>Detach the tail before cancelling work so an old refill cannot extend the next playback
+    /// run.</summary>
     private void DiscardUpcoming()
     {
         tail = null;
         while (upcoming.TryDequeue(out var stale)) Retire(stale);
     }
 
+    /// <summary>Cancel a speculative request without waiting for the native renderer on the
+    /// dispatcher.</summary>
     private static void Retire(Upcoming stale)
     {
         stale.Cancel.Cancel();
         _ = ReleaseAsync(stale);
 
+        // Release even a late successful external image since nobody will display this result.
         static async Task ReleaseAsync(Upcoming stale)
         {
             try { (await stale.Work.ConfigureAwait(false)).External?.Dispose(); }
@@ -38,9 +45,13 @@ internal sealed partial class Viewer
         }
     }
 
+    /// <summary>Consume the exact position and revision requested by the playback clock, falling back to
+    /// demand rendering on a miss.</summary>
     private async Task<DisplayFrame> PlaybackFrame(ProjectDocument project, ulong id, Rational time, CancellationToken token)
     {
         // A late tick may skip one frame but still hit the next queued frame.
+        // The audio clock can skip several frames between draws. Retire each skipped
+        // request so late GPU images are released even when they never reach the viewer.
         while (upcoming.TryPeek(out var skipped) && skipped.Position < position)
             Retire(upcoming.Dequeue());
         if (!upcoming.TryPeek(out var next) || next.Position != position || next.Revision != project.Revision)
@@ -55,6 +66,8 @@ internal sealed partial class Viewer
             return await next.Work;
     }
 
+    /// <summary>Append one shared frame at a time within the memory budget and exclusive audio
+    /// range.</summary>
     private void QueueUpcoming(ProjectDocument project, ulong id)
     {
         // Serial decode preserves codec order. Never enqueue a second worker
@@ -79,6 +92,8 @@ internal sealed partial class Viewer
         }
         catch (Exception) { cancel.Dispose(); }
 
+        // Continue only from the same queue tail. A seek can recreate the same position with a different
+        // request.
         async Task Refill(Upcoming item)
         {
             try { await item.Work; }

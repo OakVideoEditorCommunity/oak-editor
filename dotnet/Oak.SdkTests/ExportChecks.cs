@@ -4,6 +4,7 @@ internal static class ExportChecks
 {
     private sealed class CancelOnProgress(CancellationTokenSource cancel) : IProgress<double>
     {
+        /// <summary>Track progress during the export check.</summary>
         public void Report(double value)
         {
             if (value is not (>= 0 and <= 1)) throw new Exception("Export progress");
@@ -11,6 +12,7 @@ internal static class ExportChecks
         }
     }
 
+    /// <summary>Generate a graded test signal.</summary>
     internal static void Ramp(string source, string destination)
     {
         try
@@ -25,6 +27,7 @@ internal static class ExportChecks
         finally { if (!EngineLifetime.Shutdown()) throw new Exception("Shutdown after ramp"); }
     }
 
+    /// <summary>Exercise encoding and rendering for export.</summary>
     internal static void Run(string source, string destination, string? proxyFixture)
     {
         try
@@ -42,6 +45,7 @@ internal static class ExportChecks
             session.SelectSequence(sequence);
             session.PlaceLinked(footage.Id, 0, 30);
             session.PlaceTitle(sequence, null, 20, 25, "Oak title");
+            // Require the expected export outcome.
             void Expect<T>(Action test) where T : Exception
             {
                 try { test(); }
@@ -106,6 +110,7 @@ internal static class ExportChecks
                         !Path.GetFullPath(proxy.Path).StartsWith(cache.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                         throw new Exception("Missing private proxy");
                     File.Copy(proxyFixture, proxy.Path, true);
+                    // Verify that the preview contains the expected blue frame.
                     void CheckBluePreview()
                     {
                         var frame = session.RenderAsync(sequence, new(1, 30), 640, 360).GetAwaiter().GetResult();

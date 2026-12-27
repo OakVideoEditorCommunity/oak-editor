@@ -6,6 +6,7 @@ public sealed record SidechainChoice(ulong? Id, string Label, bool Available);
 
 public static class SidechainOptions
 {
+    /// <summary>Construct sidechain choices relative to the processor’s track.</summary>
     public static SidechainChoice[] Create(IEnumerable<SidechainTrackOption> tracks, ulong ownTrack, ulong? selected,
         string automaticLabel, string unavailableLabel)
     {
@@ -26,5 +27,6 @@ public static class SidechainOptions
 
 public sealed partial class ProjectDocument
 {
+    /// <summary>Query eligible sources for a clip chain.</summary>
     public IReadOnlyList<SidechainTrackOption> SidechainTracks(AudioChain chain) => session.SidechainTracks(chain);
 }

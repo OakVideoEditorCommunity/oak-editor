@@ -5,10 +5,12 @@ namespace Oak.UnitTests;
 
 public sealed class MaskHandleTests
 {
+    /// <summary>Build a vertex parameter set.</summary>
     private static Dictionary<string, string> Values(params string[] points) =>
         points.Select((p, i) => (Key: $"points_in[{i}]", Value: p))
             .ToDictionary(x => x.Key, x => x.Value);
 
+    /// <summary>Map centered mask points to screen space.</summary>
     [Fact]
     public void VerticesUseCentreOriginWithUpwardY()
     {
@@ -22,6 +24,7 @@ public sealed class MaskHandleTests
         Assert.Equal((130d, 50d), h.Points[3]);
     }
 
+    /// <summary>Convert pointer Y when dragging any vertex.</summary>
     [Fact]
     public void DragMovesArbitraryVertexAndFlipsScreenY()
     {
@@ -39,6 +42,7 @@ public sealed class MaskHandleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => h.Drag(0, double.NaN, 0));
     }
 
+    /// <summary>Stop at the first missing point or native vertex limit.</summary>
     [Fact]
     public void VerticesAreContiguousAndCappedAtSixtyFour()
     {
@@ -55,6 +59,7 @@ public sealed class MaskHandleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => h.Drag(64, 1, 1));
     }
 
+    /// <summary>Require a drawable shape before exposing handles.</summary>
     [Fact]
     public void TooFewVerticesYieldNoHandles()
     {
@@ -63,6 +68,7 @@ public sealed class MaskHandleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => h.Drag(0, 1, 1));
     }
 
+    /// <summary>Recover missing geometry at the center.</summary>
     [Fact]
     public void MalformedCoordinateFallsBackToOrigin()
     {

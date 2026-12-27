@@ -10,18 +10,23 @@ internal sealed class PropertyDetails : StackPanel
 {
     internal sealed record ResolutionPreset(string Label, int Width, int Height)
     {
+        /// <summary>Show the resolution preset label in the picker.</summary>
         public override string ToString() => Label;
     }
 
     internal sealed record FrameRatePreset(string Label, Rational Rate)
     {
+        /// <summary>Show the frame rate preset label in the picker.</summary>
         public override string ToString() => Label;
     }
 
+    /// <summary>Build the properties view for the selected project item.</summary>
     internal PropertyDetails() => Spacing = 8;
 
+    /// <summary>Resolve a property caption.</summary>
     internal static string Text(string zh, string en) => Labels.Chinese ? zh : en;
 
+    /// <summary>Start a group of related metadata.</summary>
     internal void Section(string title) => Children.Add(new TextBlock
     {
         Text = title,
@@ -29,6 +34,7 @@ internal sealed class PropertyDetails : StackPanel
         Margin = new Thickness(0, Children.Count == 0 ? 0 : 8, 0, 0)
     });
 
+    /// <summary>Arrange one value beside its label.</summary>
     internal void Entry(string title) => Children.Add(new SelectableTextBlock
     {
         Text = title,
@@ -37,6 +43,7 @@ internal sealed class PropertyDetails : StackPanel
         Margin = new Thickness(0, 4, 0, 0)
     });
 
+    /// <summary>Format an individual property for display.</summary>
     internal void Detail(string label, string value)
     {
         var name = new TextBlock
@@ -55,8 +62,10 @@ internal sealed class PropertyDetails : StackPanel
         Children.Add(row);
     }
 
+    /// <summary>Reduce image dimensions to an aspect ratio.</summary>
     internal static string Aspect(int width, int height)
     {
+        // Find the common divisor for aspect ratio reduction.
         static long Gcd(long a, long b)
         {
             while (b != 0) (a, b) = (b, a % b);
@@ -68,6 +77,7 @@ internal sealed class PropertyDetails : StackPanel
         return FormattableString.Invariant($"{ratio} ({value:0.####})");
     }
 
+    /// <summary>Display the rational frame rate and its decimal equivalent.</summary>
     internal static string Fps(Rational rate)
     {
         if (rate.Denominator == 1)
@@ -76,8 +86,10 @@ internal sealed class PropertyDetails : StackPanel
         return FormattableString.Invariant($"{rate.Numerator}/{rate.Denominator} fps ({value:0.###})");
     }
 
+    /// <summary>Describe the working color space.</summary>
     private static string WorkingSpace(string value) => value == "acescg" ? "ACEScg" : value;
 
+    /// <summary>Resolve a gamut identifier for display.</summary>
     private static string Gamut(string value) => value switch
     {
         "srgb" => "sRGB",
@@ -86,6 +98,7 @@ internal sealed class PropertyDetails : StackPanel
         _ => value
     };
 
+    /// <summary>Describe the transfer function.</summary>
     private static string Transfer(string value) => value switch
     {
         "srgb" => "sRGB",
@@ -95,6 +108,7 @@ internal sealed class PropertyDetails : StackPanel
         _ => value
     };
 
+    /// <summary>Present sequence dimensions, timing and color metadata.</summary>
     internal void AddSequence(Sequence sequence, long frames, IReadOnlyList<TimelineTrack> tracks,
         Captions captions, ProjectSettings? colour = null)
     {
@@ -125,6 +139,7 @@ internal sealed class PropertyDetails : StackPanel
             Detail(Labels.Translate("ui.PropertyDetails.output_colour", "Output colour"), $"{Gamut(settings.Gamut)} · {Transfer(settings.Transfer)}");
     }
 
+    /// <summary>Present imported footage metadata.</summary>
     internal void AddSource(Footage source)
     {
         string name = Path.GetFileName(source.Path);
@@ -157,6 +172,7 @@ internal sealed class PropertyDetails : StackPanel
         if (source.HasAudio) Detail(Labels.Translate("ui.ExportDialogs.audio", "Audio"), Labels.Translate("ui.PropertyDetails.present", "Present"));
     }
 
+    /// <summary>List common raster sizes for sequence forms.</summary>
     internal static ResolutionPreset[] ResolutionPresets() =>
     [
         new(Labels.Translate("ui.ChannelDialog.custom", "Custom"), 0, 0),
@@ -171,6 +187,7 @@ internal sealed class PropertyDetails : StackPanel
         new("1080 × 1080 (Square)", 1080, 1080)
     ];
 
+    /// <summary>List supported preset rates without rounding their fractions.</summary>
     internal static FrameRatePreset[] FrameRatePresets()
     {
         Rational[] rates =
@@ -185,6 +202,7 @@ internal sealed class PropertyDetails : StackPanel
         return result;
     }
 
+    /// <summary>Match an exact raster to a preset index.</summary>
     internal static int ResolutionIndex(int width, int height)
     {
         var presets = ResolutionPresets();
@@ -193,6 +211,7 @@ internal sealed class PropertyDetails : StackPanel
         return 0;
     }
 
+    /// <summary>Match the current rate to a preset index.</summary>
     internal static int FrameRateIndex(Rational rate)
     {
         var presets = FrameRatePresets();

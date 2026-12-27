@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.StartupRecoveryView" Width="540" CanResize="False" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="24" Spacing="14">
+    <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock x:Name="Explanation" TextWrapping="Wrap"/>
+    <Border x:Name="Notes" CornerRadius="7" Padding="14">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="WorkerNote" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SafeModeNote" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="LogCaption" FontWeight="SemiBold"/>
+      <Border x:Name="LogBackground" CornerRadius="5" Padding="10,8">
+        <SelectableTextBlock Name="{x:Static v:DialogNames.LogDirectory}" TextWrapping="Wrap"/>
+      </Border>
+    </StackPanel>
+    <TextBlock Name="{x:Static v:DialogNames.StartupRecoveryError}" Foreground="Salmon" TextWrapping="Wrap" IsVisible="False"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="exit" IsCancel="True" MinWidth="72" Padding="12,7" HorizontalContentAlignment="Center"/>
+      <Button Name="{x:Static v:DialogNames.RestartWorker}" MinWidth="142" Padding="12,7" HorizontalContentAlignment="Center"/>
+      <Button Name="{x:Static v:DialogNames.RestartSafeMode}" IsDefault="True" MinWidth="156" Padding="12,7" HorizontalContentAlignment="Center" BorderThickness="0"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

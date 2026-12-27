@@ -3,6 +3,7 @@ using Xunit;
 
 public class InspectorControlMathTests
 {
+    /// <summary>Match wheel colors with Rust behavior.</summary>
     [Fact]
     public void WheelMappingMatchesRustReference()
     {
@@ -31,6 +32,7 @@ public class InspectorControlMathTests
         }
     }
 
+    /// <summary>Account for downward screen Y in pointer conversion.</summary>
     [Theory]
     [InlineData(63, 42, 0, .5)]
     [InlineData(42, 21, 90, .5)]
@@ -44,6 +46,7 @@ public class InspectorControlMathTests
         Assert.Equal(radius, position.Radius, 8);
     }
 
+    /// <summary>Preserve color through both input formats.</summary>
     [Fact]
     public void HexAndParameterTextRoundTrip()
     {
@@ -66,6 +69,7 @@ public class InspectorControlMathTests
         Assert.False(InspectorColorMath.TryParseColor("1 0 NaN 1", out _));
     }
 
+    /// <summary>Keep stepped edits inside their declared domain.</summary>
     [Fact]
     public void NumericRangesRespectBoundsAndKeepValuesOnGrid()
     {
@@ -103,6 +107,7 @@ public class InspectorControlMathTests
         Assert.Equal(wide.Maximum, ignored.Maximum);
     }
 
+    /// <summary>Use direct entry for radius parameters.</summary>
     [Theory]
     [InlineData("radius_in")]
     [InlineData("blur_radius_in")]
@@ -112,6 +117,7 @@ public class InspectorControlMathTests
         Assert.Null(InspectorNumericMath.SliderRange(fieldId, 10, 0, 100, false));
     }
 
+    /// <summary>Avoid building sliders from sentinel bounds.</summary>
     [Fact]
     public void SliderRangeOmitsEnormousSentinelRanges()
     {
@@ -121,6 +127,7 @@ public class InspectorControlMathTests
         Assert.Null(InspectorNumericMath.SliderRange("width_in", 0, 0, 1000001, false));
     }
 
+    /// <summary>Keep normal bounded controls draggable.</summary>
     [Fact]
     public void SliderRangeRetainsOrdinaryNumericFields()
     {
@@ -135,6 +142,7 @@ public class InspectorControlMathTests
         Assert.Null(InspectorNumericMath.SliderRange("width_in", 2, null, null, false));
     }
 
+    /// <summary>Respect native grading component order.</summary>
     [Theory]
     [InlineData("ocio_grading_primary_exposure")]
     [InlineData("ocio_grading_primary_offset")]
@@ -148,6 +156,7 @@ public class InspectorControlMathTests
         Assert.Equal(new[] { "Master", "Red", "Green", "Blue" }, InspectorNumericMath.ComponentLabels(id, 4, false));
     }
 
+    /// <summary>Preserve HDR headroom and plug-in-defined bounds.</summary>
     [Fact]
     public void GradingRangesRespectHdrAndPluginOwnership()
     {

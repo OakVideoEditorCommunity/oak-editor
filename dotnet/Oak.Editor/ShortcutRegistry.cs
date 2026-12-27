@@ -4,6 +4,7 @@ internal static partial class Shortcuts
 {
     internal sealed record Entry(string Id, string Translation, params string[] Keys)
     {
+        /// <summary>Display the localized command name with its identifier as fallback.</summary>
         public override string ToString() => Labels.Translate(Translation, Id);
     }
 
@@ -88,8 +89,8 @@ internal static partial class Shortcuts
         new("newproj", "menu.file.new_project", "secondary-n"),
         new("newseq", "menu.file.new_sequence", "secondary-shift-n"),
         new("openproj", "menu.file.open_project", "secondary-o"),
-        new("saveproj", "menu.file.export_project", "secondary-s"),
-        new("saveprojas", "menu.file.save_as", "secondary-shift-s"),
+        new("saveproj", "ui.Program.save", "secondary-s"),
+        new("saveprojas", "menu.file.export_project", "secondary-shift-s"),
         new("import", "menu.file.import_footage", "secondary-i"),
         new("export", "menu.file.export_media", "secondary-m"),
         new("undo", "menu.edit.undo", "secondary-z"),

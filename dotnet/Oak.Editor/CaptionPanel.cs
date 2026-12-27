@@ -37,12 +37,14 @@ internal sealed partial class Workspace
 
     // Resolve the overlap and the move in one immutable snapshot, so undo
     // also restores every cue shortened or split by the edit.
+    /// <summary>Apply a caption snapshot change through the document revision boundary.</summary>
     private void EditCues(ulong sequence, Captions before, Func<Captions, Captions> edit) => Try(() =>
     {
         if (selected?.Id != sequence) throw new InvalidOperationException(Labels.Select);
         Change(() => document.ReplaceCaptions(sequence, before, edit(before)));
     });
 
+    /// <summary>Commit pending cue input before navigating away.</summary>
     private void EnsureCueApplied()
     {
         if (originalCue is { } cue && (cueText.Text != cue.Text || cueStart.Text != cue.Start.ToString() ||
@@ -54,6 +56,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Leave the cue editor and clear its active target.</summary>
     private void CloseCue()
     {
         originalCue = null;
@@ -68,6 +71,7 @@ internal sealed partial class Workspace
         SelectCaptionTrack();
     }
 
+    /// <summary>Choose the destination track for the shared caption form.</summary>
     private void SelectCaptionTrack()
     {
         if (captionTrack.SelectedItem is not ComboBoxItem { Tag: Guid id })
@@ -91,6 +95,7 @@ internal sealed partial class Workspace
         captionSubmit = captionInsertButtons.GetValueOrDefault(id);
     }
 
+    /// <summary>Route the form to insertion or revision of the active cue.</summary>
     private void SubmitCaptionForm()
     {
         if (captionSubmit is not { IsEnabled: true, IsVisible: true } submit ||
@@ -98,6 +103,7 @@ internal sealed partial class Workspace
         submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    /// <summary>Populate the editor with one cue’s timing and text.</summary>
     private void OpenCaption(Guid id)
     {
         if (selected is not { } seq) return;
@@ -123,6 +129,7 @@ internal sealed partial class Workspace
         cueText.Text = cue.Text;
         cueStart.Text = cue.Start.ToString();
         cueLength.Text = (cue.End - cue.Start).ToString();
+        // Apply the current cue fields against their captured snapshot.
         void Commit(Captions next, bool updating = false)
         {
             if (selected?.Id != seq.Id) throw new InvalidOperationException(Labels.Select);
@@ -157,6 +164,7 @@ internal sealed partial class Workspace
         cueText.Focus();
     }
 
+    /// <summary>Build the shared input for adding and editing cues.</summary>
     private static (long Start, long End, string Text) CaptionInput(Sequence seq, CaptionField first, CaptionField duration, TextBox value)
     {
         if (!long.TryParse(first.Text, out long start) || start < 0 ||
@@ -168,6 +176,7 @@ internal sealed partial class Workspace
         return (start, start + length, value.Text);
     }
 
+    /// <summary>Assemble subtitle track controls and the shared editing form.</summary>
     private Control BuildCaptions()
     {
         captionTiming = new(() => sequenceViewer.Position, "caption");
@@ -202,6 +211,7 @@ internal sealed partial class Workspace
         });
     }
 
+    /// <summary>Create a subtitle track for the active sequence.</summary>
     private void AddCaptionTrack()
     {
         if (selected is not { } seq) return;
@@ -217,6 +227,7 @@ internal sealed partial class Workspace
     private sealed record LayoutDraft(int Anchor, int Alignment, string[] Fields);
     private readonly Dictionary<Guid, Func<LayoutDraft?>> layoutReaders = [];
 
+    /// <summary>Apply pending layout edits before replacing the inspector state.</summary>
     private void EnsureLayoutApplied()
     {
         var pending = layoutReaders.FirstOrDefault(pair => pair.Value() != null);
@@ -226,6 +237,7 @@ internal sealed partial class Workspace
         throw new InvalidOperationException(Labels.PendingLayout);
     }
 
+    /// <summary>Refresh the subtitle panel from the selected sequence.</summary>
     private void FillCaptions(Sequence? sequence, Captions? captions)
     {
         exportSubtitleMenu.Items.Clear();
@@ -256,6 +268,7 @@ internal sealed partial class Workspace
         {
             int index = i;
             var track = captions.Tracks[i];
+            // Reject a layout edit if a different sequence became active.
             void Commit(Captions next)
             {
                 if (selected?.Id != seq.Id) throw new InvalidOperationException(Labels.Select);
@@ -302,6 +315,7 @@ internal sealed partial class Workspace
                 }
             };
             var defaults = boxes.Select(b => b.Text ?? "").ToArray();
+            // Restore alignment and position controls from the selected track.
             void Populate(int a, int align, string[] inputs)
             {
                 anchor.SelectedIndex = a;
@@ -322,6 +336,7 @@ internal sealed partial class Workspace
             var discard = ActionButton(Labels.Discard, () => Populate(track.Anchor, position.Alignment, defaults));
             var move = ActionButton(Labels.ApplyPosition, () =>
             {
+                // Parse a layout component using the editor’s numeric conventions.
                 double Read(int n) => double.Parse(boxes[n].Text ?? "", NumberStyles.Float, CultureInfo.InvariantCulture);
                 var next = captions.Position(index, anchor.SelectedIndex,
                     new(alignment.SelectedIndex, Read(0), Read(1), Read(2), Read(3), Read(4)));
@@ -377,6 +392,7 @@ internal sealed partial class Workspace
         SelectCaptionTrack();
     }
 
+    /// <summary>Transfer caption data with an optional approved replacement.</summary>
     private async Task TransferCaptions(string path, Guid? trackId, ExportReplacement? replacement)
     {
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -386,6 +402,7 @@ internal sealed partial class Workspace
         finally { copying = null; }
     }
 
+    /// <summary>Carry out the selected subtitle transfer under cancellation.</summary>
     private async Task TransferCaptions(string path, Guid? trackId, CancellationTokenSource request, ExportReplacement? replacement)
     {
         var cancellation = request.Token;

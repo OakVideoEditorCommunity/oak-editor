@@ -12,42 +12,39 @@ internal sealed partial class Workspace
     internal sealed record NewProjectSetup(string Name, string SequenceName, int Width, int Height,
         Rational FrameRate, bool Interlaced);
 
+    /// <summary>Collect initial project and sequence settings.</summary>
     private Task<NewProjectSetup?> ShowNewProjectDialog(LibraryTarget target)
     {
-        var dialog = new Window
+        var dialog = new Oak.Views.NewProjectView
         {
-            Title = Labels.NewProject, Width = 460, MinWidth = 430, SizeToContent = SizeToContent.Height,
-            Background = Panels.Surface, WindowStartupLocation = WindowStartupLocation.CenterOwner
+            DataContext = new Oak.Views.FormatDialogModel(Labels.NewProject, Labels.Apply, Labels.Discard, false),
+            Background = Panels.Surface, MaxHeight = Math.Max(320, Bounds.Height - 40)
         };
-        var name = new TextBox { Name = "project-name", Text = Labels.Translate("ui.NewProjectDialog.untitled_project", "Untitled project") };
-        // The library row is a sanitized, read-only display: remote locations
-        // and credential-bearing strings never reveal secrets.
+        var name = dialog.ProjectInput;
+        name.Text = Labels.Translate("ui.NewProjectDialog.untitled_project", "Untitled project");
+        // Never expose credentials in the read-only library summary.
         string display = SafeLibraryDisplay(target.Path);
-        var libraryName = new TextBox
-        {
-            Name = "library", IsReadOnly = true,
-            Text = target.Remote ? Labels.Translate("ui.NewProjectDialog.remote_library", "Remote library")
-                : display.Length == 0 ? Labels.Translate("ui.NewProjectDialog.active_library", "Active library") : Path.GetFileName(display)
-        };
+        var libraryName = dialog.LibraryInput;
+        libraryName.Text = target.Remote ? Labels.Translate("ui.NewProjectDialog.remote_library", "Remote library")
+            : display.Length == 0 ? Labels.Translate("ui.NewProjectDialog.active_library", "Active library") : Path.GetFileName(display);
         ToolTip.SetTip(libraryName, display);
-        var sequenceName = new TextBox { Name = "sequence-name", Text = Labels.SequenceName };
-        var width = new TextBox { Name = "width", Text = "1920", Width = 86 };
-        var height = new TextBox { Name = "height", Text = "1080", Width = 86 };
-        var numerator = new TextBox { Name = "numerator", Text = "30", Width = 90 };
-        var denominator = new TextBox { Name = "denominator", Text = "1", Width = 80 };
-        var resolutionPreset = new ComboBox
-        {
-            ItemsSource = PropertyDetails.ResolutionPresets(),
-            SelectedIndex = PropertyDetails.ResolutionIndex(1920, 1080),
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var frameRatePreset = new ComboBox
-        {
-            ItemsSource = PropertyDetails.FrameRatePresets(),
-            SelectedIndex = PropertyDetails.FrameRateIndex(new Rational(30, 1)),
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var interlaced = new CheckBox { Content = Labels.Interlaced };
+        var sequenceName = dialog.SequenceInput;
+        sequenceName.Text = Labels.SequenceName;
+        var width = dialog.WidthInput;
+        width.Text = "1920";
+        var height = dialog.HeightInput;
+        height.Text = "1080";
+        var numerator = dialog.NumeratorInput;
+        numerator.Text = "30";
+        var denominator = dialog.DenominatorInput;
+        denominator.Text = "1";
+        var resolutionPreset = dialog.ResolutionInput;
+        resolutionPreset.ItemsSource = PropertyDetails.ResolutionPresets();
+        resolutionPreset.SelectedIndex = PropertyDetails.ResolutionIndex(1920, 1080);
+        var frameRatePreset = dialog.RateInput;
+        frameRatePreset.ItemsSource = PropertyDetails.FrameRatePresets();
+        frameRatePreset.SelectedIndex = PropertyDetails.FrameRateIndex(new Rational(30, 1));
+        var interlaced = dialog.Interlace;
         // Keep the numeric fields and presets consistent, mirroring the inspector.
         bool updating = false;
         resolutionPreset.SelectionChanged += (_, _) =>
@@ -78,6 +75,7 @@ internal sealed partial class Workspace
         height.TextChanging += (_, _) => MatchResolutionPreset();
         numerator.TextChanging += (_, _) => MatchFrameRatePreset();
         denominator.TextChanging += (_, _) => MatchFrameRatePreset();
+        // Match dimensions to a preset without recursively firing updates.
         void MatchResolutionPreset()
         {
             if (updating) return;
@@ -89,6 +87,7 @@ internal sealed partial class Workspace
             }
             finally { updating = false; }
         }
+        // Match the rational frame rate to its preset.
         void MatchFrameRatePreset()
         {
             if (updating) return;
@@ -101,38 +100,9 @@ internal sealed partial class Workspace
             catch (ArgumentOutOfRangeException) { frameRatePreset.SelectedIndex = 0; }
             finally { updating = false; }
         }
-        TextBlock Section(string text) => new()
-        {
-            Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0)
-        };
-        var error = new TextBlock { Foreground = Brushes.Orange, TextWrapping = TextWrapping.Wrap };
-        var ok = new Button { Content = Labels.Apply, IsDefault = true };
-        var cancel = new Button { Content = Labels.Discard, IsCancel = true };
-        var buttons = Row(ok, cancel);
-        buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        var content = new StackPanel
-        {
-            Margin = new Thickness(18), Spacing = 10, Children =
-            {
-                Field(Labels.Translate("manager.new.project_name", Local("工程名称", "Project name")), name),
-                Field(Labels.Translate("ui.NewProjectDialog.library", "Library"), libraryName),
-                Section(Labels.Translate("ui.NewProjectDialog.initial_sequence", "Initial sequence")),
-                Field(Labels.Translate("manager.new.sequence_name", Local("序列名称", "Sequence name")), sequenceName),
-                Field(Labels.Translate("ui.NewProjectDialog.resolution_preset", "Resolution preset"), resolutionPreset),
-                Row(Field(Labels.Width, width), Field(Labels.Height, height)),
-                Field(Labels.Translate("ui.NewProjectDialog.frame_rate_preset", "Frame rate preset"), frameRatePreset),
-                Row(Field(Labels.Numerator, numerator), Field(Labels.Denominator, denominator)),
-                interlaced
-            }
-        };
-        content.Children.Add(new TextBlock
-            {
-                Text = $"{Labels.Translate("ui.NewProjectDialog.working_space", "Working space")} · ACEScg", Opacity = .75
-            });
-        content.Children.Add(error);
-        content.Children.Add(buttons);
-        dialog.MaxHeight = Math.Max(320, Bounds.Height - 40);
-        dialog.Content = new ScrollViewer { Content = content };
+        var error = dialog.ErrorMessage;
+        var ok = dialog.Confirm;
+        var cancel = dialog.Dismiss;
         cancel.Click += (_, _) => dialog.Close(null);
         ok.Click += (_, _) =>
         {
@@ -159,6 +129,7 @@ internal sealed partial class Workspace
     // Seed the initial sequence chosen in the dialog. Runs only while the row
     // created above is still the open, leased document, so the edit lands in
     // the new project; a replaced or busy row is left untouched.
+    /// <summary>Apply the initial settings to the new project.</summary>
     private async Task ApplyNewProjectSetup(string id, NewProjectSetup setup)
     {
         if (document == null || !HasWriterLease || liveRevision.Uuid != id || windowClosed) return;

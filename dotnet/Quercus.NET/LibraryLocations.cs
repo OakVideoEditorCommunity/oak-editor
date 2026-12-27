@@ -4,13 +4,16 @@ public sealed unsafe partial class EditorSession
 {
     // Run in an isolated helper. Importing Rust's persistent configuration into
     // the interactive process could enable write-through on working copies.
+    /// <summary>Resolve the configured project library and separately indicate default selection.</summary>
     public static string? ConfiguredLibrary(out bool useDefault)
     {
         useDefault = false;
         if (Native.core_config_load() == 0) throw new IOException("Cannot load library configuration");
+        // Read a UTF-8 configuration value from the storage section.
         static string Read(string name)
         {
             var bytes = Utf8.GetBytes(name);
+            // Pin the key and section only for the native configuration lookup.
             int Config(byte* buffer, nuint size)
             {
                 fixed (byte* key = bytes, group = "Storage"u8)

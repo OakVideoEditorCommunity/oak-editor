@@ -4,6 +4,7 @@ namespace Quercus;
 /// slider. Neither bounds nor formatting change values while opening a project.</summary>
 public readonly record struct ParameterLimits(double Minimum, double Maximum, double Low, double High)
 {
+    /// <summary>Apply built-in bounds by effect and input ID without overriding plug-in metadata.</summary>
     public static ParameterLimits? For(string type, string id)
     {
         // OFX identifiers belong to the plug-in even when they happen to match

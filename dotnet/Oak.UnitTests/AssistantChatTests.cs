@@ -7,6 +7,7 @@ namespace Oak.UnitTests;
 
 public class AssistantChatTests
 {
+    /// <summary>Allow queuing a nonempty draft during generation.</summary>
     [Fact]
     public void Send_guard_needs_key_and_draft_but_not_an_idle_run()
     {
@@ -15,6 +16,7 @@ public class AssistantChatTests
         Assert.False(AssistantChat.CanSend(true, false));
     }
 
+    /// <summary>Preserve multiline input and modal confirmation shortcuts.</summary>
     [Fact]
     public void Enter_sends_only_plain_enter_outside_a_confirm()
     {
@@ -24,6 +26,7 @@ public class AssistantChatTests
         Assert.False(AssistantChat.EnterSends("enter", false, true));
     }
 
+    /// <summary>Ignore stale callbacks without cancelling the current run.</summary>
     [Fact]
     public void Generation_guard_retires_only_superseded_runs()
     {
@@ -31,6 +34,7 @@ public class AssistantChatTests
         Assert.True(AssistantChat.GenerationStale(4, 3));
     }
 
+    /// <summary>Keep errors visible even with queued work.</summary>
     [Fact]
     public void Strip_precedence_is_error_then_queue_then_busy()
     {
@@ -42,6 +46,7 @@ public class AssistantChatTests
         Assert.Null(AssistantChat.ComposeStatus(null, null, null, false, "Thinking", null));
     }
 
+    /// <summary>Distinguish explicit cancellation from transport and service failures.</summary>
     [Fact]
     public void Classify_distinguishes_stop_from_timeout_and_network_from_api()
     {
@@ -57,6 +62,7 @@ public class AssistantChatTests
             AssistantChat.Classify(new HttpRequestException("HTTP 503"), false).Kind);
     }
 
+    /// <summary>Map protocol failures to actionable UI categories.</summary>
     [Fact]
     public void Classify_maps_tool_and_response_failures()
     {
@@ -77,6 +83,7 @@ public class AssistantChatTests
         Assert.Equal(AssistantFailureKind.Unknown, AssistantChat.Classify(new Exception("boom"), false).Kind);
     }
 
+    /// <summary>Bound provider details shown in the status strip.</summary>
     [Fact]
     public void Classify_caps_unbounded_error_detail()
     {

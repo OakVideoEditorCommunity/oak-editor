@@ -6,6 +6,7 @@ using Quercus;
 /// handoff. Excludes the compositor, audio clock and presentation.</summary>
 internal static class PreviewBenchmark
 {
+    /// <summary>Measure preview performance with the supplied footage.</summary>
     public static void Run(params string[] paths)
     {
         const int warmup = 8, samples = 48, block = warmup + samples;
@@ -78,10 +79,12 @@ internal static class PreviewBenchmark
         }
     }
 
+    /// <summary>Identify UHD inputs for the benchmark.</summary>
     private static bool Is4K(int width, int height) =>
         (width == 3840 && height == 2160) || (width == 2160 && height == 3840) ||
         (width == 4096 && height == 2160) || (width == 2160 && height == 4096);
 
+    /// <summary>Compare frame rates by wide cross multiplication.</summary>
     private static bool SameRate(Footage a, Footage b) =>
         (Int128)a.Rate.Numerator * b.Rate.Denominator ==
         (Int128)b.Rate.Numerator * a.Rate.Denominator;

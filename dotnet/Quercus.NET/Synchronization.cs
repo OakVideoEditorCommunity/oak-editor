@@ -9,8 +9,10 @@ public readonly record struct SyncPosition(ulong Clip, Rational Start, double Sp
 
 public static unsafe class Synchronization
 {
+    /// <summary>Express rational alignment boundaries in seconds.</summary>
     private static double Seconds(Rational value) => (double)value.Numerator / value.Denominator;
 
+    /// <summary>Derive camera offsets relative to the available source timecodes.</summary>
     public static double[] CameraTimecodes(Rational[] codes)
     {
         if (codes.Length < 2 || codes.Any(c => c.Denominator <= 0))
@@ -20,6 +22,7 @@ public static unsafe class Synchronization
         return times.Select(t => t - earliest).ToArray();
     }
 
+    /// <summary>Align camera recordings by their audio envelopes.</summary>
     public static double[] CameraAudio(Footage[] items, CancellationToken cancel,
         int[]? streams = null, IProgress<(int Index, bool Done)>? progress = null)
     {
@@ -27,6 +30,7 @@ public static unsafe class Synchronization
             throw new ArgumentException("Invalid camera selection");
         // Match inspects at most 14,400 windows of 50 ms. Do not demux hours of
         // interleaved video beyond that prefix, even for a single mono stream.
+        // Read the chosen stream for a specific camera.
         double[] Read(int index, int ordinal)
         {
             var item = items[index];
@@ -36,6 +40,8 @@ public static unsafe class Synchronization
         return AlignCameras(items, streams, Read, cancel, progress);
     }
 
+    /// <summary>Propagate offsets through matching camera pairs so indirect overlap can establish
+    /// synchronization.</summary>
     internal static double[] AlignCameras(Footage[] items, int[]? streams, Func<int, int, double[]> read,
         CancellationToken cancel, IProgress<(int Index, bool Done)>? progress)
     {
@@ -43,6 +49,7 @@ public static unsafe class Synchronization
         // share a good signal even when one cannot hear the first camera.
         var positions = new double[items.Length];
         var cache = new Dictionary<(int, int), double[]?>();
+        // Offer each available stream of a camera as a possible match.
         IEnumerable<double[]> Signals(int index)
         {
             for (int track = 0; track < (streams?[index] ?? 1); track++)
@@ -64,6 +71,7 @@ public static unsafe class Synchronization
             }
         }
 
+        // Try candidate signals against an already aligned reference.
         bool TryPair(int reference, int candidate)
         {
             foreach (var next in Signals(candidate))
@@ -83,6 +91,7 @@ public static unsafe class Synchronization
             return false;
         }
 
+        // Identify the unmatched recording by filename rather than its full path.
         InvalidDataException Missing(int i) => new(Path.GetFileName(items[i].Path));
         cancel.ThrowIfCancellationRequested();
         progress?.Report((0, false));
@@ -108,11 +117,13 @@ public static unsafe class Synchronization
         return positions.Select(t => t - earliest).ToArray();
     }
 
+    /// <summary>Align clips with usable source timecode and account for media in points.</summary>
     public static SyncPosition[] SourceTimes(IReadOnlyList<SyncWindow> clips)
     {
         var available = clips.Where(c => c.Timecode != null).ToArray();
         if (available.Length < 2) throw new InvalidOperationException("Select at least two clips with source timecode");
         var anchor = available.MinBy(c => Seconds(c.Start)).Start;
+        // Pass the embedded start time and trimmed media offset together.
         static SourceClip Source(SyncWindow c) => new()
             { source_start_time = c.Timecode!.Value, media_in = c.MediaIn, has_source_start_time = 1 };
         var reference = Source(available.MinBy(c => Seconds(c.Timecode!.Value) + Seconds(c.MediaIn)));
@@ -129,6 +140,7 @@ public static unsafe class Synchronization
 
     // Resample cached peaks into 50 ms windows. A common virtual sample
     // rate makes offsets comparable across 44.1 kHz and 48 kHz sources.
+    /// <summary>Extract a timing envelope over the usable waveform window.</summary>
     internal static double[] Envelope(AudioSource source, Waveform wave, CancellationToken cancel)
     {
         if (source.Reversed || source.Speed <= 0 || source.Duration <= 0)
@@ -143,6 +155,7 @@ public static unsafe class Synchronization
         return envelope;
     }
 
+    /// <summary>Estimate relative alignment against an anchor with optional speed correction.</summary>
     internal static SyncPosition Match(double[] first, double[] next, Rational anchor, ulong id, bool speed)
     {
         // With only two overlapping samples Pearson correlation can be
@@ -180,14 +193,18 @@ public static unsafe class Synchronization
         }
     }
 
+    /// <summary>Align the selected clips using audio evidence and cancellable waveform
+    /// extraction.</summary>
     public static SyncPosition[] Waveforms(IReadOnlyList<SyncWindow> clips, bool speed, CancellationToken cancel)
     {
         var available = clips.Where(c => c.Audio != null).OrderBy(c => Seconds(c.Start)).ToArray();
         if (available.Length < 2) throw new InvalidOperationException("Select at least two audio clips");
+        // Extract one waveform before slicing it to the requested source window.
         double[] Read(AudioSource source) => Envelope(source, Waveform.Extract(source.Path, cancel: cancel), cancel);
         return Align(available, Read, speed, cancel);
     }
 
+    /// <summary>Match available signals to the alignment reference while observing cancellation.</summary>
     internal static SyncPosition[] Align(SyncWindow[] available, Func<AudioSource, double[]> read,
         bool speed, CancellationToken cancel)
     {
@@ -211,8 +228,11 @@ public static unsafe class Synchronization
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Query the number of candidate audio streams for a source.</summary>
     public int AudioStreamCount(ulong id) => Native.footage_audio_stream_count(project, id);
 
+    /// <summary>Capture selected media ranges and the metadata required by the chosen sync
+    /// method.</summary>
     public SyncWindow[] SyncWindows(ulong sequence, ulong[] selection, SyncMethod method)
     {
         var tracks = Tracks(sequence);
@@ -232,6 +252,7 @@ public sealed unsafe partial class EditorSession
         return windows.ToArray();
     }
 
+    /// <summary>Apply the measured alignment in the target sequence’s frame domain.</summary>
     public void ApplySync(ulong sequence, IReadOnlyList<SyncPosition> positions)
     {
         ActivateSequence(sequence);

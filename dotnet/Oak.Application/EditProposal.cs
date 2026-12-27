@@ -12,10 +12,13 @@ public sealed record EditProposal(Sequence Sequence, TrackMedia Media, int Index
     public string? MarkerName { get; private init; }
     public const string Split = "timeline.split_clip";
 
+    /// <summary>Bind a proposed edit to concrete objects in the sequence before mutation.</summary>
     public static EditProposal Resolve(Sequence sequence, IReadOnlyList<TimelineTrack> tracks, string tool, JsonObject args,
         IReadOnlyList<EditProposal>? pending = null)
     {
+        // Keep proposal IDs independent of UI culture and JSON number precision.
         static string Key(ulong value) => value.ToString(CultureInfo.InvariantCulture);
+        // Report an invalid proposal without exposing the submitted payload.
         static InvalidDataException Invalid() => new("Invalid edit proposal");
         if (tool == Add)
         {
@@ -84,6 +87,7 @@ public sealed partial class ProjectDocument
 {
     public long Revision { get; private set; }
 
+    /// <summary>Reject an edit derived from a different document revision.</summary>
     public void ApplyProposal(EditProposal plan, long expectedRevision)
     {
         if (Revision != expectedRevision || !Sequences.Contains(plan.Sequence))

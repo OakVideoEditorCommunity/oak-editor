@@ -10,6 +10,8 @@ internal sealed partial class Viewer
     private (int Width, int Height)? proxySize;
     private int divisor = 1;
 
+    /// <summary>Discard queued frames before deriving the render raster from the proxy and display
+    /// divisor.</summary>
     private void ConfigureRaster()
     {
         DiscardUpcoming();
@@ -20,6 +22,7 @@ internal sealed partial class Viewer
         UpdatePlaneGeometry();
     }
 
+    /// <summary>Change preview resolution without carrying old-size frames across the switch.</summary>
     internal void ChangeProxy((int, int)? size)
     {
         proxySize = size;
@@ -28,6 +31,7 @@ internal sealed partial class Viewer
         Redraw();
     }
 
+    /// <summary>Build the mutually exclusive playback resolution choices.</summary>
     internal MenuItem ResolutionOptions()
     {
         var menu = new MenuItem();
@@ -49,6 +53,7 @@ internal sealed partial class Viewer
             };
             menu.Items.Add(item);
         }
+        // Reflect the active divisor when reopening the menu.
         void Sync()
         {
             menu.Header = Labels.Translate("viewer.context.playback_resolution", "Display Resolution");
@@ -60,6 +65,7 @@ internal sealed partial class Viewer
         return menu;
     }
 
+    /// <summary>Include presentation rate controls only for views that support them.</summary>
     private ContextMenu ResolutionMenu(bool presentationFps)
     {
         var menu = new ContextMenu { Items = { ResolutionOptions() } };
@@ -74,6 +80,7 @@ internal sealed partial class Workspace
     // proxy once per file revision, never as part of the playback loop.
     private readonly Dictionary<string, (long Stamp, long Length, int Width, int Height)> proxySizes = [];
 
+    /// <summary>Apply proxy selection to the source viewer.</summary>
     private (int, int)? SourceProxy(ulong id)
     {
         if (!preferences.UseProxyMedia || document.Proxy(id) is not { Enabled: true, State: ProxyState.Ready } info)
@@ -96,6 +103,7 @@ internal sealed partial class Workspace
 
     // A sequence always composites into its own raster. A mixed timeline
     // keeps one working size through cuts, transitions, graphics and caches.
+    /// <summary>Reconfigure sequence playback for the chosen proxy policy.</summary>
     private (int, int)? SequenceProxy(Sequence seq, IReadOnlyList<TimelineTrack> tracks)
     {
         if (!preferences.UseProxyMedia) return null;

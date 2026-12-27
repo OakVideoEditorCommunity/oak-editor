@@ -13,6 +13,7 @@ internal sealed partial class Viewer
     internal int EyedropperSnapshots { get; private set; }
     internal bool CanPrepareEyedropper => plane.IsEffectivelyVisible && hasVideo && document != null && Id.HasValue;
 
+    /// <summary>Obtain CPU pixels for sampling unless a later request supersedes this one.</summary>
     internal async Task<bool> PrepareEyedropper(CancellationToken cancel)
     {
         EndEyedropper();
@@ -47,6 +48,7 @@ internal sealed partial class Viewer
         return true;
     }
 
+    /// <summary>Enter color sampling mode for the displayed frame.</summary>
     internal bool BeginEyedropper()
     {
         var prepared = eyedropperPrepared;
@@ -60,6 +62,7 @@ internal sealed partial class Viewer
         return true;
     }
 
+    /// <summary>Map the pointer into the image before reading color.</summary>
     internal bool TryEyedropperColor(PointerEventArgs e, out RgbaColor color)
     {
         color = default;
@@ -75,6 +78,7 @@ internal sealed partial class Viewer
         return true;
     }
 
+    /// <summary>Cancel outstanding preparation and restore normal viewer input.</summary>
     internal void EndEyedropper()
     {
         eyedropperGeneration++;

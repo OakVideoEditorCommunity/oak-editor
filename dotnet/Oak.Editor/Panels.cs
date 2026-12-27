@@ -10,32 +10,57 @@ using Quercus;
 
 internal sealed partial class Panels : DockPanel
 {
-    private static readonly IBrush DarkSurface = Brush.Parse("#242424"), LightSurface = Brush.Parse("#ECECEC");
-    private static readonly IBrush DarkCanvas = Brush.Parse("#222222"), DarkHeader = Brush.Parse("#2E2E2E");
-    private static readonly IBrush DarkGraphCanvas = Brush.Parse("#191B1E");
-    private static readonly IBrush DarkControl = Brush.Parse("#333333"), LightControlHover = Brush.Parse("#DCDCDC");
-    private static readonly IBrush DarkControlHover = Brush.Parse("#3F3F3F"), LightControlPressed = Brush.Parse("#D0D0D0");
-    private static readonly IBrush DarkControlPressed = Brush.Parse("#4A4A4A"), LightControlDisabled = Brush.Parse("#E4E4E4");
-    private static readonly IBrush DarkControlDisabled = Brush.Parse("#2E2E2E"), LightControlDisabledText = Brush.Parse("#555555");
-    private static readonly IBrush DarkControlDisabledText = Brush.Parse("#A0A0A0");
-    private static readonly IBrush DarkSelection = Brush.Parse("#365376"), DarkRowSelection = Brush.Parse("#304458");
-    private static readonly IBrush DarkIcon = Brush.Parse("#85BDFF"), LightIcon = Brush.Parse("#175CA3");
-    private static readonly IBrush DarkTile = Brush.Parse("#151617"), LightMuted = Brush.Parse("#4A4A4A");
-    private static readonly IBrush DarkPrimary = Brush.Parse("#3570AD"), DarkPrimaryHover = Brush.Parse("#3D7DBE");
-    private static readonly IBrush DarkPrimaryPressed = Brush.Parse("#2D6095"), LightPrimaryHover = Brush.Parse("#3D84CF");
-    private static readonly IBrush LightPrimaryPressed = Brush.Parse("#2F75BD");
-    private static readonly IBrush DarkNodeCard = Brush.Parse("#30343A"), DarkNodeCardOff = Brush.Parse("#292C31");
-    private static readonly IBrush DarkNodeClip = Brush.Parse("#305673"), DarkNodeOff = Brush.Parse("#514853");
-    private static readonly IBrush DarkNodeEffect = Brush.Parse("#34564D"), DarkNodeSelected = Brush.Parse("#3B536B");
-    private static readonly IBrush DarkNodeOutput = Brush.Parse("#414850"), DarkNodeDisabled = Brush.Parse("#45464A");
-    private static readonly IBrush DarkNodeText = Brush.Parse("#D5D9DF"), LightNodeText = Brush.Parse("#222222");
-    private static readonly IBrush LightNodeClip = Brush.Parse("#D6E7F8"), LightNodeOff = Brush.Parse("#EADFEB");
-    private static readonly IBrush LightNodeEffect = Brush.Parse("#D4ECE1"), LightNodeSelected = Brush.Parse("#C7DDF5");
-    private static readonly IBrush LightNodeOutput = Brush.Parse("#E2E5E9"), LightNodeDisabled = Brush.Parse("#E6E6E6");
-    private static readonly IBrush DarkNodeBorder = Brush.Parse("#52645F"), DarkAudioEnabled = Brush.Parse("#83C5AE");
-    private static readonly IBrush DarkAudioBypassed = Brush.Parse("#B0A6A6"), DarkAudioMuted = Brush.Parse("#AAAEB5");
-    private static readonly IBrush LightAudioEnabled = Brush.Parse("#1C6B50"), LightAudioBypassed = Brush.Parse("#6B5A5A");
-    private static readonly IBrush LightAudioMuted = Brush.Parse("#555A61"), LightNodeBorder = Brush.Parse("#9FB3AD");
+    private static readonly Oak.Views.PanelPalette Palette = new();
+    private static readonly IBrush DarkSurface = (IBrush)Palette["DarkSurface"]!;
+    private static readonly IBrush LightSurface = (IBrush)Palette["LightSurface"]!;
+    private static readonly IBrush DarkCanvas = (IBrush)Palette["DarkCanvas"]!;
+    private static readonly IBrush DarkHeader = (IBrush)Palette["DarkHeader"]!;
+    private static readonly IBrush DarkGraphCanvas = (IBrush)Palette["DarkGraphCanvas"]!;
+    private static readonly IBrush DarkControl = (IBrush)Palette["DarkControl"]!;
+    private static readonly IBrush LightControlHover = (IBrush)Palette["LightControlHover"]!;
+    private static readonly IBrush DarkControlHover = (IBrush)Palette["DarkControlHover"]!;
+    private static readonly IBrush LightControlPressed = (IBrush)Palette["LightControlPressed"]!;
+    private static readonly IBrush DarkControlPressed = (IBrush)Palette["DarkControlPressed"]!;
+    private static readonly IBrush LightControlDisabled = (IBrush)Palette["LightControlDisabled"]!;
+    private static readonly IBrush DarkControlDisabled = (IBrush)Palette["DarkControlDisabled"]!;
+    private static readonly IBrush LightControlDisabledText = (IBrush)Palette["LightControlDisabledText"]!;
+    private static readonly IBrush DarkControlDisabledText = (IBrush)Palette["DarkControlDisabledText"]!;
+    private static readonly IBrush DarkSelection = (IBrush)Palette["DarkSelection"]!;
+    private static readonly IBrush DarkRowSelection = (IBrush)Palette["DarkRowSelection"]!;
+    private static readonly IBrush DarkIcon = (IBrush)Palette["DarkIcon"]!;
+    private static readonly IBrush LightIcon = (IBrush)Palette["LightIcon"]!;
+    private static readonly IBrush DarkTile = (IBrush)Palette["DarkTile"]!;
+    private static readonly IBrush LightMuted = (IBrush)Palette["LightMuted"]!;
+    private static readonly IBrush DarkPrimary = (IBrush)Palette["DarkPrimary"]!;
+    private static readonly IBrush DarkPrimaryHover = (IBrush)Palette["DarkPrimaryHover"]!;
+    private static readonly IBrush DarkPrimaryPressed = (IBrush)Palette["DarkPrimaryPressed"]!;
+    private static readonly IBrush LightPrimaryHover = (IBrush)Palette["LightPrimaryHover"]!;
+    private static readonly IBrush LightPrimaryPressed = (IBrush)Palette["LightPrimaryPressed"]!;
+    private static readonly IBrush DarkNodeCard = (IBrush)Palette["DarkNodeCard"]!;
+    private static readonly IBrush DarkNodeCardOff = (IBrush)Palette["DarkNodeCardOff"]!;
+    private static readonly IBrush DarkNodeClip = (IBrush)Palette["DarkNodeClip"]!;
+    private static readonly IBrush DarkNodeOff = (IBrush)Palette["DarkNodeOff"]!;
+    private static readonly IBrush DarkNodeEffect = (IBrush)Palette["DarkNodeEffect"]!;
+    private static readonly IBrush DarkNodeSelected = (IBrush)Palette["DarkNodeSelected"]!;
+    private static readonly IBrush DarkNodeOutput = (IBrush)Palette["DarkNodeOutput"]!;
+    private static readonly IBrush DarkNodeDisabled = (IBrush)Palette["DarkNodeDisabled"]!;
+    private static readonly IBrush DarkNodeText = (IBrush)Palette["DarkNodeText"]!;
+    private static readonly IBrush LightNodeText = (IBrush)Palette["LightNodeText"]!;
+    private static readonly IBrush LightNodeClip = (IBrush)Palette["LightNodeClip"]!;
+    private static readonly IBrush LightNodeOff = (IBrush)Palette["LightNodeOff"]!;
+    private static readonly IBrush LightNodeEffect = (IBrush)Palette["LightNodeEffect"]!;
+    private static readonly IBrush LightNodeSelected = (IBrush)Palette["LightNodeSelected"]!;
+    private static readonly IBrush LightNodeOutput = (IBrush)Palette["LightNodeOutput"]!;
+    private static readonly IBrush LightNodeDisabled = (IBrush)Palette["LightNodeDisabled"]!;
+    private static readonly IBrush DarkNodeBorder = (IBrush)Palette["DarkNodeBorder"]!;
+    private static readonly IBrush DarkAudioEnabled = (IBrush)Palette["DarkAudioEnabled"]!;
+    private static readonly IBrush DarkAudioBypassed = (IBrush)Palette["DarkAudioBypassed"]!;
+    private static readonly IBrush DarkAudioMuted = (IBrush)Palette["DarkAudioMuted"]!;
+    private static readonly IBrush LightAudioEnabled = (IBrush)Palette["LightAudioEnabled"]!;
+    private static readonly IBrush LightAudioBypassed = (IBrush)Palette["LightAudioBypassed"]!;
+    private static readonly IBrush LightAudioMuted = (IBrush)Palette["LightAudioMuted"]!;
+    private static readonly IBrush LightNodeBorder = (IBrush)Palette["LightNodeBorder"]!;
+
     internal static IBrush Surface => App.Defaults.Light ? LightSurface : DarkSurface;
     internal static readonly IBrush Accent = Brush.Parse("#4A90D9");
     internal static IBrush Canvas => App.Defaults.Light ? LightSurface : DarkCanvas;
@@ -97,6 +122,7 @@ internal sealed partial class Panels : DockPanel
     private Panels[] targets = [];
     private Action notify = () => { };
 
+    /// <summary>Create a dock group with a scrollable tab strip.</summary>
     public Panels(params (string Title, Control Panel)[] tabs)
     {
         Background = Surface;
@@ -156,6 +182,7 @@ internal sealed partial class Panels : DockPanel
         Select(0);
     }
 
+    /// <summary>Build a close action scoped to one tab.</summary>
     private static Button NewCloseButton(string title)
     {
         string label = Labels.Translate("avalonia.ClosePanel", Labels.Chinese ? "关闭面板" : "Close panel") + " · " + title;
@@ -170,6 +197,7 @@ internal sealed partial class Panels : DockPanel
         return button;
     }
 
+    /// <summary>Attach the group to its workspace.</summary>
     internal void Configure(Workspace window, Panels[] groups, Action changed)
     {
         owner = window;
@@ -183,6 +211,7 @@ internal sealed partial class Panels : DockPanel
     internal int SelectedIndex => original.FindIndex(tab => tab.Group.active == tab);
     // Focus commands must follow a tab after docking or floating it. Merely
     // selecting it would leave transport keys routed to the previous viewer.
+    /// <summary>Move focus into the requested panel.</summary>
     internal void FocusPanel(int i)
     {
         Select(i);
@@ -191,6 +220,7 @@ internal sealed partial class Panels : DockPanel
         tab.Content.Focus();
     }
 
+    /// <summary>Activate a tab by position.</summary>
     internal void Select(int i)
     {
         var tab = original[i];
@@ -211,9 +241,11 @@ internal sealed partial class Panels : DockPanel
         }
     }
 
+    /// <summary>Find a panel in the dock order.</summary>
     private static int DockIndex(Panels group, Tab tab) =>
         group.order.TakeWhile(item => item != tab).Count(group.items.Contains);
 
+    /// <summary>Return a closed tab to its group.</summary>
     private static void RestoreClosed(Tab tab)
     {
         var group = tab.Group;
@@ -225,6 +257,7 @@ internal sealed partial class Panels : DockPanel
         tab.Closed = false;
     }
 
+    /// <summary>Present the selected tab and update its header.</summary>
     private void Activate(Tab? tab)
     {
         if (active != tab && active?.Content is Viewer viewer) viewer.Pause();
@@ -235,6 +268,7 @@ internal sealed partial class Panels : DockPanel
         notify();
     }
 
+    /// <summary>Refresh dock colors after a theme change.</summary>
     internal void ApplyTheme()
     {
         Background = Surface;
@@ -248,9 +282,11 @@ internal sealed partial class Panels : DockPanel
             if (tab.Floating is { } window) window.Background = Surface;
     }
 
+    /// <summary>Exclude close gestures from tab dragging.</summary>
     private static bool IsCloseButton(Tab tab, object? source) => source is Visual visual &&
         (visual == tab.CloseButton || visual.GetVisualAncestors().Contains(tab.CloseButton));
 
+    /// <summary>Install selection and drag behavior on the header.</summary>
     private void WireTab(Tab tab)
     {
         var button = tab.Button;
@@ -291,6 +327,7 @@ internal sealed partial class Panels : DockPanel
         button.ContextMenu = new ContextMenu { Items = { detach, home } };
     }
 
+    /// <summary>Restore the default group arrangement.</summary>
     internal void ResetGroups()
     {
         if (owner.enlarged != null) owner.TogglePanel();
@@ -307,10 +344,14 @@ internal sealed partial class Panels : DockPanel
         }
     }
 
+    /// <summary>Transfer a panel between dock groups.</summary>
     internal void MovePanel(int id, Panels target, int position) => Move(original[id], target, position);
+    /// <summary>Detach a panel into its own window.</summary>
     internal Window FloatPanel(int id) => Float(original[id]);
+    /// <summary>Find and close the requested panel.</summary>
     internal void ClosePanel(int id) => Close(original[id]);
 
+    /// <summary>Pause hosted viewers before hiding their tab.</summary>
     private void Close(Tab tab)
     {
         if (tab.Closed) return;
@@ -338,6 +379,7 @@ internal sealed partial class Panels : DockPanel
         source.Activate(next);
     }
 
+    /// <summary>Reparent a tab while preserving group order.</summary>
     private void Move(Tab tab, Panels target, int at)
     {
         if (tab.Floating is { } floating) floating.Close();
@@ -361,6 +403,7 @@ internal sealed partial class Panels : DockPanel
         target.Activate(tab);
     }
 
+    /// <summary>Transfer content ownership to a floating window.</summary>
     private Window Float(Tab tab)
     {
         if (owner.enlarged != null) owner.TogglePanel();
@@ -373,10 +416,9 @@ internal sealed partial class Panels : DockPanel
             tab.Group.notify();
             return existing;
         }
-        var window = new Window
+        var window = new Oak.Views.FloatingPanelView
         {
-            Tag = this, Title = tab.Title, Width = 780, Height = 490, MinWidth = 240, MinHeight = 160,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Surface
+            DataContext = new Oak.Views.DialogHeading(tab.Title), Tag = this, Background = Surface
         };
         var source = tab.Group;
         source.items.Remove(tab);
@@ -393,20 +435,13 @@ internal sealed partial class Panels : DockPanel
             Close(tab);
         };
         DockPanel.SetDock(close, Dock.Right);
-        var chrome = new DockPanel { MinHeight = 28 };
-        chrome.Children.Add(close);
-        chrome.Children.Add(new TextBlock
-        {
-            Text = tab.Title, Margin = new Thickness(9, 4), VerticalAlignment = VerticalAlignment.Center
-        });
-        DockPanel.SetDock(chrome, Dock.Top);
-        var body = new DockPanel();
-        body.Children.Add(chrome);
+        window.Chrome.Children.Insert(0, close);
+        var body = window.Body;
         body.Children.Add(tab.Content);
-        window.Content = body;
         var enabled = window.Bind(IsEnabledProperty, owner.PanelAvailability);
         owner.AttachShortcuts(window);
         window.KeyDown += owner.HandleShortcut;
+        // Reattach only if this window still owns the tab.
         void Restore()
         {
             if (tab.Floating != window) return;
@@ -428,6 +463,7 @@ internal sealed partial class Panels : DockPanel
         return window;
     }
 
+    /// <summary>Scroll the strip without switching the active tab.</summary>
     private void ScrollTabs(object? sender, PointerWheelEventArgs e)
     {
         double limit = scroll.Extent.Width - scroll.Viewport.Width;
@@ -441,7 +477,7 @@ internal sealed partial class Panels : DockPanel
 internal sealed partial class Workspace
 {
     private readonly StackPanel history = new() { Spacing = 2 };
-    private readonly Grid shellBody = new();
+    private Grid shellBody;
     internal IObservable<bool> PanelAvailability => shellBody.GetObservable(IsEnabledProperty);
     private Panels left = null!, center = null!;
     private readonly OutputMeter meter = new();
@@ -449,6 +485,7 @@ internal sealed partial class Workspace
     private const double SplitterSize = 6;
     private static readonly IBrush Separator = Brush.Parse("#545454");
 
+    /// <summary>Construct a list panel for the workspace.</summary>
     private static ScrollViewer ListPanel(Control contents) => new()
     {
         Content = contents, Padding = new Thickness(10),
@@ -458,27 +495,31 @@ internal sealed partial class Workspace
     internal Panels? activeGroup, enlarged;
     private Action? restoreLayout;
 
+    /// <summary>Create a resize handle between adjacent docks.</summary>
     private static GridSplitter NewSplitter(GridResizeDirection direction)
     {
-        bool columns = direction == GridResizeDirection.Columns;
-        var splitter = new GridSplitter
-        {
-            Background = Separator,
-            ResizeDirection = direction,
-            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
-            Cursor = new Cursor(columns ? StandardCursorType.SizeWestEast : StandardCursorType.SizeNorthSouth),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Width = columns ? SplitterSize : double.NaN,
-            Height = columns ? double.NaN : SplitterSize
-        };
+        var layout = new Oak.Views.DockLayout();
+        var grid = direction == GridResizeDirection.Rows ? layout : (Grid)layout.Children[0];
+        var splitter = grid.Children.OfType<GridSplitter>().First();
+        grid.Children.Remove(splitter);
+        BindSplitter(splitter);
+        return splitter;
+    }
+
+    private static void BindSplitter(GridSplitter splitter)
+    {
+        splitter.Background = Separator;
+        splitter.ResizeBehavior = GridResizeBehavior.PreviousAndNext;
+        splitter.HorizontalAlignment = HorizontalAlignment.Stretch;
+        splitter.VerticalAlignment = VerticalAlignment.Stretch;
         splitter.PointerEntered += (_, _) => splitter.Background = Panels.Accent;
         splitter.PointerExited += (_, _) => splitter.Background = Separator;
-        return splitter;
+
     }
 
     // Keep the visual parent stable. Reparenting a Wayland viewer can tear
     // down its native surface in the middle of playback.
+    /// <summary>Toggle the enlarged panel layout.</summary>
     internal void TogglePanel()
     {
         if (restoreLayout is { } restore)
@@ -540,6 +581,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Arrange dock groups and their splitters.</summary>
     private void BuildLayout()
     {
         resolutionPreset.SelectionChanged += (_, _) =>
@@ -603,25 +645,17 @@ internal sealed partial class Workspace
             (Labels.Captions, captions), (Labels.Ai, BuildAssistant()), (Labels.Properties, ListPanel(properties)));
         // Colour the existing gaps so even two edge-to-edge black frames
         // have distinct panel boundaries, without shrinking either viewport.
-        var top = new Grid
-        {
-            ColumnDefinitions = new("22*,6,51*,6,27*"), ColumnSpacing = 0,
-            Background = Separator
-        };
-        top.ColumnDefinitions[0].MinWidth = 140;
-        top.ColumnDefinitions[2].MinWidth = 220;
-        top.ColumnDefinitions[4].MinWidth = 150;
-        var leftSplitter = NewSplitter(GridResizeDirection.Columns);
-        var rightSplitter = NewSplitter(GridResizeDirection.Columns);
-        Grid.SetColumn(leftSplitter, 1);
-        Grid.SetColumn(rightSplitter, 3);
+        var layout = new Oak.Views.DockLayout();
+        var top = (Grid)layout.Children[0];
+        foreach (var splitter in top.Children.OfType<GridSplitter>()) BindSplitter(splitter);
+        BindSplitter((GridSplitter)layout.Children[1]);
         Grid.SetColumn(left, 0);
         Grid.SetColumn(monitors, 2);
         Grid.SetColumn(right, 4);
         top.Children.Add(left);
-        top.Children.Add(leftSplitter);
+
         top.Children.Add(monitors);
-        top.Children.Add(rightSplitter);
+
         top.Children.Add(right);
         addTitle = ActionButton(Labels.AddTextClip, () => TextDialog(null, ""));
         addVideo = ActionButton(Labels.NewVideo, () => AddTrack(TrackMedia.Video));
@@ -633,7 +667,7 @@ internal sealed partial class Workspace
         BindTransport(timeline, sequenceViewer);
         BindTransport(sequenceViewer, sequenceViewer);
         BindTransport(sourceViewer, sourceViewer);
-        timeline.EditTitle += OpenTitle;
+        timeline.ActivateClip += OpenClip;
         timeline.AddAt = (track, at) => Try(() => TextDialog(null, "", target: track, at: at));
         timeline.RecordAt = (track, at) => Try(() => RecordDialog(track, at));
         timeline.OpenCue += id => Try(() => OpenCaption(id));
@@ -690,17 +724,17 @@ internal sealed partial class Workspace
         });
         Grid.SetRow(lower, 2);
         shellBody.Children.Clear();
-        shellBody.RowDefinitions = new("53*,6,47*");
-        shellBody.RowDefinitions[0].MinHeight = 160;
-        shellBody.RowDefinitions[2].MinHeight = 120;
-        shellBody.RowSpacing = 0;
-        var splitter = NewSplitter(GridResizeDirection.Rows);
-        Grid.SetRow(splitter, 1);
-        shellBody.Children.Add(top);
-        shellBody.Children.Add(splitter);
+        layout.IsEnabled = shellBody.IsEnabled;
+        layout.Background = shellBody.Background;
+        var container = (Grid)shellBody.Parent!;
+        container.Children.Remove(shellBody);
+        container.Children.Insert(0, layout);
+        shellBody = layout;
+        compositor.Bind(IsEnabledProperty, shellBody.GetObservable(IsEnabledProperty));
         shellBody.Children.Add(lower);
     }
 
+    /// <summary>Rebuild the history list around the current revision.</summary>
     private void UpdateHistory()
     {
         history.Children.Clear();

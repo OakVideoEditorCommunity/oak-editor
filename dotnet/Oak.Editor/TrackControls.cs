@@ -16,27 +16,32 @@ internal sealed partial class TimelineView
     private HashSet<ulong> targets = [];
     internal event Action<ulong, TrackSwitch, bool>? SwitchTrack;
 
+    /// <summary>Resolve the track containing a selected clip.</summary>
     internal static ulong? SelectionTrack(IEnumerable<TimelineTrack> tracks, ulong? clip) => clip is ulong id
         ? tracks.FirstOrDefault(track => track.Blocks.Any(block => block.Id == id))?.Id : null;
 
+    /// <summary>Keep track exclusions separate for each sequence.</summary>
     private HashSet<ulong> ExclusionsFor(ulong sequence)
     {
         if (!targetExclusions.TryGetValue(sequence, out var set)) targetExclusions[sequence] = set = [];
         return set;
     }
 
+    /// <summary>Derive command targets from default inclusion and exclusions.</summary>
     internal static HashSet<ulong> TargetTracks(IEnumerable<TimelineTrack> tracks, IReadOnlySet<ulong> excluded) =>
         tracks.Where(t => !excluded.Contains(t.Id)).Select(t => t.Id).ToHashSet();
 
     internal IReadOnlySet<ulong> Targets => targets;
     internal ulong? SelectedTrack { get; private set; }
     internal Func<TimelineTrack, ContextMenu>? TrackMenu;
+    /// <summary>Reflect targeting on the track header.</summary>
     private void HighlightTrack(ulong id)
     {
         SelectedTrack = id;
         foreach (var row in names.Children.OfType<StackPanel>())
             row.Background = Equals(row.Tag, id) ? Panels.Selection : Brushes.Transparent;
     }
+    /// <summary>Resolve the clips intersecting the split time on targeted tracks.</summary>
     internal IReadOnlySet<ulong> SplitSelection(Rational time)
     {
         var hits = EditorSession.TargetClips(snapshot, targets, time).ToHashSet();
@@ -48,6 +53,7 @@ internal sealed partial class TimelineView
         return result;
     }
 
+    /// <summary>Build switches for the track kind.</summary>
     private Control Header(TimelineTrack track, string name)
     {
         var row = new StackPanel
@@ -75,6 +81,7 @@ internal sealed partial class TimelineView
             }
             return row;
         }
+        // Add a control to the track header.
         void Add(string text, string hint, bool state, TrackSwitch? control)
         {
             var button = new ToggleButton
@@ -135,11 +142,13 @@ internal sealed partial class Workspace
 {
     private Button addVideo = null!, addAudio = null!, split = null!;
 
+    /// <summary>Register one timeline track.</summary>
     private void AddTrack(TrackMedia kind)
     {
         if (selected is { } seq) Change(() => document.AddTrack(seq.Id, kind));
     }
 
+    /// <summary>Resolve lanes participating in a split.</summary>
     private void SplitTargets()
     {
         if (selected is not { } seq) return;

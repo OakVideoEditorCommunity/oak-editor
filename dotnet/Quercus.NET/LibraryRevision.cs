@@ -16,6 +16,7 @@ public sealed unsafe partial class EditorSession
                 throw new IOException("Cannot configure library snapshots");
     }
 
+    /// <summary>Read a specific library revision by project UUID.</summary>
     public static LibraryRevision ReadLibraryRevision(string copy, string uuid)
     {
         byte[] uri = LibraryUri(copy), key = Utf8.GetBytes(uuid);
@@ -35,12 +36,14 @@ public sealed unsafe partial class EditorSession
     public long CommitLibrary(string path, LibraryRevision expected, Action verify) =>
         CommitLibraryCore(path, expected, verify, null);
 
+    /// <summary>Commit a checkpoint under the writer lease.</summary>
     public long CommitLeased(string path, LibraryRevision expected, Action verify, Guid session)
     {
         if (session == Guid.Empty) throw new ArgumentException(nameof(session));
         return CommitLibraryCore(path, expected, verify, Utf8.GetBytes(session.ToString("N")));
     }
 
+    /// <summary>Submit project bytes and expected revision together to detect concurrent changes.</summary>
     private long CommitLibraryCore(string path, LibraryRevision expected, Action verify, byte[]? token)
     {
         CheckAccess();

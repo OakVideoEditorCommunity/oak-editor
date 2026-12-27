@@ -6,6 +6,7 @@ namespace Oak.UnitTests;
 
 public sealed class ChannelPresetTests
 {
+    /// <summary>Match labels to the output side of the matrix.</summary>
     [Fact]
     public void MatrixLabelsMatchOutputLayout()
     {
@@ -16,6 +17,7 @@ public sealed class ChannelPresetTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ChannelPresets.OutputLabels(9));
     }
 
+    /// <summary>Preserve unchanged channel layouts.</summary>
     [Theory]
     [InlineData(ChannelPreset.Mono, 1, 1)]
     [InlineData(ChannelPreset.Stereo, 2, 2)]
@@ -31,6 +33,7 @@ public sealed class ChannelPresetTests
         Assert.Equal(ChannelPresets.Identity(inputs, outputs).Gains, routing.Gains);
     }
 
+    /// <summary>Store each output's input gains contiguously.</summary>
     [Theory]
     [InlineData(ChannelPreset.LeftSoloDuplicate, new[] { 1d, 0, 1, 0 })]
     [InlineData(ChannelPreset.RightSoloDuplicate, new[] { 0d, 1, 0, 1 })]
@@ -43,6 +46,7 @@ public sealed class ChannelPresetTests
         Assert.Equal(expected, routing.Gains);
     }
 
+    /// <summary>Check duplication and downmix gain factors.</summary>
     [Fact]
     public void MonoDuplicationAndAverageUseExpectedWeights()
     {
@@ -57,6 +61,7 @@ public sealed class ChannelPresetTests
         Assert.Equal([.5, .5], average.Gains);
     }
 
+    /// <summary>Allocate all input and output combinations.</summary>
     [Fact]
     public void RectangularIdentityAndMuteHaveExactMatrixSizes()
     {
@@ -66,6 +71,7 @@ public sealed class ChannelPresetTests
         Assert.Equal(64, ChannelPresets.Identity(8, 8).Gains.Length);
     }
 
+    /// <summary>Retain shared routes when changing layout size.</summary>
     [Fact]
     public void ResizePreservesOverlapAndInitializesNewRoutes()
     {
@@ -78,6 +84,7 @@ public sealed class ChannelPresetTests
         Assert.Equal([.25, -.5], reduced.Gains);
     }
 
+    /// <summary>Bound channel dimensions before allocation.</summary>
     [Theory]
     [InlineData(0, 2)]
     [InlineData(2, 9)]
@@ -86,6 +93,7 @@ public sealed class ChannelPresetTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ChannelPresets.Identity(inputs, outputs));
     }
 
+    /// <summary>Reject nonfinite and excessive gains.</summary>
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -97,6 +105,7 @@ public sealed class ChannelPresetTests
         Assert.Throws<ArgumentException>(() => ChannelPresets.Validate(routing));
     }
 
+    /// <summary>Validate signed gain limits independently of matrix shape.</summary>
     [Fact]
     public void ValidationAcceptsSignedLimitsAndRejectsWrongMatrixLength()
     {

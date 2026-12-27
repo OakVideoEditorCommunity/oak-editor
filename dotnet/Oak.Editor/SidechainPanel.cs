@@ -5,6 +5,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Configure the external audio source feeding a sidechain.</summary>
     private StackPanel SidechainControl(AudioChain chain, int index)
     {
         var selectedTrack = chain.Effects[index].SidechainTrack;

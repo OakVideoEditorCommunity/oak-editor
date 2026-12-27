@@ -16,11 +16,15 @@ public sealed class VulkanImage : IDisposable
 {
     public Microsoft.Win32.SafeHandles.SafeFileHandle File { get; }
     public ReadOnlyMemory<ulong> Metadata { get; }
+    /// <summary>Adopt the exported file descriptor encoded as fd plus one, keeping the six image metadata
+    /// words.</summary>
     internal VulkanImage(ulong[] info)
     {
         File = new((nint)(info[6] - 1), ownsHandle: true);
         Metadata = info.AsMemory(0, 6);
     }
+    /// <summary>Close the owned descriptor when the external frame leaves the presentation
+    /// pipeline.</summary>
     public void Dispose() => File.Dispose();
 }
 
@@ -28,6 +32,8 @@ public sealed unsafe partial class EditorSession
 {
     // FFmpeg's image2 demuxer reports one frame, whereas image pipes often
     // report zero duration for the same format. Neither limits trim handles.
+    /// <summary>Classify still sources without mistaking audio-bearing footage for a static
+    /// image.</summary>
     internal static bool IsStill(string path, Rational length, bool audio, Rational rate = default)
     {
         if (audio) return false;
@@ -48,6 +54,7 @@ public sealed unsafe partial class EditorSession
         return Native.block_still_extent(project, clip, &width, &height) != 0 ? (width, height) : null;
     }
 
+    /// <summary>Inspect the first video stream before applying still-image duration rules.</summary>
     private bool StillSource(ulong id)
     {
         StreamVideoParams video = default;
@@ -56,6 +63,7 @@ public sealed unsafe partial class EditorSession
             Native.footage_audio_stream_count(project, id) > 0, video.frame_rate);
     }
 
+    /// <summary>Collect bin entries backed by footage while the session owns project access.</summary>
     public IReadOnlyList<Footage> MediaItems()
     {
         CheckAccess();
@@ -75,12 +83,15 @@ public sealed unsafe partial class EditorSession
         return result;
     }
 
+    /// <summary>Read sequence duration in the engine’s rational time base.</summary>
     public Rational SequenceLength(ulong id)
     {
         CheckAccess();
         return Native.sequence_length(project, id);
     }
 
+    /// <summary>Use the supplied color default when the native setting cannot provide a usable
+    /// value.</summary>
     private byte[] ColorSetting(ReadOnlySpan<byte> key, ReadOnlySpan<byte> fallback)
     {
         Span<byte> text = stackalloc byte[128];
@@ -120,6 +131,8 @@ public sealed unsafe partial class EditorSession
     // native call hands off a texture instead of filling the fallback buffer.
     private static float[]? spare;
 
+    /// <summary>Render one camera angle independently of the program output for the multicam
+    /// grid.</summary>
     public Task<DisplayFrame> RenderAngleAsync(Multicam camera, Angle angle, Rational time,
         int width, int height, CancellationToken cancel = default, bool forcePq = false)
     {
@@ -139,6 +152,8 @@ public sealed unsafe partial class EditorSession
         return RenderAsync(camera.SourceSequence, angle.Track, local, width, height, cancel, forcePq: forcePq);
     }
 
+    /// <summary>Pin the CPU fallback during native rendering and transfer any exported image to the
+    /// returned frame only on success.</summary>
     private Task<DisplayFrame> RenderAsync(ulong viewer, ulong? track, Rational time, int width, int height,
         CancellationToken cancel, bool thumbnail = false, bool forcePq = false, float[]? destination = null, bool share = false)
     {
@@ -195,6 +210,8 @@ public sealed unsafe partial class EditorSession
                                     time, width, height, forcePq ? (byte)1 : (byte)0, data, (nuint)pixels.Length, info);
                                 if (metadata != null && metadata[6] != 0)
                                 {
+                                    // The native call chose the shared image path. No consumer will retain
+                                    // the fallback array, so the next render may reuse it under renderLock.
                                     external = new VulkanImage(metadata);
                                     spare = pixels;
                                 }

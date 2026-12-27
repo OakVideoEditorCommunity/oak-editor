@@ -7,6 +7,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Exercise viewer handles against a real sequence clip.</summary>
     private async Task VerifyHandles(ulong sequenceId)
     {
         var block = document.Tracks(sequenceId).First(t => t.Media == TrackMedia.Video && t.Index == 0)
@@ -41,9 +42,12 @@ internal sealed partial class Workspace
         sequenceViewer.Seek(0);
         Inspect(block.Id);
         UpdateLayout();
+        // Activate a control through the editor event path.
         void Click(Button b) => b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        // Locate the control for the active effect.
         T Find<T>(string tag) where T : Control =>
             effectStack.GetVisualDescendants().OfType<T>().Single(c => Equals(c.Tag, tag));
+        // Attach the effect needed by this gesture.
         async Task Add(string kind)
         {
             var name = "org.olivevideoeditor.Olive." + kind;
@@ -154,8 +158,10 @@ internal sealed partial class Workspace
 
 internal sealed partial class Viewer
 {
+    /// <summary>Simulate dragging a guide between viewer positions.</summary>
     internal void DragGuide(Window window, double x, double y, double toX, double toY)
     {
+        // Translate the test coordinates into a pointer position.
         Point At(double u, double v) => plane.TranslatePoint(new Point(u * plane.Width, v * plane.Height), window)
             ?? throw new Exception("Detached video surface");
         using var pointer = new Pointer(7, PointerType.Mouse, true);

@@ -9,8 +9,10 @@ internal sealed partial class Workspace
 {
     // Work on a private copy until Apply. The original file may also contain
     // commands from a newer or older Rust version that we cannot execute.
+    /// <summary>Edit bindings without applying them until preferences are confirmed.</summary>
     private (TabItem Tab, Action Apply) KeyboardPreferences()
     {
+        // Localize a shortcut editor label.
         string T(string key, string fallback) => Labels.Translate("preferences.keyboard." + key, fallback);
         var draft = ShortcutFile.Parse(shortcutFile.ToString());
         var search = new TextBox { PlaceholderText = T("search", "Search commands"), Tag = "key-search" };
@@ -26,7 +28,9 @@ internal sealed partial class Workspace
         var resolve = new Button { Tag = "key-resolve", Content = T("import_resolve", "Import Resolve (.txt)…") };
         bool recording = false;
 
+        // Describe the keys currently assigned to a command.
         string[] Keys(Shortcuts.Entry entry) => draft[entry.Id] is string value ? [value] : entry.Keys;
+        // Reflect selection in the key editor.
         void ShowKey()
         {
             recording = false;
@@ -35,15 +39,18 @@ internal sealed partial class Workspace
             capture.Content = action == null ? "—" : Keys(action).Length == 0 ? T("unbound", "None") : string.Join(" / ", Keys(action).Select(k =>
                 Shortcuts.Parse(k)?.ToString() ?? T("unbound", "None")));
         }
+        // Limit the command list to matching entries.
         void Filter()
         {
             string term = search.Text?.Trim() ?? "";
+            // Test the command against the current filter.
             bool Matches(string text) => text.Contains(term, StringComparison.OrdinalIgnoreCase);
             list.ItemsSource = Shortcuts.Registry.Where(a => Matches(a.Id) || Matches(a.ToString()) ||
                 Keys(a).Any(k => Matches(k) || Matches(Shortcuts.Parse(k)?.ToString() ?? ""))).ToArray();
             list.SelectedIndex = list.ItemCount > 0 ? 0 : -1;
             ShowKey();
         }
+        // Update the pending binding after conflict checks.
         void ChangeKey(string? value)
         {
             if (list.SelectedItem is not Shortcuts.Entry action) return;
@@ -64,32 +71,17 @@ internal sealed partial class Workspace
             draft.Set(action.Id, value);
             ShowKey();
         }
+        // Confirm replacement before writing a shortcut file.
         async Task<bool> ConfirmOakOverwrite(string path)
         {
-            var prompt = new Window
-            {
-                Title = T("export_overwrite_title", "Overwrite existing file?"), Tag = "key-export-confirm",
-                Width = 480, SizeToContent = SizeToContent.Height,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner
-            };
+            var prompt = new Oak.Views.KeyConflictView { DataContext = new Oak.Views.DialogHeading(T("export_overwrite_title", "Overwrite existing file?")), Tag = "key-export-confirm" };
             var cancel = new Button { Tag = "key-export-cancel", Content = T("cancel", "Cancel"), IsCancel = true };
             var replace = new Button { Tag = "key-export-replace", Content = T("replace", "Overwrite"), IsDefault = true };
             cancel.Click += (_, _) => prompt.Close(false);
             replace.Click += (_, _) => prompt.Close(true);
-            prompt.Content = new StackPanel
-            {
-                Margin = new Thickness(18), Spacing = 12,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        Text = T("export_overwrite_confirm",
-                            "Export Oak shortcuts to {path}? The existing file will be replaced with Oak format.").Replace("{path}", path)
-                    },
-                    Row(cancel, replace)
-                }
-            };
+            prompt.Message2.Text = T("export_overwrite_confirm",
+                            "Export Oak shortcuts to {path}? The existing file will be replaced with Oak format.").Replace("{path}", path);
+            prompt.Fields.Children.Insert(1, Row(cancel, replace));
             return await prompt.ShowDialog<bool>((Window)TopLevel.GetTopLevel(export)!) && !windowClosed;
         }
         search.TextChanged += (_, _) => Filter();

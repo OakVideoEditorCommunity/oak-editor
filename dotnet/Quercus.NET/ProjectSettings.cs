@@ -3,6 +3,7 @@ namespace Quercus;
 public sealed record ProjectSettings(string Working, string Gamut, string Transfer, string Config,
     int CacheMode, string CachePath)
 {
+    /// <summary>Validate supported working space, output and cache combinations.</summary>
     public void Validate()
     {
         if (Working != "acescg" ||
@@ -33,6 +34,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Read the project’s color pipeline and cache policy together.</summary>
     public ProjectSettings ReadSettings()
     {
         CheckAccess();
@@ -40,9 +42,11 @@ public sealed unsafe partial class EditorSession
         int count = Native.project_cache_location(project, &mode, null, 0);
         if (count < 0) throw new InvalidDataException("Missing cache policy");
         string path = GraphText((p, n) => Native.project_cache_location(project, null, p, n));
+        // Use the specified fallback when a setting is absent.
         string Read(string name, string fallback)
         {
             var bytes = Utf8.GetBytes(name);
+            // Keep the setting name pinned throughout the native buffer query.
             int Get(byte* buffer, nuint length)
             {
                 fixed (byte* key = bytes)
@@ -67,6 +71,7 @@ public sealed unsafe partial class EditorSession
 
     // The user explicitly applies a config. Reading an untrusted OVE must never
     // silently load arbitrary external OCIO files or opt into external cache paths.
+    /// <summary>Commit checked project preferences to the native session.</summary>
     public void ApplySettings(ProjectSettings settings)
     {
         CheckAccess();

@@ -4,6 +4,7 @@ using Xunit;
 
 public class TimecodeTests
 {
+    /// <summary>Check non-drop frame numbering.</summary>
     [Theory]
     [InlineData(0, 25, 1, "00:00:00:00")]
     [InlineData(6468, 25, 1, "00:04:18:18")]
@@ -16,6 +17,7 @@ public class TimecodeTests
     public void NonDrop(long frame, long n, long d, string expected) =>
         Assert.Equal(expected, Timecode.Format(frame, new(n, d)));
 
+    /// <summary>Require a frame rate to interpret timecode.</summary>
     [Fact]
     public void RejectMissingRate() =>
         Assert.Throws<ArgumentException>(() => Timecode.Format(1, default));

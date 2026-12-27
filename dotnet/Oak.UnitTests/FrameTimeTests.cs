@@ -4,6 +4,7 @@ using Xunit;
 
 public class FrameTimeTests
 {
+    /// <summary>Accept equivalent textual speed representations.</summary>
     [Theory]
     [InlineData(" 2 ", 2)]
     [InlineData(" 200 % ", 2)]
@@ -13,6 +14,7 @@ public class FrameTimeTests
     public void ClipSpeedUsesMultipliersOrPercentages(string input, double expected) =>
         Assert.Equal(expected, FrameTime.ParseSpeed(input, System.Globalization.CultureInfo.GetCultureInfo("de-DE")));
 
+    /// <summary>Reject rates that cannot drive playback.</summary>
     [Theory]
     [InlineData("0")]
     [InlineData("-0.1")]
@@ -24,6 +26,7 @@ public class FrameTimeTests
     public void RejectInvalidClipSpeeds(string input) =>
         Assert.ThrowsAny<Exception>(() => FrameTime.ParseSpeed(input, System.Globalization.CultureInfo.InvariantCulture));
 
+    /// <summary>Convert both endpoints before computing a duration.</summary>
     [Fact]
     public void SourceMarksMapBothBoundariesToSequenceTicks()
     {
@@ -42,6 +45,7 @@ public class FrameTimeTests
         Assert.Throws<OverflowException>(() => FrameTime.SourceRange(1, long.MaxValue, video, film));
     }
 
+    /// <summary>Avoid resuming on a sample before the chosen frame.</summary>
     [Theory]
     [InlineData(24, 1)]
     [InlineData(25, 1)]
@@ -61,6 +65,7 @@ public class FrameTimeTests
         }
     }
 
+    /// <summary>Quantize in the source clock before conversion.</summary>
     [Theory]
     [InlineData(67, 2, 4)]
     [InlineData(1, 1, 2)]
@@ -73,6 +78,7 @@ public class FrameTimeTests
         Assert.Equal(targetFrames, FrameTime.Count(length, new(60, 1)));
     }
 
+    /// <summary>Avoid creating unbounded clips from missing timing.</summary>
     [Fact]
     public void InvalidRatesAndUnknownDurationsDoNotCreateClips()
     {

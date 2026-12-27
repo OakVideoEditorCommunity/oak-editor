@@ -19,6 +19,8 @@ public sealed class RecoveryJournal : IDisposable
     private bool closed;
     public Guid Id { get; } = Guid.NewGuid();
 
+    /// <summary>Associate recovery snapshots with one session and use the supplied clock for checkpoint
+    /// timing.</summary>
     public RecoveryJournal(EditorSession editor, string directory, TimeSpan interval, TimeProvider? clock = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
@@ -32,9 +34,11 @@ public sealed class RecoveryJournal : IDisposable
         pending = true;
     }
 
+    /// <summary>Resolve a document ID relative to the absolute recovery directory.</summary>
     private static string Location(string directory, Guid id) =>
         Path.Combine(Path.GetFullPath(directory), $"oak-recovery-{id:N}.ove");
 
+    /// <summary>Enumerate recoverable document IDs without treating unrelated files as snapshots.</summary>
     public static IEnumerable<Guid> Find(string directory)
     {
         FileAttributes attributes;
@@ -51,6 +55,7 @@ public sealed class RecoveryJournal : IDisposable
         }
     }
 
+    /// <summary>Restore a session from the recovery image identified by its document ID.</summary>
     public static EditorSession Recover(string directory, Guid id) =>
         EditorSession.RestoreOve(File.ReadAllBytes(Location(directory, id)));
 
@@ -58,10 +63,14 @@ public sealed class RecoveryJournal : IDisposable
     public bool Tick()
         => Checkpoint(false) != null;
 
+    /// <summary>Flag the in-memory document as newer than its last staged snapshot.</summary>
     internal void Invalidate() => pending = true;
 
+    /// <summary>Force a pending checkpoint and report whether a snapshot was produced.</summary>
     public bool Flush() => Checkpoint(true) != null;
 
+    /// <summary>Capture a consistent project image for recovery and return those same bytes to the
+    /// writer.</summary>
     internal byte[]? Checkpoint(bool force)
     {
         ObjectDisposedException.ThrowIf(closed, this);
@@ -80,23 +89,38 @@ public sealed class RecoveryJournal : IDisposable
     }
 
     // A file opened from disk or the library never becomes a write target.
-    // Only a successful exclusive Save Copy gives this session permission to update it.
+    // Only a successful Save Copy establishes the target for subsequent saves.
     public string? SavedPath { get; private set; }
     private byte[]? savedDigest;
     private SafeFileHandle? savedFile;
     public string? RetainedBackup { get; private set; }
 
-    /// <summary>Never overwrite an existing project when saving a copy.</summary>
-    public void SaveCopy(string path)
+    private string OveDestination(string path)
     {
         ObjectDisposedException.ThrowIf(closed, this);
         if (!string.Equals(Path.GetExtension(path), ".ove", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Expected an .ove path", nameof(path));
-        string target = Path.GetFullPath(path);
-        byte[] snapshot = editor.CaptureOve();
-        SaveFile(target, snapshot, update: false);
+        return Path.GetFullPath(path);
     }
 
+    /// <summary>Replace an existing copy only when the user approved that version.</summary>
+    public void SaveCopy(string path, ExportReplacement? replacement = null)
+    {
+        string target = OveDestination(path);
+        byte[] snapshot = editor.CaptureOve();
+        SaveFile(target, snapshot, update: false, replacement);
+    }
+
+    // An exchange snapshot must not change the active project or its dirty state.
+    internal void ExportOve(string path, ExportReplacement? replacement)
+    {
+        string target = OveDestination(path);
+        string temp = Stage(target, editor.CaptureOve());
+        try { ExportReplacement.Publish(temp, target, replacement, CancellationToken.None); }
+        catch { File.Delete(temp); throw; }
+    }
+
+    /// <summary>Save back to the known destination while checking for external changes.</summary>
     public void Save()
     {
         ObjectDisposedException.ThrowIf(closed, this);
@@ -105,6 +129,7 @@ public sealed class RecoveryJournal : IDisposable
         SaveFile(target, editor.CaptureOve(), update: true);
     }
 
+    /// <summary>Stage bytes beside the destination so the final move stays on one filesystem.</summary>
     private static string Stage(string target, byte[] data)
     {
         var temp = Path.Combine(Path.GetDirectoryName(target)!, $".oak-{Guid.NewGuid():N}.tmp");
@@ -123,6 +148,7 @@ public sealed class RecoveryJournal : IDisposable
         catch { File.Delete(temp); throw; }
     }
 
+    /// <summary>Publish a complete staged snapshot and clean up the temporary file on failure.</summary>
     private static void WriteSnapshot(string target, byte[] data, bool replace)
     {
         var temp = Stage(target, data);
@@ -130,7 +156,8 @@ public sealed class RecoveryJournal : IDisposable
         catch { File.Delete(temp); throw; }
     }
 
-    private void SaveFile(string target, byte[] data, bool update)
+    /// <summary>Track the content digest used to detect external changes on the next save.</summary>
+    private void SaveFile(string target, byte[] data, bool update, ExportReplacement? replacement = null)
     {
         var digest = SHA256.HashData(data);
         string temp = Stage(target, data);
@@ -139,7 +166,7 @@ public sealed class RecoveryJournal : IDisposable
         {
             staged = ProjectFileIdentity.Pin(temp);
             RetainedBackup = null;
-            if (!update) File.Move(temp, target);
+            if (!update) ExportReplacement.Publish(temp, target, replacement, CancellationToken.None);
             else
             {
                 if (new FileInfo(target).LinkTarget != null || !Matches(target))
@@ -152,6 +179,8 @@ public sealed class RecoveryJournal : IDisposable
                     throw new IOException($"Concurrent edit preserved at {backup}. Save a new copy.");
             }
             savedFile?.Dispose();
+            // Keep the handle to the renamed file. Reopening by path here could pin
+            // a different file if another process replaced the target immediately after us.
             savedFile = staged;
             staged = null;
             SavedPath = target;
@@ -166,6 +195,7 @@ public sealed class RecoveryJournal : IDisposable
         finally { staged?.Dispose(); }
     }
 
+    /// <summary>Compare the current file contents with the last known digest before overwriting.</summary>
     private bool Matches(string path)
     {
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -173,6 +203,7 @@ public sealed class RecoveryJournal : IDisposable
             SHA256.HashData(input).AsSpan().SequenceEqual(savedDigest);
     }
 
+    /// <summary>Close the journal using its normal recovery retention policy.</summary>
     public void Dispose() => Close();
 
     /// <summary>Keep the checkpoint by default. Discard only after an explicit clean close.</summary>

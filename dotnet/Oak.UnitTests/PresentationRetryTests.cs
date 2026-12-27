@@ -3,6 +3,7 @@ using Xunit;
 
 public class PresentationRetryTests
 {
+    /// <summary>Retry the latest viewport once after queue saturation.</summary>
     [Fact]
     public void CoalescesFullQueueAndRedrawsLatestViewportWhilePaused()
     {
@@ -21,6 +22,7 @@ public class PresentationRetryTests
         Assert.Equal(new[] { 2, 2 }, shown);
     }
 
+    /// <summary>Discard deferred draws when the presenter detaches.</summary>
     [Fact]
     public void DisconnectDropsPendingRetry()
     {

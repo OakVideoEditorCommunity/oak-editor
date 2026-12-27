@@ -7,8 +7,11 @@ using Quercus;
 
 internal sealed partial class TimelineView
 {
+    /// <summary>Recognize clip controls when routing keyboard input.</summary>
     internal bool IsClipButton(Button button) => clipButtons.ContainsValue(button);
+    /// <summary>Synchronize snapping state across command surfaces.</summary>
     internal void ToggleSnap() => magnet.IsChecked = magnet.IsChecked != true;
+    /// <summary>Change lane height without changing clip timing.</summary>
     internal void ResizeTracks(int delta)
     {
         if (drag != null) return;
@@ -17,6 +20,7 @@ internal sealed partial class TimelineView
     }
 
     private (double Scale, double X)? beforeFit;
+    /// <summary>Toggle between fitting the sequence to the viewport and the previous scale.</summary>
     internal void ToggleFit()
     {
         if (drag != null || scroll.Viewport.Width <= 0 || X(duration) <= 0) return;
@@ -36,9 +40,12 @@ internal sealed partial class TimelineView
         }
     }
 
+    /// <summary>Select material after the playhead on targeted tracks.</summary>
     internal void SelectAfter() => SelectSide(true);
+    /// <summary>Select material before the playhead on targeted tracks.</summary>
     internal void SelectBefore() => SelectSide(false);
 
+    /// <summary>Apply a directional selection relative to the playhead.</summary>
     private void SelectSide(bool after)
     {
         if (drag != null || cueDrag != null || loaded == null) return;
@@ -64,21 +71,23 @@ internal sealed partial class TimelineView
 
 internal sealed partial class Workspace
 {
+    /// <summary>Choose the command wording for the active locale.</summary>
     private static string Local(string zh, string en) =>
         Labels.Chinese ? zh : en;
 
     private Sequence ActiveSequence => selected ?? throw new InvalidOperationException(Labels.Select);
 
+    /// <summary>Collect a single value for an edit command.</summary>
     private void AskValue(string caption, string initial, Action<string> submit)
     {
         var input = new TextBox { Text = initial };
         var apply = new Button { Content = Labels.Apply, IsDefault = true };
         var cancel = new Button { Content = Labels.Discard, IsCancel = true };
         var error = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var dialog = new Window { Title = caption, Width = 380, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel { Spacing = 8, Margin = new Thickness(12),
-                Children = { input, error, Row(apply, cancel) } } };
+        var dialog = new Oak.Views.RenameItemView { DataContext = new Oak.Views.DialogHeading(caption) };
+        dialog.Fields.Children.Insert(0, input);
+        dialog.Fields.Children.Insert(1, error);
+        dialog.Fields.Children.Insert(2, Row(apply, cancel));
         cancel.Click += (_, _) => dialog.Close();
         apply.Click += (_, _) =>
         {
@@ -95,11 +104,14 @@ internal sealed partial class Workspace
         _ = dialog.ShowDialog(this);
     }
 
+    /// <summary>Prompt for the selected clip label.</summary>
     private void RenameClip() => AskValue(Labels.Translate("ui.AssistantSessions.rename", "Rename"), "", s => RunClip(EditOperation.RenameBlocks, s));
 
+    /// <summary>Edit the playback rate of the current selection.</summary>
     private void EditSpeed() => AskValue(Labels.SpeedTitle, "1",
         s => RunClip(EditOperation.SetClipsSpeed, speed: FrameTime.ParseSpeed(s, CultureInfo.CurrentCulture)));
 
+    /// <summary>Include selected cues in clipboard and cut operations.</summary>
     private void CopySelection(bool cut)
     {
         if (timeline.SelectedCues.Count != 0) { CopyWithCaptions(cut); return; }
@@ -111,12 +123,14 @@ internal sealed partial class Workspace
         if (cut) Change(() => document.DeleteSelection(seq.Id, ids, [], false));
     }
 
+    /// <summary>Place clipboard contents at the current edit point.</summary>
     private void PasteSelection(bool insert)
     {
         if (captionClipboard != null) { PasteCaption(insert: insert); return; }
         Change(() => document.PasteTimeline(ActiveSequence.Id, sequenceViewer.Position, insert, timeline.SelectedTrack));
     }
 
+    /// <summary>Dispatch a clip command for the selected IDs.</summary>
     private void RunClip(EditOperation operation, string name = "", double speed = 1)
     {
         var ids = timeline.Selection();
@@ -124,6 +138,7 @@ internal sealed partial class Workspace
         Change(() => document.ClipCommand(ActiveSequence.Id, ids, operation, name, speed, preferences.TransitionSeconds));
     }
 
+    /// <summary>Set the requested range boundary.</summary>
     private void MarkRange(bool? markIn)
     {
         var seq = ActiveSequence;
@@ -136,6 +151,7 @@ internal sealed partial class Workspace
         Change(() => document.WorkArea(seq.Id, SequenceTime(seq, start), SequenceTime(seq, end), markIn != null));
     }
 
+    /// <summary>Apply the marked interval to a range command.</summary>
     private void UseRange(bool first, bool delete)
     {
         var seq = ActiveSequence;
@@ -147,6 +163,7 @@ internal sealed partial class Workspace
         else sequenceViewer.Seek(first ? start : Math.Max(0, end - 1));
     }
 
+    /// <summary>Play the interval between in and out points.</summary>
     private void PlayMarked()
     {
         var seq = ActiveSequence;
@@ -158,6 +175,7 @@ internal sealed partial class Workspace
         sequenceViewer.PlayRange(FrameTime.Count(range.Start, seq.FrameRate), FrameTime.Count(range.End, seq.FrameRate));
     }
 
+    /// <summary>Clear a range boundary.</summary>
     private void ResetMark(bool first)
     {
         var seq = ActiveSequence;
@@ -166,15 +184,18 @@ internal sealed partial class Workspace
             first ? range.End : document.Length(seq.Id), true));
     }
 
+    /// <summary>Edit the marker at the current position.</summary>
     private void SetMarker(bool add)
     {
         var seq = ActiveSequence;
         var time = SequenceTime(seq, sequenceViewer.Position);
+        // Persist the document through its active storage mode.
         void Save(string? name) => Change(() => document.Marker(seq.Id, time, name));
         if (add) AskValue(Labels.Translate("ui.AssistantPanel.add_marker", "Add marker"), "", Save);
         else Save(null);
     }
 
+    /// <summary>Trim the chosen edge to the playhead.</summary>
     private void TrimAtPlayhead(bool head)
     {
         var ids = timeline.Selection();
@@ -186,6 +207,7 @@ internal sealed partial class Workspace
         if (frame != plan.Original) Change(() => document.Trim(plan, frame));
     }
 
+    /// <summary>Move the selection by a relative frame offset.</summary>
     private void Nudge(long frames)
     {
         var ids = timeline.Selection();
@@ -201,6 +223,7 @@ internal sealed partial class Workspace
         else Change(() => document.Move(plan, frames, null, (before, after)));
     }
 
+    /// <summary>Seek to a neighboring edit boundary.</summary>
     private void JumpCut(bool forward)
     {
         var seq = ActiveSequence;
@@ -223,6 +246,7 @@ internal sealed partial class Workspace
     private Viewer PlaybackViewer => lastViewer == sourceViewer && sourceViewer.IsEffectivelyVisible
         ? sourceViewer : sequenceViewer;
 
+    /// <summary>Update the active range with the specified endpoints.</summary>
     private void SetRange(Viewer viewer, bool? first, bool reset = false)
     {
         if (viewer == sourceViewer) viewer.MarkSource(first, reset);
@@ -233,6 +257,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Seek to a range boundary.</summary>
     private void NavigateRange(Viewer viewer, Key key)
     {
         if (viewer == sourceViewer) viewer.SourceRangeCommand(key);
@@ -243,6 +268,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Connect playback commands to the transport.</summary>
     private void BindTransport(Control panel, Viewer viewer)
     {
         panel.GotFocus += (_, _) => lastViewer = viewer;
@@ -286,9 +312,11 @@ internal sealed partial class Workspace
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
+    /// <summary>Extend the workspace menu with timeline commands.</summary>
     private void ExtendMenu(MenuItem file, MenuItem edit, MenuItem sequence, MenuItem playback,
         MenuItem view, MenuItem windows, MenuItem tools)
     {
+        // Register an action under the current menu.
         void Add(MenuItem group, string key, string zh, string en, Action action, string? shortcut = null)
         {
             var item = Item(Labels.Translate(key, Local(zh, en)), action, shortcut);
@@ -350,6 +378,7 @@ internal sealed partial class Workspace
         Add(sequence, "menu.sequence.multicam_wizard", "多机位设置", "Multicam setup", () => left.Select(2));
         Add(sequence, "menu.sequence.subtitle_properties", "字幕属性", "Subtitle properties", () => right.Select(2));
         Add(sequence, "captions.convert", "文字转字幕", "Convert text to captions", ConvertTitleDialog);
+        // Bind an audio command to the active selection.
         void Audio(string key, string zh, string en, Action<AudioChain> run) => Add(sequence, "menu.sequence.audio_" + key, zh, en, () =>
         {
             var chain = audioChain ?? throw new InvalidOperationException(Labels.Translate("ui.MenuCommands.select_an_audio_clip", "Select an audio clip"));

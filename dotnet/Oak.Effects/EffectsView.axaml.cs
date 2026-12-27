@@ -1,0 +1,505 @@
+using Avalonia.VisualTree;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Quercus;
+
+namespace OakEffects;
+
+public sealed partial class EffectsView : UserControl, IDisposable
+{
+    readonly Editor vm;
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(12) };
+    readonly Stopwatch clock = new();
+    int origin;
+    AudioPreview? audio;
+
+    CompositionPlayer? player;
+    long loaded = -1;
+    uint previewBudget = 128;
+    int cacheEpoch, loadedEpoch = -1;
+    void ResetPreview(object? sender, RoutedEventArgs e)
+    {
+        previewBudget = CacheChoice.SelectedIndex switch
+        {
+            0 => 0,
+            2 => 256,
+            3 => 512,
+            4 => 1024,
+            _ => 128
+        };
+        if (DiskCache.IsChecked == true)
+            previewBudget |= CompositionPlayer.DiskCacheFlag;
+        cacheEpoch++;
+        Request();
+    }
+    async void OpenNodes(object? sender, RoutedEventArgs e)
+    {
+        if (!vm.HasLayer)
+            return;
+        vm.Playing = false;
+        await new NodeDialog(vm).ShowDialog(Owner);
+    }
+    WriteableBitmap? bitmap;
+    byte[] previewBuffer = [];
+    bool busy, pending, closed;
+
+    public EffectsView() : this(new Editor())
+    {
+        if (Design.IsDesignMode)
+            return;
+        SetupDisplay();
+        vm.RenderRequested += Request;
+        Loaded += (_, _) => Request();
+    }
+
+    internal EffectsView(Editor editor)
+    {
+        InitializeComponent();
+        DataContext = vm = editor;
+        if (Design.IsDesignMode)
+            return;
+        vm.TimelineChanged += () => { Curves.InvalidateVisual(); Tracks.InvalidateMeasure(); Tracks.InvalidateVisual(); Paths.Refresh(); };
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(Editor.ChannelIndex))
+                Dispatcher.UIThread.Post(() => Tracks.Reveal(vm));
+        };
+        AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
+        vm.Paused += () => { audio?.Dispose(); audio = null; timer.Stop(); };
+        timer.Tick += (_, _) =>
+        {
+            if (!vm.Playing)
+            {
+                timer.Stop();
+                return;
+            }
+            vm.Frame = vm.LoopStart + (origin - vm.LoopStart + (int)((audio?.Seconds ?? clock.Elapsed.TotalSeconds) * vm.Fps)) % (vm.LoopEnd - vm.LoopStart);
+        };
+    }
+    public void Dispose()
+    {
+        vm.Playing=false;
+            closed = true;
+            timer.Stop();
+
+            if (!busy)
+                player?.Dispose();
+            bitmap?.Dispose();
+            profile?.Dispose();
+            vm.Dispose();
+    }
+
+    // Serialize native calls. During a scrub only the newest pending frame matters.
+    async void Request()
+    {
+        pending = true;
+        if (busy || closed || !IsEffectivelyVisible)
+            return;
+        busy = true;
+        try
+        {
+            while (pending && !closed)
+            {
+                pending = false;
+                var version = vm.Version;
+                var divider = vm.Divider;
+                var frame = vm.Frame;
+                var fps = vm.Fps;
+                bool native = UsePlane;
+                bool pq = OutputChoice.SelectedIndex == 1;
+#if OAK_WAYLAND
+                float[]? pixels = null;
+#endif
+                int epoch = cacheEpoch;
+                uint budget = previewBudget;
+                string? json = version == loaded && epoch == loadedEpoch ? null : vm.Json;
+                var files = json == null ? null : vm.Bindings;
+                try
+                {
+                    var result = await Task.Run(() =>
+                    {
+                        if (json != null)
+                        {
+                            using var scene = Composition.Load(System.Text.Encoding.UTF8.GetBytes(json));
+                            if (player == null)
+                                player = scene.CreatePlayer(files!, budget);
+                            else
+                                player.Replace(scene, files!, budget);
+                            loaded = version;
+                            loadedEpoch = epoch;
+                        }
+                        int length = player!.PreviewBytes(divider);
+                        var (n, d) = Editor.Time(frame / fps);
+#if OAK_WAYLAND
+                        if (native)
+                        {
+                            pixels = surface!.Acquire(length);
+                            player.RenderDisplay(n, d, pixels, divider, pq);
+                            return player.Backend;
+                        }
+#endif
+                        if (previewBuffer.Length != length)
+                            previewBuffer = new byte[length];
+                        player.Render(n, d, previewBuffer, divider);
+                        return player.Backend;
+                    });
+                    if (closed || epoch != cacheEpoch || version != vm.Version || divider != vm.Divider || (!vm.Playing && frame != vm.Frame))
+                        continue;
+                    if (native != UsePlane || pq != (OutputChoice.SelectedIndex == 1))
+                        continue;
+#if OAK_WAYLAND
+                    if (pixels != null)
+                    {
+                        int div = (int)divider;
+                        surface!.Show(pixels, new((vm.Width + div - 1) / div, (vm.Height + div - 1) / div), pq, SurfaceHost.Bounds.Size);
+                        Viewer.IsVisible = false;
+                    }
+                    else
+#endif
+                    {
+                        HidePlane();
+                        Present(previewBuffer);
+                        Signal.Text = "SDR · 8 bit";
+                    }
+                    vm.Backend = result;
+                    vm.Error = "";
+                }
+                catch (Exception ex)
+                {
+                    if (version == vm.Version && epoch == cacheEpoch && divider == vm.Divider && (vm.Playing || frame == vm.Frame))
+                    {
+                        vm.Playing = false;
+                        vm.Error = ex.Message;
+                        HidePlane();
+                        Viewer.Source = null;
+                    }
+                }
+            }
+        }
+        finally { busy = false; if (closed) player?.Dispose(); }
+    }
+
+    void Present(byte[] bytes)
+    {
+        int div = (int)vm.Divider;
+        var size = new PixelSize((vm.Width + div - 1) / div, (vm.Height + div - 1) / div);
+        if (bytes.Length != checked(size.Width * size.Height * 4))
+            throw new InvalidDataException("Unexpected preview size");
+        if (bitmap?.PixelSize != size)
+        {
+            bitmap?.Dispose();
+            bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Unpremul);
+        }
+        bytes = ApplyProfile(bytes);
+        using (var buffer = bitmap.Lock())
+        {
+            int stride = size.Width * 4;
+            for (int y = 0; y < size.Height; y++)
+                Marshal.Copy(bytes, y * stride, buffer.Address + y * buffer.RowBytes, stride);
+        }
+        Viewer.Source = bitmap;
+        Viewer.InvalidateVisual();
+    }
+
+    void ShowPaths(object? s, RoutedEventArgs e)
+    {
+        vm.Playing = false;
+        Paths.Motion = false;
+        Paths.IsVisible = !Paths.IsVisible;
+        Paths.Refresh();
+    }
+    void Seek(int frame)
+    {
+        vm.Playing = false;
+        vm.Frame = frame;
+    }
+    void Start(object? s, RoutedEventArgs e) => Seek(0);
+    void Previous(object? s, RoutedEventArgs e) => Seek(vm.Frame - 1);
+    void Next(object? s, RoutedEventArgs e) => Seek(vm.Frame + 1);
+    void Play(object? s, RoutedEventArgs e)
+    {
+        if (!vm.Playing && (vm.Frame < vm.LoopStart || vm.Frame >= vm.LoopEnd))
+            vm.Frame = vm.LoopStart;
+        vm.Playing = !vm.Playing;
+        origin = vm.Frame;
+        clock.Restart();
+        if (vm.Playing)
+        {
+            if (vm.HasAudio && Mute.IsChecked != true)
+                audio = new AudioPreview(vm, message =>
+                {
+                    audio?.Dispose();
+                    audio = null;
+                    origin = vm.Frame;
+                    clock.Restart();
+                    vm.Status = L.T("Silent preview · ") + message;
+                });
+            timer.Start();
+        }
+        else
+            timer.Stop();
+    }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.S && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            e.Handled = true;
+            _ = SaveProject(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            return;
+        }
+        if (e.Handled || e.Source is TextBox)
+            return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            switch (e.Key)
+            {
+                case Key.F9:
+                    Change(() => vm.Batch("out"));
+                    break;
+                case Key.A:
+                    vm.MarkAll();
+                    break;
+                case Key.C:
+                    vm.CopyKeys();
+                    break;
+                case Key.V:
+                    Change(vm.PasteKeys);
+                    break;
+                case Key.Z:
+                    HostHistory(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                    break;
+                case Key.Y:
+                    HostHistory(true);
+                    break;
+                case Key.D:
+                    if (vm.HasLayer)
+                        Change(vm.Duplicate);
+                    break;
+                case Key.O:
+                    ProjectAction(new MenuItem { Tag="Import" },e);
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+            return;
+        }
+        if (vm.HasLayer && e.Key is Key.B or Key.N)
+        {
+            Change(() => vm.SetRange(e.Key == Key.B ? "begin" : "end"));
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F9)
+        {
+            Change(() => vm.Batch(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "in" : "ease"));
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && vm.Marked.Count > 0)
+        {
+            Change(() => vm.Batch("remove"));
+            e.Handled = true;
+            return;
+        }
+        if (e.Key is Key.P or Key.S or Key.R or Key.T or Key.U)
+        {
+            if (e.Key == Key.U)
+                vm.AnimatedOnly = !vm.AnimatedOnly;
+            else
+                vm.ChannelIndex = e.Key switch
+                {
+                    Key.P => 0,
+                    Key.S => 2,
+                    Key.R => 4,
+                    _ => 5
+                };
+            Tracks.Reveal(vm);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && vm.OnKey)
+        {
+            Keyframe(this, e);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Left || e.Key == Key.Right)
+        {
+            Seek(vm.Frame + (e.Key == Key.Left ? -1 : 1));
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Space)
+        {
+            Play(this, e);
+            e.Handled = true;
+        }
+    }
+
+    async Task<string?> Pick(string title, params string[] patterns)
+    {
+        vm.Playing = false;
+        var items = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = L.T(title),
+            FileTypeFilter = [new FilePickerFileType(L.T(title)) { Patterns = patterns }]
+        });
+        return items.FirstOrDefault()?.TryGetLocalPath();
+    }
+    async Task<string?> Destination(string ext)
+    {
+        vm.Playing = false;
+        var item = await Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            DefaultExtension = ext,
+            SuggestedFileName = "Composition." + ext,
+            FileTypeChoices = [new FilePickerFileType(ext) { Patterns = ["*." + ext] }]
+        });
+        var path = item?.TryGetLocalPath();
+        if (path != null && !path.EndsWith("." + ext, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Choose a ." + ext + " file");
+        return path;
+    }
+    void ToggleMute(object? s, RoutedEventArgs e)
+    {
+        if (!vm.Playing)
+            return;
+        vm.Playing = false;
+        Play(s, e);
+    }
+
+    void Change(Action action)
+    {
+        try
+        {
+            vm.Status = "Ready";
+            action();
+        }
+        catch (Exception ex) { vm.Status = ex.Message; }
+    }
+    void Undo(object? s, RoutedEventArgs e) => HostHistory(false);
+    void Redo(object? s, RoutedEventArgs e) => HostHistory(true);
+    void AddText(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Title(vm.NextId, vm.Width, vm.Height)));
+    void AddVector(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Shape(vm.NextId, vm.Width, vm.Height)));
+    void Delete(object? s, RoutedEventArgs e) => Change(() => vm.Edit(ls => ls.RemoveAt(vm.Index)));
+    void SliderReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var slider = (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Slider>().FirstOrDefault();
+        if (slider?.Tag is not Channel channel || !channel.HasSlider || Math.Abs(slider.Value - channel.Initial) < 1e-7)
+            return;
+        channel.Value = slider.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        Change(() => vm.ChangeChannel(channel, false));
+    }
+    void SetLane(object? sender, RoutedEventArgs e) => Change(() =>
+    {
+        var c = vm.SelectedChannel;
+        c.Value = LaneValue.Text ?? "";
+        vm.ChangeChannel(c, false);
+    });
+    void ApplyText(object? s, RoutedEventArgs e) => Change(vm.ApplyText);
+    void Keyframe(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel(vm.Channels.ElementAt(vm.ChannelIndex), true));
+    void NextKey(object? s, RoutedEventArgs e) => vm.JumpKey(1);
+    void PrevKey(object? s, RoutedEventArgs e) => vm.JumpKey(-1);
+    void CycleMode(object? s, RoutedEventArgs e) => Change(() => vm.Interpolation((vm.ModeIndex + 1) % 3));
+    void SetChannel(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel((Channel)((Control)s!).Tag!, false));
+    void ToggleKey(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel((Channel)((Control)s!).Tag!, true));
+    void ValueKey(object? s, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            SetChannel(s, e);
+        }
+    }
+    void EffectUp(object? s, RoutedEventArgs e) => Change(() => vm.MoveEffect(((EffectRow)((Control)s!).Tag!).Index, -1));
+    void EffectDown(object? s, RoutedEventArgs e) => Change(() => vm.MoveEffect(((EffectRow)((Control)s!).Tag!).Index, 1));
+    async void Properties(object? s, RoutedEventArgs e)
+    {
+        vm.Playing = false;
+        await new InspectorDialog(vm).ShowDialog(Owner);
+    }
+    async void Vertices(object? s, RoutedEventArgs e)
+    {
+        vm.Playing = false;
+        await new VertexDialog(vm).ShowDialog(Owner);
+    }
+    async void EditLayer(object? s, RoutedEventArgs e)
+    {
+        vm.Playing = false;
+        await new LayerDialog(vm).ShowDialog(Owner);
+    }
+    void ToggleLayer(object? s, RoutedEventArgs e)
+    {
+        if (s is Button { Tag: LayerRow row })
+            Change(() => vm.Edit(ls =>
+            {
+                var layer = ls[ls.Count - 1 - row.Index]!;
+                layer["enabled"] = !(layer["enabled"]?.GetValue<bool>() ?? true);
+            }));
+    }
+    internal static JsonObject NewEffect(string name, Editor? editor = null)
+    {
+        name = name.ToLowerInvariant();
+        object values = name switch
+        {
+            "chromakey" => LayerFactory.Fields(("lower_tolerance_in", 0.05), ("upper_tolerance_in", 0.25), ("mask_only_in", 0), ("invert_in", 0)),
+            "colordifferencekey" => LayerFactory.Fields(("shadows_in", 0), ("highlights_in", 1), ("mask_only_in", 0)),
+            "colormatrix" => Enumerable.Range(0, 16).ToDictionary(i => "m" + i, i => i % 5 == 0 ? 1 : 0),
+            "dropshadow" => LayerFactory.Fields(("distance_in", 10), ("angle_in", 45), ("radius_in", 6), ("opacity_in", 0.7)),
+            "crop" => LayerFactory.Fields(("left_in", 0.05), ("right_in", 0.05), ("top_in", 0.05), ("bottom_in", 0.05), ("feather_in", 0)),
+            "noise" => LayerFactory.Fields(("strength_in", 0.3)),
+            "gamma" => LayerFactory.Fields(("gamma_in", 1.25)),
+            "blur" => LayerFactory.Fields(("radius_in", 5)),
+            "stroke" or "dilate" or "erode" => LayerFactory.Fields(("radius_in", 3)),
+            "dirblur" => LayerFactory.Fields(("amount_in", 8), ("angle_in", 45)),
+            "opacity" => LayerFactory.Fields(("opacity_in", 0.6)),
+            "saturation" => LayerFactory.Fields(("saturation_in", 0.4)),
+            "sharpen" => LayerFactory.Fields(("amount_in", 1)),
+            _ => LayerFactory.Fields()
+        };
+        var fx = LayerFactory.Object(LayerFactory.Fields(("type_id", "org.olivevideoeditor.Olive." + name), ("params", values)));
+        if (name is "keymix" or "merge")
+        {
+            if (editor == null || editor.Index < 1)
+                throw new InvalidOperationException(L.T("Add a lower source layer first"));
+            fx["sources"] = new JsonObject { ["blend_in"] = editor.Layers[editor.Index - 1]!["id"]!.DeepClone() };
+        }
+        if (name == "chromakey")
+            fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));
+        return fx;
+    }
+    void AddEffect(object? s, RoutedEventArgs e) => Change(() => vm.Edit(ls =>
+    {
+        var effects = (ls[vm.Index]!["effects"] ??= new JsonArray()).AsArray();
+        effects.Add((JsonNode)NewEffect(vm.Effects[vm.EffectIndex], vm));
+    }));
+    void SetInput(object? s, RoutedEventArgs e)
+    {
+        if (s is Button { Tag: EffectInput input })
+            Change(() => vm.SetInput(input));
+    }
+    void ToggleEffect(object? s, RoutedEventArgs e)
+    {
+        if (s is CheckBox { Tag: EffectRow row })
+            Change(() => vm.Edit(ls =>
+            ls[vm.Index]!["effects"]![row.Index]!["enabled"] = !row.Enabled));
+    }
+    void RemoveEffect(object? s, RoutedEventArgs e)
+    {
+        if (s is Button { Tag: EffectRow row })
+            Change(() => vm.Edit(ls =>
+            ls[vm.Index]!["effects"]!.AsArray().RemoveAt(row.Index)));
+    }
+
+}

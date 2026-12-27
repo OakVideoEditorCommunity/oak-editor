@@ -9,13 +9,15 @@ internal sealed class AudioThread : IDisposable
 {
     private readonly BlockingCollection<Action> queue = new();
     private readonly Thread owner;
-    private AudioOutput? output;
+    private PreviewDevice? output;
     private bool disposed;
     private long underruns;
     internal long Underruns => Interlocked.Read(ref underruns);
     private readonly TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Finished => finished.Task;
 
+    /// <summary>Serialize device access on one background thread and signal completion after the queue
+    /// drains.</summary>
     public AudioThread()
     {
         owner = new Thread(() =>
@@ -31,6 +33,8 @@ internal sealed class AudioThread : IDisposable
         owner.Start();
     }
 
+    /// <summary>Optionally switch devices, restart or push audio, then report queued frames without
+    /// blocking the dispatcher.</summary>
     internal Task<long> Exchange(float[]? block, bool restart,
         EditorPreferences? select, CancellationToken cancel)
     {
@@ -45,10 +49,10 @@ internal sealed class AudioThread : IDisposable
                 {
                     var pair = AudioOutput.ResolveDevices(select.OutputDevice, select.InputDevice);
                     cancel.ThrowIfCancellationRequested();
-                    output ??= new AudioOutput();
-                    output.SelectDevices(pair);
+                    output ??= new PreviewDevice(cancel);
+                    output.Device.SelectDevices(pair);
                 }
-                var device = output ?? throw new IOException("Audio output not initialized");
+                var device = output?.Device ?? throw new IOException("Audio output not initialized");
                 if (restart) device.Stop();
                 cancel.ThrowIfCancellationRequested();
                 if (block != null) device.Push(block);
@@ -64,6 +68,7 @@ internal sealed class AudioThread : IDisposable
         return result.Task;
     }
 
+    /// <summary>Queue a stop behind earlier writes, releasing the device only when requested.</summary>
     internal void Stop(bool release = false)
     {
         if (disposed) return;
@@ -72,18 +77,41 @@ internal sealed class AudioThread : IDisposable
             try
             {
                 if (release) output?.Dispose();
-                else output?.Stop();
+                else output?.Device.Stop();
             }
             catch (Exception error) { Console.Error.WriteLine(error.Message); }
             finally { if (release) output = null; }
         });
     }
 
+    /// <summary>Enqueue the final device release before closing the queue. Finished tracks the asynchronous
+    /// drain.</summary>
     public void Dispose()
     {
         if (disposed) return;
         Stop(release: true);
         disposed = true;
         queue.CompleteAdding();
+    }
+}
+
+/// <summary>Serialize timeline and composition output on their respective worker threads.
+/// Keep the permit until the native singleton has actually been released.</summary>
+internal sealed class PreviewDevice : IDisposable
+{
+    private static readonly SemaphoreSlim Available = new(1, 1);
+    internal AudioOutput Device { get; }
+
+    internal PreviewDevice(CancellationToken cancel)
+    {
+        Available.Wait(cancel);
+        try { Device = new AudioOutput(); }
+        catch { Available.Release(); throw; }
+    }
+
+    public void Dispose()
+    {
+        try { Device.Dispose(); }
+        finally { Available.Release(); }
     }
 }

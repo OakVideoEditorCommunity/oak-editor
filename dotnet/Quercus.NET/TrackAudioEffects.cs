@@ -9,6 +9,7 @@ public sealed class TrackAudioChain
     public bool Locked { get; }
     public IReadOnlyList<AudioEffect> Effects { get; }
 
+    /// <summary>Bind a track processor snapshot to its editor and revision.</summary>
     internal TrackAudioChain(EditorSession owner, ulong sequence, TimelineTrack track, AudioEffect[] effects)
     {
         Owner = owner;
@@ -19,6 +20,7 @@ public sealed class TrackAudioChain
         Effects = Array.AsReadOnly(effects);
     }
 
+    /// <summary>Require the original session, unlocked track and matching revision.</summary>
     internal void Validate(EditorSession editor)
     {
         if (Owner != editor || Locked || Revision != EditHistory.Position)
@@ -47,6 +49,7 @@ public sealed record TrackAudioChanges(TrackAudioChain Chain, IReadOnlyList<Trac
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Read track-level effects independently of individual clips.</summary>
     public TrackAudioChain TrackAudioEffects(ulong sequence, ulong track)
     {
         CheckAccess();
@@ -87,6 +90,7 @@ public sealed unsafe partial class EditorSession
         return new(this, sequence, timelineTrack, effects);
     }
 
+    /// <summary>Validate the staged chain changes before committing the group.</summary>
     public void CommitTrackAudioEffects(IEnumerable<TrackAudioChanges> changes)
     {
         CheckAccess();
@@ -131,15 +135,18 @@ public sealed unsafe partial class EditorSession
         FinishEditGroup(true);
     }
 
+    /// <summary>Keep draft parameter storage independent of the original effect.</summary>
     private static AudioEffect CopyEffect(AudioEffect effect) =>
         new(effect.Type, effect.Enabled, new Dictionary<string, double>(effect.Values), effect.Keys)
         {
             SidechainTrack = effect.SidechainTrack
         };
 
+    /// <summary>Simulate one edit against a working list before invoking native mutations.</summary>
     private static bool PreviewTrackAudioEdit(List<AudioEffect> effects, TrackAudioEdit edit, ulong track,
         IReadOnlySet<ulong> audioTracks)
     {
+        // Require a valid index in the simulated chain.
         AudioEffect Effect(int index) => (uint)index < (uint)effects.Count ? effects[index]
             : throw new ArgumentOutOfRangeException(nameof(edit), "Track audio effect index out of range");
         switch (edit)
@@ -182,6 +189,7 @@ public sealed unsafe partial class EditorSession
         }
     }
 
+    /// <summary>Dispatch the checked operation to the native track processor.</summary>
     private void ApplyTrackAudioEdit(ulong track, TrackAudioEdit edit, ref int count)
     {
         switch (edit)

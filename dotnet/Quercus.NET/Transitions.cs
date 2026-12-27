@@ -7,6 +7,7 @@ public sealed record TransitionInfo(ulong Previous, ulong Next, Rational Left, R
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Read both neighbors and the transition’s timing when the block is a transition.</summary>
     private TransitionInfo? ReadTransition(ulong id)
     {
         ulong previous, next;
@@ -16,6 +17,7 @@ public sealed unsafe partial class EditorSession
             ? null : new(previous, next, left, right, (TransitionStyle)style);
     }
 
+    /// <summary>Resolve the owning lane within the selected sequence.</summary>
     private TimelineTrack TransitionLane(ulong sequence, ulong block)
     {
         ActivateSequence(sequence);
@@ -23,6 +25,7 @@ public sealed unsafe partial class EditorSession
             t.Blocks.Any(b => b.Id == block));
     }
 
+    /// <summary>Check that the requested overlap fits the neighboring clip.</summary>
     private static void CheckWidth(TimelineTrack lane, ulong clip, Rational width)
     {
         if (width.Denominator <= 0 || (clip == 0 ? width.Numerator != 0 : width.Numerator <= 0))
@@ -56,6 +59,7 @@ public sealed unsafe partial class EditorSession
     }
 
     // Caller owns the undo transaction, including any relocation of the inputs.
+    /// <summary>Recreate the captured transition after a timeline edit.</summary>
     internal ulong RestoreTransition(TransitionInfo info)
     {
         var (previous, next, left, right, style) = info;
@@ -72,6 +76,7 @@ public sealed unsafe partial class EditorSession
         return id;
     }
 
+    /// <summary>Replace the transition settings or remove the transition for a null change.</summary>
     public void EditTransition(ulong sequence, ulong id, TransitionInfo? change)
     {
         var lane = TransitionLane(sequence, id);

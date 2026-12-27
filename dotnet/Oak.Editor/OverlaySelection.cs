@@ -9,6 +9,7 @@ internal sealed partial class Workspace
     private long effectOverlayRedrawTag = -1;
     private (ulong Clip, ulong Node, long Revision, long Frame)? effectOverlayAttempt;
 
+    /// <summary>Forget the inspected effect and its interactive controls.</summary>
     private void ClearEffectSelection()
     {
         selectedEffect = null;
@@ -20,6 +21,7 @@ internal sealed partial class Workspace
         UpdateEffectSelection();
     }
 
+    /// <summary>Make an effect the current inspector target.</summary>
     private void SelectEffect(ulong id, bool show = true)
     {
         if (graph is not { } view || !CanSelectOverlayNode(view, id)) return;
@@ -38,6 +40,7 @@ internal sealed partial class Workspace
         if (show) SyncSelectedEffectOverlay();
     }
 
+    /// <summary>Reconcile effect selection with the current graph.</summary>
     private void UpdateEffectSelection()
     {
         foreach (var (id, heading) in effectHeaders)
@@ -48,6 +51,7 @@ internal sealed partial class Workspace
     }
 
     private const string BuiltIn = "org.olivevideoeditor.Olive.";
+    /// <summary>Identify effects that expose viewer handles.</summary>
     private static bool HasHandles(string type) =>
         type.StartsWith(BuiltIn, StringComparison.Ordinal) &&
         type[BuiltIn.Length..] is "transform" or "ortho" or "crop" or "text2" or "text3" or "shape"
@@ -55,21 +59,25 @@ internal sealed partial class Workspace
 
     // Source generators are deliberately absent from the reorderable effect
     // stack. They can own viewer controls without becoming removable effects.
+    /// <summary>Check whether this node can receive overlay input.</summary>
     private static bool CanSelectOverlayNode(EffectGraph view, ulong id) =>
         view.Effects.Contains(id) || view.Chain.Contains(id) &&
         view.Nodes.Any(n => n.Id == id && n.Role == GraphRole.Effect && HasHandles(n.Type));
 
+    /// <summary>Recognize geometry parameters that affect viewer handles.</summary>
     private static bool GeometryField(string key) => key is
         "pos_in" or "size_in" or "scale_in" or "rot_in" or "anchor_in" or "uniform_scale_in"
         or "left_in" or "top_in" or "right_in" or "bottom_in" or "position_in" or "auto_size_in"
         or "offset_in" or "top_left_in" or "top_right_in" or "bottom_left_in" or "bottom_right_in"
         or "point0_in" or "point1_in" or "radial_center_in";
 
+    /// <summary>Check the current view and selection for overlay support.</summary>
     private bool EffectOverlayEligible(EffectGraph view, GraphNode node) =>
         selected?.Id == view.Sequence && inspectedClip == view.Clip && selectedEffect == node.Id &&
         CanSelectOverlayNode(view, node.Id) && node.Enabled && !view.Locked && (HasHandles(node.Type) || EditorSession.OpenFxEnabled &&
         EditorSession.VideoEffects().Any(type => type.Id == node.Type && type.OpenFx));
 
+    /// <summary>Temporarily hide interaction without losing the selected node.</summary>
     private void SuppressEffectOverlay(bool refresh)
     {
         effectOverlaySuppressed = true;
@@ -79,6 +87,7 @@ internal sealed partial class Workspace
         if (refresh) RefreshInspectorEdit(RefreshScope.VideoEffect);
     }
 
+    /// <summary>Switch interactive editing for the inspected effect.</summary>
     private void ToggleEffectOverlay(EffectGraph view, GraphNode node)
     {
         if (sequenceViewer.OverlayEffect == node.Id)
@@ -93,6 +102,7 @@ internal sealed partial class Workspace
         ShowEffectOverlay(view, node, sequence, manual: true);
     }
 
+    /// <summary>Bring viewer handles in line with inspector selection.</summary>
     private void SyncSelectedEffectOverlay()
     {
         try
@@ -124,6 +134,7 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Display the overlay for the chosen node.</summary>
     private void ShowEffectOverlay(EffectGraph view, GraphNode node, Sequence sequence, bool manual)
     {
         if (!EffectOverlayEligible(view, node) || transport.Active != null || !sequenceViewer.Pending.IsCompleted)
@@ -188,6 +199,7 @@ internal sealed partial class Workspace
         }), node.Id);
     }
 
+    /// <summary>Request the CPU image needed by the overlay.</summary>
     private void RequestEffectOverlayFrame()
     {
         if (transport.Active != null || !sequenceViewer.Pending.IsCompleted ||

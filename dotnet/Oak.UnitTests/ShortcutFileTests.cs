@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class ShortcutFileTests
 {
+    /// <summary>Distinguish unbinding from restoring defaults across repeated overrides.</summary>
     [Fact]
     public void LastOverrideWinsAndAnEmptyBindingDiffersFromReset()
     {
@@ -20,6 +21,7 @@ public sealed class ShortcutFileTests
         Assert.Throws<ArgumentException>(() => file.Set(" ", null));
     }
 
+    /// <summary>Round-trip unfamiliar actions and protect existing exports.</summary>
     [Fact]
     public void SavePreservesUnknownActionsAndRefusesClobberOnExport()
     {

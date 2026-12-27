@@ -11,7 +11,8 @@ internal sealed partial class Workspace
 {
     // This monitor reads the sequence directly. It never seeks the editor's
     // viewer, changes its proxy choice, or opens a second audio transport.
-    private Control ExportPreview(Window dialog, Sequence seq, ComboBox format, CheckBox captions)
+    /// <summary>Prepare a preview surface for export settings.</summary>
+    private void BindExportPreview(Oak.Views.SequenceExportView dialog, Sequence seq, ComboBox format, CheckBox captions)
     {
         var project = document;
         var rate = seq.FrameRate;
@@ -20,65 +21,23 @@ internal sealed partial class Workspace
         double scale = Math.Min(1, Math.Min(960d / seq.Width, 540d / seq.Height));
         int width = Math.Max(1, (int)Math.Round(seq.Width * scale));
         int height = Math.Max(1, (int)Math.Round(seq.Height * scale));
-        var title = new TextBlock
-        {
-            Text = Labels.Translate("ui.ExportPreview.sequence_preview", "Sequence preview"),
-            FontWeight = FontWeight.SemiBold, Foreground = Panels.Text
-        };
-        var name = new TextBlock
-        {
-            Text = seq.Name, Foreground = Panels.Muted, HorizontalAlignment = HorizontalAlignment.Right,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        ToolTip.SetTip(name, seq.Name);
-        var header = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { title, name } };
-        Grid.SetColumn(name, 1);
-
-        var image = new Image { Tag = "export-preview-image", Stretch = Stretch.Uniform };
-        var message = new TextBlock
-        {
-            Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16)
-        };
-        var screen = new Border
-        {
-            Background = Brushes.Black, ClipToBounds = true,
-            Child = new Grid { Children = { image, message } }
-        };
-        var scrub = new Slider
-        {
-            Tag = "export-preview-slider", Maximum = last, Minimum = 0,
-            Value = Math.Clamp(sequenceViewer.Position, 0, last),
-            TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1,
-            LargeChange = Math.Max(1, Math.Round((double)rate.Numerator / rate.Denominator))
-        };
-        AutomationProperties.SetName(scrub, Labels.Translate("ui.ExportPreview.preview_position", "Preview position"));
-        var clock = new TextBlock { Tag = "export-preview-time", Foreground = Panels.Text };
-        var duration = new TextBlock
-        {
-            Text = Timecode.Format(count, rate), Foreground = Panels.Muted, HorizontalAlignment = HorizontalAlignment.Right
-        };
-        var times = new Grid { ColumnDefinitions = new("*,Auto"), Children = { clock, duration } };
-        Grid.SetColumn(duration, 1);
-        var source = new TextBlock
-        {
-            Text = $"{seq.Width} × {seq.Height}   ·   {(double)rate.Numerator / rate.Denominator:0.###} fps   ·   " +
-                (seq.Interlaced ? Labels.Translate("ui.ExportPreview.interlaced", "Interlaced") : Labels.Translate("ui.ExportPreview.progressive", "Progressive")),
-            TextWrapping = TextWrapping.Wrap, Foreground = Panels.Text
-        };
-        var note = new TextBlock { Foreground = Panels.Muted, TextWrapping = TextWrapping.Wrap };
-        var footer = new StackPanel { Spacing = 6, Children = { scrub, times, source, note } };
-        var pane = new Grid
-        {
-            RowDefinitions = new("Auto,*,Auto"), RowSpacing = 12, Margin = new Thickness(16),
-            Children = { header, screen, footer }
-        };
-        Grid.SetRow(screen, 1);
-        Grid.SetRow(footer, 2);
+        dialog.PreviewName.Text = seq.Name;
+        ToolTip.SetTip(dialog.PreviewName, seq.Name);
+        var image = dialog.PreviewImage;
+        var message = dialog.PreviewMessage;
+        var scrub = dialog.Scrub;
+        scrub.Maximum = last;
+        scrub.Value = Math.Clamp(sequenceViewer.Position, 0, last);
+        scrub.LargeChange = Math.Max(1, Math.Round((double)rate.Numerator / rate.Denominator));
+        var clock = dialog.PreviewTime;
+        dialog.DurationLabel.Text = Timecode.Format(count, rate);
+        dialog.SourceFormat.Text = $"{seq.Width} × {seq.Height}   ·   {(double)rate.Numerator / rate.Denominator:0.###} fps   ·   " +
+            (seq.Interlaced ? Labels.Translate("ui.ExportPreview.interlaced", "Interlaced") : Labels.Translate("ui.ExportPreview.progressive", "Progressive"));
+        var note = dialog.PreviewNote;
 
         bool opened = false;
         CancellationTokenSource? request = null;
+        // Swap preview resources when a newer frame arrives.
         void Replace(WriteableBitmap? next)
         {
             var previous = image.Source as WriteableBitmap;
@@ -86,6 +45,7 @@ internal sealed partial class Workspace
             previous?.Dispose();
         }
 
+        // Coalesce preview seeks and ignore superseded results.
         async Task Draw(long frame, CancellationTokenSource current)
         {
             using (current)
@@ -114,28 +74,31 @@ internal sealed partial class Workspace
                         Console.Error.WriteLine(error.Message);
                     }
                 }
+                // A newer seek can already own the cancellation slot when this draw finishes.
                 finally { if (request == current) request = null; }
             }
         }
 
+        // Explain how the SDR preview relates to caption burn-in.
         void Describe()
         {
             note.Text = captions.IsChecked == true
                 ? Labels.Translate("ui.ExportPreview.sdr_preview_visible_captions_will_be", "SDR preview · Visible captions will be burned in")
                 : Labels.Translate("ui.ExportPreview.sdr_sequence_preview_captions_shown_here", "SDR sequence preview · Captions shown here will not be burned into the output");
         }
+        // Request an updated preview for the current settings.
         void RefreshPreview()
         {
             if (!opened) return;
             request?.Cancel();
             bool wave = format.SelectedIndex == 2;
             scrub.IsEnabled = !wave && last > 0;
-            scrub.IsVisible = times.IsVisible = !wave;
+            scrub.IsVisible = dialog.PreviewTimes.IsVisible = !wave;
             if (wave || count == 0)
             {
                 Replace(null);
                 message.Text = wave ? Labels.Translate("ui.ExportPreview.audio_only", "Audio only") : Labels.Translate("ui.ExportPreview.empty_sequence", "Empty sequence");
-                note.Text = wave ? Labels.Translate("ui.ExportPreview.duration", "Duration ") + duration.Text : "";
+                note.Text = wave ? Labels.Translate("ui.ExportPreview.duration", "Duration ") + dialog.DurationLabel.Text : "";
                 return;
             }
             Describe();
@@ -156,6 +119,5 @@ internal sealed partial class Workspace
             request?.Cancel();
             Replace(null);
         };
-        return pane;
     }
 }

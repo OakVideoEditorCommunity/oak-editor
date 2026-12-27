@@ -5,6 +5,7 @@ public class CaptionTests
 {
     private static Captions Empty => Captions.Decode("""{"tracks":[]}"""u8);
 
+    /// <summary>Apply an entire transcript without replacing unrelated tracks.</summary>
     [Fact]
     public void TranscriptIsAtomicAndRetainsExistingTracks()
     {
@@ -19,6 +20,7 @@ public class CaptionTests
         Assert.Throws<ArgumentException>(() => before.AddTranscript("Speech", "en", [(1, 2, " ")]));
     }
 
+    /// <summary>Validate the full selection before removing cues.</summary>
     [Fact]
     public void RemoveAcrossTracksPreservesUnselectedCuesAndRejectsStaleOrLockedIds()
     {
@@ -33,6 +35,7 @@ public class CaptionTests
         Assert.Equal(3, doc.Tracks[0].Cues.Count);
     }
 
+    /// <summary>Release occupied intervals before relocating a cue group.</summary>
     [Fact]
     public void GroupTransferVacatesSourcesBeforeOverwritingAndKeepsIdentities()
     {
@@ -47,6 +50,7 @@ public class CaptionTests
         Assert.Throws<InvalidOperationException>(() => doc.Configure(2, true, true, 1).MoveCues(ids, 2, 1));
     }
 
+    /// <summary>Retain word timing relative to each split part.</summary>
     [Fact]
     public void SplitRespectsTargetsLocksAndRelativeWordOffsets()
     {
@@ -71,6 +75,7 @@ public class CaptionTests
         Assert.Equal(2, (int)cues[1]!["words"]![1]!["start"]!);
     }
 
+    /// <summary>Respect track targeting and locks in range edits.</summary>
     [Theory]
     [InlineData(true, 4, 7, 9)]
     [InlineData(false, 7, 10, 12)]
@@ -91,6 +96,7 @@ public class CaptionTests
         Assert.Equal(doc.Tracks[2].Cues, result.Tracks[2].Cues);
     }
 
+    /// <summary>Use cue identity independently of row order.</summary>
     [Fact]
     public void ReviseAndRemoveById()
     {
@@ -108,6 +114,7 @@ public class CaptionTests
         Assert.Throws<InvalidOperationException>(() => locked.Revise(0, id, 0, 3, "bad"));
     }
 
+    /// <summary>Keep metadata isolated from external mutation.</summary>
     [Fact]
     public void ProtectCueMetadata()
     {
@@ -115,6 +122,7 @@ public class CaptionTests
         var id = doc.Tracks[0].Cues.Single().Id;
         var json = System.Text.Json.Nodes.JsonNode.Parse(doc.Encode())!;
         var cue = json["tracks"]![0]!["cues"]![0]!;
+        // Read the resulting caption state.
         Captions Read() => Captions.Decode(System.Text.Encoding.UTF8.GetBytes(json.ToJsonString()));
         cue["actor"] = "Alice";
         cue["spans"] = System.Text.Json.Nodes.JsonNode.Parse("[{}]");
@@ -124,6 +132,7 @@ public class CaptionTests
         Assert.Throws<InvalidOperationException>(() => Read().Revise(0, id, 1, 5, "test"));
     }
 
+    /// <summary>Check the permitted layout range.</summary>
     [Fact]
     public void TrackLayoutBounds()
     {
@@ -144,6 +153,7 @@ public class CaptionTests
         }) Assert.Throws<ArgumentOutOfRangeException>(() => next.Position(0, 1, invalid));
     }
 
+    /// <summary>Allow touching intervals without merging them.</summary>
     [Fact]
     public void AdjacentCuesAreSortedAndIndependent()
     {
@@ -158,6 +168,7 @@ public class CaptionTests
         Assert.NotEqual(copy.Tracks[0].Id, copy.Tracks[1].Id);
     }
 
+    /// <summary>Reject intersecting cue intervals.</summary>
     [Theory]
     [InlineData(0, 4)]
     [InlineData(3, 4)]
@@ -166,6 +177,7 @@ public class CaptionTests
     public void RejectOverlap(long start, long end) =>
         Assert.Throws<InvalidOperationException>(() => Empty.AddTrack("A").Insert(0, 3, 5, "A").Insert(0, start, end, "B"));
 
+    /// <summary>Permit visibility changes without allowing edits to locked content.</summary>
     [Fact]
     public void LockedTrackAllowsVisibilityAndUnlockOnly()
     {
@@ -178,6 +190,7 @@ public class CaptionTests
         Assert.Equal(8, hidden.Configure(0, false, false, 8).Tracks[0].Anchor);
     }
 
+    /// <summary>Retain fields untouched by the editor.</summary>
     [Fact]
     public void KeepUneditedMetadata()
     {
@@ -187,6 +200,7 @@ public class CaptionTests
         Assert.Contains("Inter", text);
     }
 
+    /// <summary>Reject malformed cues before storing them.</summary>
     [Fact]
     public void RejectInvalidInputs()
     {

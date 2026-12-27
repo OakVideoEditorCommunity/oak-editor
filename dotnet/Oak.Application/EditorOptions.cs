@@ -5,6 +5,8 @@ public enum OpenFxStartup { Automatic, Required, Disabled }
 public sealed record EditorOptions(string? ReadManifest, string[] Remaining, bool AllowEdits = false,
     bool SdrPreview = false, OpenFxStartup OpenFx = OpenFxStartup.Automatic, bool UseOpenFxWorker = false)
 {
+    /// <summary>Interpret launch switches before selecting interactive, diagnostic or helper
+    /// behavior.</summary>
     public static EditorOptions Parse(string[] args)
     {
         string? manifest = null;
@@ -40,7 +42,10 @@ public sealed record EditorOptions(string? ReadManifest, string[] Remaining, boo
         }
         bool required = remaining.Contains("--ofx") || remaining is ["--smoke", "ofx"];
         if (noOpenFx && (required || worker)) throw new ArgumentException("OpenFX was both required and disabled");
-        var openFx = noOpenFx || remaining is ["--smoke", _] && !required ? OpenFxStartup.Disabled
+        // Only the explicit discovery integration case runs the normal startup
+        // probe. Other smoke cases must not load installed third-party code.
+        bool isolatedSmoke = remaining is ["--smoke", not "ofx-auto"] && !required;
+        var openFx = noOpenFx || isolatedSmoke ? OpenFxStartup.Disabled
             : required ? OpenFxStartup.Required : OpenFxStartup.Automatic;
         return new(manifest, remaining.ToArray(), edits, sdr, openFx, worker);
     }

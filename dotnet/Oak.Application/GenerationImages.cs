@@ -5,6 +5,7 @@ namespace Oak.Application;
 
 public sealed partial class GenerationClient
 {
+    /// <summary>Choose an image protocol for the current profile.</summary>
     private async Task<byte[]> ImageAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         string provider = (p.Provider ?? "").Trim().ToLowerInvariant();
@@ -18,6 +19,7 @@ public sealed partial class GenerationClient
         };
     }
 
+    /// <summary>Use multipart editing for reference images and JSON for prompt-only requests.</summary>
     private async Task<byte[]> OpenAiImageAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         JsonObject response;
@@ -36,6 +38,7 @@ public sealed partial class GenerationClient
 
     // Qwen caps total pixel count, not each edge. Share the fitted size with
     // the approval dialog so the user sees exactly what will be submitted.
+    /// <summary>Fit the output to provider constraints while preserving aspect ratio.</summary>
     public static GenerationRequest OutputSize(GenerationProfile profile, GenerationRequest request)
     {
         if (request.Video || profile.Provider != "aliyun" ||
@@ -45,10 +48,12 @@ public sealed partial class GenerationClient
         if (pixels is >= 262144 and <= 4194304) return request;
         bool enlarge = pixels < 262144;
         double factor = (enlarge ? 512 : 2048) / Math.Sqrt(pixels);
+        // Round each edge toward the permitted side of the size limit.
         int Fit(int edge) => (int)(enlarge ? Math.Ceiling(edge * factor) : Math.Floor(edge * factor));
         return request with { Width = Fit(request.Width), Height = Fit(request.Height) };
     }
 
+    /// <summary>Submit an image request through the configured Aliyun route.</summary>
     private async Task<byte[]> AliyunImageAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         r = OutputSize(p, r);
@@ -72,6 +77,7 @@ public sealed partial class GenerationClient
         return await ImageFromResponseAsync(response, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Encode image inputs in Aliyun’s native schema.</summary>
     private async Task<byte[]> AliyunNativeImageAsync(GenerationProfile profile, GenerationRequest request, CancellationToken cancel)
     {
         var content = new JsonArray();
@@ -99,6 +105,7 @@ public sealed partial class GenerationClient
         throw new InvalidDataException("DashScope returned no image");
     }
 
+    /// <summary>Request a SiliconFlow image and resolve the returned media.</summary>
     private async Task<byte[]> SiliconFlowImageAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         var body = new JsonObject
@@ -118,9 +125,11 @@ public sealed partial class GenerationClient
         return await ImageFromResponseAsync(response, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Select the Gemini image protocol for this model.</summary>
     private async Task<byte[]> GeminiImageAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel) =>
         await GeminiNativeImageAsync(p, r, r.Reference, cancel).ConfigureAwait(false);
 
+    /// <summary>Read inline image data from native Gemini output.</summary>
     private async Task<byte[]> GeminiNativeImageAsync(GenerationProfile p, GenerationRequest r, byte[]? reference,
         CancellationToken cancel)
     {
@@ -133,6 +142,7 @@ public sealed partial class GenerationClient
             model = model["models/".Length..];
         string route = $"models/{Uri.EscapeDataString(model)}";
 
+        // Choose the closest aspect ratio supported by this model family.
         static string AspectRatio(int width, int height, bool imagen)
         {
             var candidates = imagen
@@ -212,6 +222,7 @@ public sealed partial class GenerationClient
         return await ImageFromResponseAsync(generated, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Build the prompt-only JSON body.</summary>
     private static JsonObject ImageBody(GenerationProfile p, GenerationRequest r) => new()
     {
         ["model"] = p.Model,
@@ -220,6 +231,7 @@ public sealed partial class GenerationClient
         ["n"] = 1
     };
 
+    /// <summary>Attach reference bytes as a multipart file with the detected content type.</summary>
     private static MultipartFormDataContent ImageEditForm(GenerationProfile p, GenerationRequest r, byte[] reference)
     {
         var form = new MultipartFormDataContent();
@@ -234,6 +246,7 @@ public sealed partial class GenerationClient
         return form;
     }
 
+    /// <summary>Accept inline bytes or resolve a remote image location.</summary>
     private async Task<byte[]> ImageFromResponseAsync(JsonObject response, CancellationToken cancel)
     {
         if (response["data"] is JsonArray data && data.Count > 0 && data[0] is JsonObject item)
@@ -266,6 +279,7 @@ public sealed partial class GenerationClient
         throw new InvalidDataException("Image response contained no image data");
     }
 
+    /// <summary>Fetch image bytes from the returned location.</summary>
     private async Task<byte[]> DownloadImageAsync(string url, CancellationToken cancel)
     {
         url = url.Trim();
@@ -277,6 +291,7 @@ public sealed partial class GenerationClient
         return await DownloadAsync(url, cancel).ConfigureAwait(false);
     }
 
+    /// <summary>Look for supported inline image fields.</summary>
     private static bool TryBase64(JsonObject source, out byte[] bytes)
     {
         bytes = Array.Empty<byte>();
@@ -284,6 +299,7 @@ public sealed partial class GenerationClient
         return encoded != null && TryDecodeBase64(encoded, out bytes);
     }
 
+    /// <summary>Reject malformed base64 before treating the result as media.</summary>
     private static bool TryDecodeBase64(string text, out byte[] bytes)
     {
         bytes = Array.Empty<byte>();
@@ -304,14 +320,18 @@ public sealed partial class GenerationClient
         return bytes.Length > 0;
     }
 
+    /// <summary>Extract a nonempty result URL.</summary>
     private static string? Url(JsonObject source) => Text(source, "url") is { Length: > 0 } url ? url : null;
 
+    /// <summary>Read a string field without coercing arbitrary nodes.</summary>
     private static string? Text(JsonObject source, string name) =>
         source[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
+    /// <summary>Encode an inline reference with its MIME type.</summary>
     private static string DataUrl(byte[] bytes) =>
         $"data:{ImageMime(bytes)};base64,{Convert.ToBase64String(bytes)}";
 
+    /// <summary>Identify the image representation from its signature.</summary>
     private static string ImageMime(byte[] data)
     {
         if (data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) return "image/jpeg";
@@ -324,6 +344,7 @@ public sealed partial class GenerationClient
         return "image/png";
     }
 
+    /// <summary>Match the upload filename suffix to its content type.</summary>
     private static string ImageExtension(string mime) => mime switch
     {
         "image/jpeg" => ".jpg",

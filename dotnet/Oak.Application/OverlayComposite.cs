@@ -6,6 +6,7 @@ namespace Oak.Application;
 /// with a 100 nit reference white. Preserve the original preview for exit.</summary>
 public static class OverlayComposite
 {
+    /// <summary>Combine the CPU overlay with the current display raster.</summary>
     public static DisplayFrame Apply(DisplayFrame frame, ReadOnlySpan<float> layer, int width, int height)
     {
         if (width < 1 || height < 1 || width > frame.Width || height > frame.Height ||
@@ -36,12 +37,14 @@ public static class OverlayComposite
         return frame with { Pixels = pixels };
     }
 
+    /// <summary>Undo premultiplication before transfer conversion.</summary>
     private static float Linear(float value, float alpha)
     {
         float v = float.IsFinite(value) ? Math.Clamp(value / alpha, 0, 1) : 0;
         return v <= .04045f ? v / 12.92f : MathF.Pow((v + .055f) / 1.055f, 2.4f);
     }
 
+    /// <summary>Blend a channel using the SDR or PQ path.</summary>
     private static float Over(float source, float target, float alpha, bool pq)
     {
         if (!pq)

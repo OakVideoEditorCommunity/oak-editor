@@ -19,6 +19,7 @@ public sealed class OcioGradingComponentTests
         { Log, "OCIO_NAMESPACE_grading_primary_gamma", "1" },
     };
 
+    /// <summary>Check component labels and ranges across grading modes.</summary>
     [Theory]
     [MemberData(nameof(FourComponentFields))]
     public void LinearAndLogComponentsUseMasterFirstLabelsAndDisplayLimits(
@@ -42,6 +43,7 @@ public sealed class OcioGradingComponentTests
         Assert.True(slider.Value.Step > 0 && double.IsFinite(slider.Value.Step));
     }
 
+    /// <summary>Keep channel constraints independent.</summary>
     [Fact]
     public void PerChannelBoundsApplyToMatchingComponentOnly()
     {
@@ -57,6 +59,7 @@ public sealed class OcioGradingComponentTests
             ParameterValue.Parse(ParameterKind.Vector4, "0 0 0.1 0"), [0, 0], maximum));
     }
 
+    /// <summary>Avoid imposing grading semantics on unrelated vectors.</summary>
     [Fact]
     public void NonGradingVectorsAndThirdPartyPluginsKeepExistingPolicies()
     {

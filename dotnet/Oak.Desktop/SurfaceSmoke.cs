@@ -6,6 +6,7 @@ using Oak.Application;
 
 internal sealed partial class Viewer
 {
+    /// <summary>Exercise the desktop surface through a real application lifetime.</summary>
     internal async Task CheckSurface()
     {
         int[] codes = [0, 127, 255, 30, 0, 192, 1, 254, 255];
@@ -42,6 +43,7 @@ internal sealed partial class Viewer
 
 internal sealed class SurfaceSmoke : Application
 {
+    /// <summary>Set up the test window after Avalonia initializes its desktop services.</summary>
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) throw new InvalidOperationException();

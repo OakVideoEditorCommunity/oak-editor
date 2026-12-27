@@ -4,6 +4,7 @@ public enum ExportPreset { H264, Wave, ProRes, Hevc, H264Mkv, Flac, M4a }
 
 public sealed unsafe partial class EditorSession
 {
+    /// <summary>Choose a filename extension from the export container.</summary>
     public static string ExportExtension(ExportPreset preset) => preset switch
     {
         ExportPreset.H264 or ExportPreset.Hevc => ".mp4",
@@ -15,6 +16,7 @@ public sealed unsafe partial class EditorSession
         _ => throw new ArgumentOutOfRangeException(nameof(preset))
     };
 
+    /// <summary>Map a preset to the engine’s format and codec identifiers.</summary>
     internal static (int Format, int VideoCodec, int AudioCodec) ExportCodecs(ExportPreset preset) => preset switch
     {
         ExportPreset.H264 => (2, 1, 12),
@@ -29,6 +31,8 @@ public sealed unsafe partial class EditorSession
 
     private readonly ExportQueue exports = new();
 
+    /// <summary>Encode the requested sequence with cancellation and destination replacement
+    /// checks.</summary>
     public Task ExportAsync(ulong id, string destination, ExportPreset preset, bool captions,
         IProgress<double>? progress = null, CancellationToken cancel = default, VideoQuality? quality = null, ExportSettings? settings = null, Task? start = null,
         ExportReplacement? replacement = null)
@@ -103,6 +107,7 @@ public sealed unsafe partial class EditorSession
         }, start, cancel);
     }
 
+    /// <summary>Stage output before publishing it to the approved destination.</summary>
     private static void WriteExport(string path, Action<string> write, CancellationToken cancel, ExportReplacement? replacement)
     {
         string parent = Path.GetDirectoryName(path)!;
@@ -124,6 +129,7 @@ public sealed unsafe partial class EditorSession
     }
 
     // The native codec stores the staged output path in a 1024-byte C string.
+    /// <summary>Validate and encode a path for the native exporter.</summary>
     internal static byte[] ExportPath(string file)
     {
         if (file.Length == 0 || file.Contains('\0')) throw new ArgumentException("Invalid export path", nameof(file));
@@ -132,6 +138,7 @@ public sealed unsafe partial class EditorSession
         return path;
     }
 
+    /// <summary>Keep encoder inputs alive through the native export and report progress.</summary>
     private static void Encode(ProjectHandle project, ulong id, string file, EncodingParams options,
         byte[]? captions, IProgress<double>? progress, CancellationToken cancel)
     {

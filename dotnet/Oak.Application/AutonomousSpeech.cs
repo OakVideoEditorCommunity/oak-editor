@@ -56,6 +56,7 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Describe a speech analysis operation for model discovery.</summary>
     private void SpeechTool(string name, string description, string schema,
         Func<JsonObject, CancellationToken, Task<JsonObject>> run)
     {
@@ -64,8 +65,10 @@ public sealed partial class AutonomousTools
         speechTools.Add(name, run);
     }
 
+    /// <summary>Register transcription, transcript search and silence detection.</summary>
     private void RegisterSpeech()
     {
+        // Build the schema for the selected speech operation.
         static string Schema(string properties, string required = "") =>
             "{\"type\":\"object\",\"properties\":{" + properties + "},\"additionalProperties\":false" +
             (required.Length == 0 ? "" : ",\"required\":[" + required + "]") + "}";
@@ -109,6 +112,7 @@ public sealed partial class AutonomousTools
     private readonly record struct SpeechRequest(double Start, double Duration, int Offset);
     private readonly record struct SpeechWindow(double Start, double End);
 
+    /// <summary>Resolve the available duration before choosing an analysis window.</summary>
     private static double SpeechLength(Rational length)
     {
         double seconds = (double)length.Numerator / length.Denominator;
@@ -117,6 +121,7 @@ public sealed partial class AutonomousTools
     }
 
     // Resolve only current bin or project membership, mirroring ResolvePreview's ID boundary.
+    /// <summary>Resolve an imported media item as the speech source.</summary>
     private SpeechSource SpeechMedia(JsonObject args)
     {
         var source = document.Sources.Single(s => s.Id == Id(args, "footage"));
@@ -124,6 +129,7 @@ public sealed partial class AutonomousTools
         return new(source.Id, true, SpeechLength(source.Length));
     }
 
+    /// <summary>Resolve sequence audio as the speech source.</summary>
     private SpeechSource SpeechSequence(JsonObject args)
     {
         ulong id = args.ContainsKey("sequence") ? Id(args, "sequence") : sequence.Id;
@@ -131,12 +137,14 @@ public sealed partial class AutonomousTools
         return new(selected.Id, false, SpeechLength(document.Length(id)));
     }
 
+    /// <summary>Select between footage and sequence input for one analysis request.</summary>
     private SpeechSource SpeechEither(JsonObject args)
     {
         if (args.ContainsKey("footage") && args.ContainsKey("sequence")) throw new JsonException("Choose one source");
         return args.ContainsKey("footage") ? SpeechMedia(args) : SpeechSequence(args);
     }
 
+    /// <summary>Combine the requested source and options for speech processing.</summary>
     private static SpeechRequest SpeechRequestFor(JsonObject args)
     {
         double start = args["start"] is { } from ? Number(from) : 0;
@@ -147,6 +155,7 @@ public sealed partial class AutonomousTools
         return new(start, duration, offset);
     }
 
+    /// <summary>Constrain analysis to the requested time window.</summary>
     private static SpeechWindow SpeechWindowFor(SpeechSource source, SpeechRequest request)
     {
         double end = Math.Min(source.Length, request.Start + request.Duration);
@@ -155,8 +164,10 @@ public sealed partial class AutonomousTools
         return new(request.Start, end);
     }
 
+    /// <summary>Round seconds to microsecond precision for speech tool responses.</summary>
     private static double SpeechTime(double seconds) => Math.Round(seconds, 6);
 
+    /// <summary>Translate analysis failures into a tool response.</summary>
     private static async Task<T> SpeechErrors<T>(Func<Task<T>> operation)
     {
         try { return await operation(); }
@@ -168,6 +179,7 @@ public sealed partial class AutonomousTools
         }
     }
 
+    /// <summary>Run recognition on the resolved audio window.</summary>
     private async Task<SpeechSegment[]> TranscribeCore(SpeechSource source, SpeechWindow window, CancellationToken cancel)
     {
         CheckCurrent();
@@ -187,6 +199,7 @@ public sealed partial class AutonomousTools
         return result.OrderBy(s => s.Start).ThenBy(s => s.End).ToArray();
     }
 
+    /// <summary>Return transcript information for the requested target.</summary>
     private async Task<JsonObject> TranscribeTarget(SpeechSource source, JsonObject args, CancellationToken cancel)
     {
         var request = SpeechRequestFor(args);
@@ -210,6 +223,7 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Match search text against recognized speech segments.</summary>
     private async Task<JsonObject> SearchTranscripts(JsonObject args, CancellationToken cancel)
     {
         var request = SpeechRequestFor(args);
@@ -259,6 +273,7 @@ public sealed partial class AutonomousTools
         return result;
     }
 
+    /// <summary>Collect quiet intervals within the requested analysis window.</summary>
     private async Task<JsonObject> DetectSilence(JsonObject args, CancellationToken cancel)
     {
         var source = SpeechEither(args);
@@ -275,6 +290,7 @@ public sealed partial class AutonomousTools
         double threshold = Math.Pow(10, thresholdDb / 20);
         var ranges = new List<SpeechWindow>();
         long silentSince = -1;
+        // Finish the pending quiet interval at the supplied boundary.
         void CloseSilence(long until)
         {
             if (silentSince >= 0 && until - silentSince >= minimumFrames)

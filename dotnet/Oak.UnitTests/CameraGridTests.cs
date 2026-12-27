@@ -4,6 +4,7 @@ using Xunit;
 
 public class CameraGridTests
 {
+    /// <summary>Reject invalid grid dimensions.</summary>
     [Theory]
     [InlineData(0, 1, 1, 1, 1)]
     [InlineData(91, 1, 1, 1, 1)]
@@ -16,6 +17,7 @@ public class CameraGridTests
     public void RejectsInvalidGeometry(int rows, int columns, int count, int width, int height) =>
         Assert.Throws<ArgumentException>(() => new CameraGrid(rows, columns, count, width, height));
 
+    /// <summary>Exclude unused cells from camera selection.</summary>
     [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(212.99, 179.99, 0)]
@@ -32,6 +34,7 @@ public class CameraGridTests
     public void HitUsesRasterBoundariesAndIgnoresUnusedCells(double x, double y, int expected) =>
         Assert.Equal(expected, new CameraGrid(2, 3, 5, 1920, 1080).Hit(x, y));
 
+    /// <summary>Preserve tile pixels outside the active border.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

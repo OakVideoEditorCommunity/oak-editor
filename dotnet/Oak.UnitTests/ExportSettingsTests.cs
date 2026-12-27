@@ -5,6 +5,7 @@ namespace Oak.UnitTests;
 
 public sealed class ExportSettingsTests
 {
+    /// <summary>Include audio and the full timeline by default.</summary>
     [Fact]
     public void DefaultsExportEntireSequenceWithAudio()
     {
@@ -16,6 +17,7 @@ public sealed class ExportSettingsTests
         Assert.Equal(length, settings.Duration(length));
     }
 
+    /// <summary>Accept endpoints at both sequence limits.</summary>
     [Fact]
     public void RangeIncludesZeroAndAllowsEndExactlyAtSequenceLength()
     {
@@ -23,6 +25,7 @@ public sealed class ExportSettingsTests
         Assert.Equal(new Rational(3, 2), settings.Duration(new Rational(6, 4)));
     }
 
+    /// <summary>Validate sequence length independently of range overrides.</summary>
     [Fact]
     public void InvalidSequenceLengthFailsEvenWhenAnExplicitRangeWasProvided()
     {
@@ -34,6 +37,7 @@ public sealed class ExportSettingsTests
         }
     }
 
+    /// <summary>Reject inverted and out-of-bounds intervals.</summary>
     [Theory]
     [InlineData(-1, 4, 1, 1)] // Negative start.
     [InlineData(1, 2, 2, 4)]  // Empty range with different time bases.
@@ -51,6 +55,7 @@ public sealed class ExportSettingsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => settings.Duration(new Rational(2, 1)));
     }
 
+    /// <summary>Reserve audio bytes for the requested duration only.</summary>
     [Theory]
     [InlineData(0L, 6_291_456L)]
     [InlineData(128_000L, 6_163_456L)]
@@ -64,6 +69,7 @@ public sealed class ExportSettingsTests
         Assert.Equal((0, 0, videoRate), VideoQuality.Resolve(ExportPreset.H264, size, duration, audioRate));
     }
 
+    /// <summary>Ensure a size target leaves a positive video budget.</summary>
     [Theory]
     [InlineData(131_072L)]
     [InlineData(192_000L)]
@@ -75,6 +81,7 @@ public sealed class ExportSettingsTests
             VideoQuality.Resolve(ExportPreset.H264, size, duration, audioRate));
     }
 
+    /// <summary>Treat explicit video bitrate as a separate stream budget.</summary>
     [Fact]
     public void ExplicitVideoBitrateDoesNotIncludeAudio()
     {

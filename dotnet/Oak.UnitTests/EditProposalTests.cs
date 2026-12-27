@@ -5,6 +5,7 @@ using Xunit;
 
 public class EditProposalTests
 {
+    /// <summary>Snap proposed markers to sequence timing.</summary>
     [Theory]
     [InlineData("""{"time":0}""", 0, "Marker")]
     [InlineData("""{"time":{"num":1,"den":2},"name":"复核"}""", 15, "复核")]
@@ -16,6 +17,7 @@ public class EditProposalTests
         Assert.Equal(label, plan.MarkerName);
     }
 
+    /// <summary>Do not reinterpret a broken marker as another action.</summary>
     [Theory]
     [InlineData("""{"time":31}""")]
     [InlineData("""{"time":0,"color":"#abcdef"}""")]
@@ -31,9 +33,11 @@ public class EditProposalTests
     private static readonly TimelineTrack Track = new(4, TrackMedia.Video, 0,
         [new(42, "x", new(0, 1), new(1001, 1000), true)], false, false, false);
 
+    /// <summary>Resolve the proposed operation against the fixture.</summary>
     private static EditProposal Resolve(string json, string tool = EditProposal.Split) =>
         EditProposal.Resolve(Sequence, [Track], tool, JsonNode.Parse(json)!.AsObject());
 
+    /// <summary>Round split positions at sequence precision.</summary>
     [Theory]
     [InlineData("""{"clip":"42","time":15}""")]
     [InlineData("""{"clip":"42","time":{"num":1,"den":2}}""")]
@@ -45,6 +49,7 @@ public class EditProposalTests
         Assert.Equal(4UL, cut.Track);
     }
 
+    /// <summary>Require a cut within the identified clip.</summary>
     [Theory]
     [InlineData("""{"clip":"42","time":0}""")]
     [InlineData("""{"clip":"42","time":30}""")]
@@ -61,6 +66,7 @@ public class EditProposalTests
     public void CannotCutOutsideTheNamedClip(string json) =>
         Assert.Throws<InvalidDataException>(() => Resolve(json));
 
+    /// <summary>Reject ambiguous destinations and unsupported targets.</summary>
     [Fact]
     public void RejectsLockedAmbiguousAndCaptionTargets()
     {
@@ -70,6 +76,7 @@ public class EditProposalTests
             Assert.Throws<InvalidDataException>(() => EditProposal.Resolve(Sequence, [track], EditProposal.Split, args));
     }
 
+    /// <summary>Limit append operations to the active sequence tail.</summary>
     [Fact]
     public void AppendsOnlyAtTheEndOfTheActiveSequence()
     {
@@ -81,6 +88,7 @@ public class EditProposalTests
         Assert.Null(video.Track);
     }
 
+    /// <summary>Avoid substituting unrelated targets for missing ones.</summary>
     [Theory]
     [InlineData("""{"type":"video","sequence":null}""")]
     [InlineData("""{"type":"video","index":null}""")]

@@ -3,6 +3,7 @@ using Xunit;
 
 public class ResolveShortcutsTests
 {
+    /// <summary>Import only applicable Resolve commands and retain unrelated bindings.</summary>
     [Fact]
     public void ReadsResolveExportWithoutBindingOtherPagesOrClearingUnassignedCommands()
     {

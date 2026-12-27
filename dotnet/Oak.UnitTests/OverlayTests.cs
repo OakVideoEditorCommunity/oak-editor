@@ -4,6 +4,7 @@ using Xunit;
 
 public class OverlayTests
 {
+    /// <summary>Check contrast against a black overlay background.</summary>
     [Theory]
     [InlineData(true, 1, .5080784)]
     [InlineData(true, .5, .440282)]
@@ -19,6 +20,7 @@ public class OverlayTests
             Assert.Equal(i == 19 ? alpha : i is >= 16 and < 19 ? expected : 0, pixels[i], 5);
     }
 
+    /// <summary>Map overlay time through the clip offset and speed.</summary>
     [Theory]
     [InlineData(1, false, 7)]
     [InlineData(2, false, 9)]
@@ -27,6 +29,7 @@ public class OverlayTests
     public void ClipOffsetAndSpeed(double speed, bool reverse, double expected) =>
         Assert.Equal(expected, new EditorSession.EffectClock(3, 5, 10, speed, reverse).At(5));
 
+    /// <summary>Check primary color conversion and invalid input handling.</summary>
     [Fact]
     public void RedPrimaryAndInvalidSamples()
     {

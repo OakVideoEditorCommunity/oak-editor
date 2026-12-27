@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class AdjustmentChecks
 {
+    /// <summary>Exercise adjustment layers against underlying tracks.</summary>
     internal static void Run()
     {
         using var session = EditorSession.Create();
@@ -10,6 +11,7 @@ internal static class AdjustmentChecks
         int count = session.Tracks(seq).Count;
         long before = EditHistory.Position;
         ulong layer = session.PlaceGenerator(seq, null, 15, 90, VideoGenerator.Adjustment);
+        // Resolve a lane in the adjustment fixture.
         TimelineTrack Lane() => session.Tracks(seq).Single(t => t.Blocks.Any(b => b.Id == layer && b.IsClip && b.IsAdjustment));
         ulong track = Lane().Id;
         if (EditHistory.Position != before + 1 || session.Tracks(seq).Count != count + 1)
@@ -24,6 +26,7 @@ internal static class AdjustmentChecks
         catch (InvalidOperationException) { }
         EditHistory.Undo();
 
+        // Read the adjustment layer's current effect graph.
         EffectGraph View() => session.Graph(seq, layer);
         if (View().Nodes.Single(n => n.Id == layer).Role != GraphRole.Clip || View().Effects.Count != 0)
             throw new Exception("Adjustment host is not a clip graph");

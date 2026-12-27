@@ -11,6 +11,7 @@ internal sealed class OutputMeter : Grid
     private readonly List<TextBlock> labels = [];
     internal StereoPeaks Levels => bars.Levels;
 
+    /// <summary>Initialize meter geometry and theme.</summary>
     public OutputMeter()
     {
         Width = 30;
@@ -33,12 +34,14 @@ internal sealed class OutputMeter : Grid
         Children.Add(bars);
     }
 
+    /// <summary>Resolve meter colors for the active theme.</summary>
     internal void ApplyTheme()
     {
         Background = Panels.Surface;
         foreach (var label in labels) label.Foreground = Panels.Muted;
     }
 
+    /// <summary>Update channel levels and request a repaint.</summary>
     internal void Set(StereoPeaks levels)
     {
         if (bars.Levels == levels) return;
@@ -54,14 +57,17 @@ internal sealed class OutputMeter : Grid
         private static readonly IBrush Warning = Brush.Parse("#E45E54");
         internal StereoPeaks Levels = StereoPeaks.Silence;
 
+        /// <summary>Paint channel scales and signal levels.</summary>
         public override void Render(DrawingContext context)
         {
             double height = Bounds.Height - 12;
             if (height <= 0) return;
+            // Map one channel from decibels to bar height.
             void Draw(double x, double db)
             {
                 context.FillRectangle(Empty, new Rect(x, 6, 4, height));
                 double active = height * PlaybackLevels.Fraction(db);
+                // Clip each color band to the active signal.
                 void Band(IBrush brush, double from, double to)
                 {
                     double top = Math.Min(active, to * height);

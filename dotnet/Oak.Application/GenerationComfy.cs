@@ -7,6 +7,7 @@ namespace Oak.Application;
 
 public sealed partial class GenerationClient
 {
+    /// <summary>Follow a ComfyUI workflow from submission through output lookup.</summary>
     private async Task<byte[]> ComfyAsync(GenerationProfile p, GenerationRequest r, CancellationToken cancel)
     {
         if (string.IsNullOrWhiteSpace(p.Workflow) || p.Workflow.Length > 4096)
@@ -57,6 +58,7 @@ public sealed partial class GenerationClient
         }
     }
 
+    /// <summary>Prepare numeric substitutions without turning numbers into JSON strings.</summary>
     private static string ComfyNumericTemplate(string template, GenerationRequest r)
     {
         var output = new StringBuilder(template.Length + 32);
@@ -103,6 +105,7 @@ public sealed partial class GenerationClient
         return output.ToString();
     }
 
+    /// <summary>Determine whether the workflow expects a reference upload.</summary>
     private static bool ComfyHasImagePlaceholder(JsonNode node)
     {
         if (node is JsonValue value)
@@ -112,6 +115,7 @@ public sealed partial class GenerationClient
         return false;
     }
 
+    /// <summary>Apply request values to the workflow for one submission.</summary>
     private static JsonNode? ComfySubstitute(JsonNode? node, string prompt, string? image, GenerationRequest r)
     {
         if (node is JsonValue value && value.TryGetValue<string>(out string? text))
@@ -145,6 +149,7 @@ public sealed partial class GenerationClient
         return node;
     }
 
+    /// <summary>Upload a reference and return its workflow filename.</summary>
     private async Task<string> ComfyUploadAsync(GenerationProfile p, byte[] reference,
         CancellationToken cancel)
     {
@@ -164,6 +169,7 @@ public sealed partial class GenerationClient
         return subfolder.Length == 0 ? name : subfolder + "/" + name;
     }
 
+    /// <summary>Locate generated media metadata in workflow history.</summary>
     private static (string Name, string Subfolder)? ComfyOutput(JsonObject outputs, bool video)
     {
         string[] kinds = video ? ["videos", "gifs", "images"] : ["images", "gifs", "videos"];
@@ -186,16 +192,20 @@ public sealed partial class GenerationClient
         return null;
     }
 
+    /// <summary>Extract a string from a ComfyUI response.</summary>
     private static string? ComfyText(JsonObject source, string name) =>
         source[name] is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
 
+    /// <summary>Constrain the prompt ID before constructing a history route.</summary>
     private static bool ComfyValidId(string id) =>
         id.Length is > 0 and <= 128 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
+    /// <summary>Reject directory components in output filenames.</summary>
     private static bool ComfyValidFileName(string name) =>
         name.Length is > 0 and <= 255 && name is not ("." or "..") &&
         !name.Any(c => char.IsControl(c) || c is '/' or '\\' or ':');
 
+    /// <summary>Check optional output subdirectories separately from filenames.</summary>
     private static bool ComfyValidSubfolder(string subfolder)
     {
         if (subfolder.Length == 0) return true;

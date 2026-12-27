@@ -2841,6 +2841,7 @@ dependencies = [
  "base64 0.22.1",
  "fnv",
  "jsonschema",
+ "libc",
  "num-rational 0.4.2",
  "num-traits 0.2.19",
  "png",

@@ -4,9 +4,11 @@ namespace Oak.Application;
 
 public sealed record SpeechClipSource(string Name, ulong Viewer, double Start, double Duration, double CaptionOffset)
 {
+    /// <summary>Convert a source boundary to seconds.</summary>
     private static double Seconds(Rational time) => time.Denominator > 0
         ? (double)time.Numerator / time.Denominator : double.NaN;
 
+    /// <summary>Resolve the selected clip to an available recognition source.</summary>
     public static SpeechClipSource? Select(IEnumerable<TimelineTrack> tracks, ulong? primaryClip,
         IReadOnlyDictionary<ulong, Footage> sources, Func<ulong, IReadOnlyList<ulong>> linked)
     {

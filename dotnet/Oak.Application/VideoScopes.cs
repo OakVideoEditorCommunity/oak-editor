@@ -12,9 +12,11 @@ public sealed class VideoScopes
     public int[] Chroma { get; } = new int[Side * Side];
     public bool IsPq { get; }
 
+    /// <summary>Clamp full-scale values to the last available signal bin.</summary>
     private static int Bin(float signal, int size) =>
         Math.Min(size - 1, (int)(Math.Clamp(signal, 0, 1) * size));
 
+    /// <summary>Accumulate scopes from the validated display raster.</summary>
     public VideoScopes(DisplayFrame frame)
     {
         if (frame.Width <= 0 || frame.Height <= 0 || (long)frame.Width * frame.Height != frame.Pixels.Length / 4 ||

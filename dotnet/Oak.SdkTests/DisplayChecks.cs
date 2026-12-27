@@ -4,6 +4,7 @@ internal static class DisplayChecks
 {
     // Adobe RGB has a wider gamut than sRGB. An sRGB red patch should
     // land below full device red, and neutral gray must remain neutral.
+    /// <summary>Exercise display color handling with the supplied profile.</summary>
     internal static void Run(string adobe)
     {
         EditorSession.ResetColorConfig();

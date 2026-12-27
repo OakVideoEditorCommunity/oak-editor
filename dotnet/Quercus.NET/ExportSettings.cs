@@ -4,6 +4,7 @@ namespace Quercus;
 public sealed record ExportSettings(bool IncludeAudio = true, int AacKbps = 192,
     (Rational Start, Rational End)? Range = null)
 {
+    /// <summary>Resolve the export interval against the available sequence duration.</summary>
     public Rational Duration(Rational length)
     {
         if (length.Numerator <= 0 || length.Denominator <= 0)

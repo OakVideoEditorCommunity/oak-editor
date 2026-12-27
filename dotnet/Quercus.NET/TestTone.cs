@@ -4,7 +4,7 @@ public sealed partial class EditorSession
 {
     /// <summary>Generate a 1 kHz, −20 dBFS stereo reference at the sequence
     /// playhead. Keep the WAV after undo so redo and saved projects can read it.</summary>
-    public void PlaceTestTone(ulong sequence, long start, string path)
+    public void PlaceTestTone(ulong sequence, long start, string path, ExportReplacement? replacement = null)
     {
         CheckAccess();
         var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
@@ -16,7 +16,7 @@ public sealed partial class EditorSession
         var samples = checked((int)(((Int128)frames * rate.Denominator * 48000 + rate.Numerator - 1) / rate.Numerator));
         path = Path.GetFullPath(path);
         if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Choose a new .wav file");
+            throw new ArgumentException("Expected a .wav file");
         SelectSequence(sequence);
         var track = (nuint)Tracks(sequence).Count(t => t.Media == TrackMedia.Audio);
         BeginEditGroup("Add test tone");
@@ -24,7 +24,7 @@ public sealed partial class EditorSession
         {
             // The user owns the completed WAV even if a later import fails.
             // Never delete or replace that file during project rollback.
-            WriteTestTone(path, samples);
+            WriteTestTone(path, samples, replacement);
             var source = Import(path);
             AddTrack(TrackMedia.Audio);
             PlaceAudio(source, track, start, end);
@@ -44,7 +44,8 @@ public sealed partial class EditorSession
     public static bool SupportsTestTone(Rational rate) =>
         rate.Denominator > 0 && (Int128)rate.Numerator * 10 >= rate.Denominator;
 
-    internal static void WriteTestTone(string path, int frames)
+    /// <summary>Write a deterministic tone file for placement as ordinary audio media.</summary>
+    internal static void WriteTestTone(string path, int frames, ExportReplacement? replacement = null)
     {
         if (frames is < 1 or > 480000) throw new ArgumentOutOfRangeException(nameof(frames));
         using var buffer = new MemoryStream(44 + frames * 4);
@@ -73,7 +74,7 @@ public sealed partial class EditorSession
         try
         {
             using (output) buffer.WriteTo(output);
-            File.Move(temp, path);
+            ExportReplacement.Publish(temp, path, replacement, CancellationToken.None);
         }
         catch
         {

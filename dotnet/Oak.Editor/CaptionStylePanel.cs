@@ -7,6 +7,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Open styling for the relevant cue or track.</summary>
     private Button StyleButton(Sequence sequence, Captions before, int track, Guid? cue)
     {
         var button = ActionButton(Labels.CaptionStyle, () =>
@@ -26,16 +27,14 @@ internal sealed partial class Workspace
         return button;
     }
 
+    /// <summary>Edit type and decoration settings in display units.</summary>
     private static Window CaptionStyleDialog(CaptionStyle current, int height, bool local, Action<CaptionStyle?> commit)
     {
         var language = Labels.StyleFields;
         var culture = CultureInfo.InvariantCulture;
-        var window = new Window
-        {
-            Title = Labels.CaptionStyle, Width = 450, Height = 630, MinWidth = 430, MinHeight = 280,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var window = new Oak.Views.CaptionStyleView { DataContext = new Oak.Views.DialogHeading(Labels.CaptionStyle) };
         var error = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
+        // Construct a labelled style field from its current value.
         TextBox Box(string value, string id) => new() { Text = value, Tag = id, Width = 182 };
         const double strokeEmRatio = 1;
         const double glowEmRatio = 1;
@@ -55,6 +54,7 @@ internal sealed partial class Workspace
         var size = Box(CaptionTypography.Points(current.Size, height, sizeCulture), "size");
         Avalonia.Automation.AutomationProperties.SetName(font, fontLabel);
         Avalonia.Automation.AutomationProperties.SetName(size, sizeLabel);
+        // Convert displayed point size to the stored relative size.
         double ReadSize()
         {
             if (CaptionTypography.TryFraction(size.Text, current.Size, height, sizeCulture, out double fraction))
@@ -77,6 +77,7 @@ internal sealed partial class Workspace
             glowEmRatio, sizeCulture), "glow");
         Avalonia.Automation.AutomationProperties.SetName(stroke, strokeLabel);
         Avalonia.Automation.AutomationProperties.SetName(glow, glowLabel);
+        // Convert a pixel decoration width to the style’s native units.
         double ReadEffect(TextBox value, double original, double emRatio, double fontSize)
         {
             if (CaptionTypography.TryEffect(value.Text, original, fontSize, height, emRatio,
@@ -91,6 +92,7 @@ internal sealed partial class Workspace
         var unit = new ComboBox { ItemsSource = Labels.Units, SelectedIndex = (int)current.Unit, Width = 182 };
         var duration = Box(current.Duration.ToString(culture), "duration");
         var reverse = new CheckBox { Content = language[13], IsChecked = current.Reverse };
+        // Validate all style fields together before applying them.
         Button Submit(string title, Func<CaptionStyle?> read)
         {
             var button = new Button { Content = title };
@@ -120,23 +122,15 @@ internal sealed partial class Workspace
         cancel.Click += (_, _) => window.Close();
         var actions = Row(apply, cancel);
         if (local) actions.Children.Add(Submit(Labels.Inherit, () => null));
-        window.Content = new ScrollViewer
-        {
-            Content = new StackPanel
-            {
-                Spacing = 10, Margin = new Thickness(16),
-                Children =
-                {
-                    Row(Field(fontLabel, font), Field(sizeLabel, size)),
-                    Row(Field(language[2], weight), italic, underline),
-                    Row(Field(language[5], color), Field(language[6], background)),
-                    Row(Field(strokeLabel, stroke), Field(language[8], strokeColor)),
-                    Row(Field(glowLabel, glow), bypass),
-                    Row(Field(language[10], motion), Field(language[11], unit)),
-                    Row(Field(language[12], duration), reverse), error, actions
-                }
-            }
-        };
+        window.Fields.Children.Insert(0, Row(Field(fontLabel, font), Field(sizeLabel, size)));
+        window.Fields.Children.Insert(1, Row(Field(language[2], weight), italic, underline));
+        window.Fields.Children.Insert(2, Row(Field(language[5], color), Field(language[6], background)));
+        window.Fields.Children.Insert(3, Row(Field(strokeLabel, stroke), Field(language[8], strokeColor)));
+        window.Fields.Children.Insert(4, Row(Field(glowLabel, glow), bypass));
+        window.Fields.Children.Insert(5, Row(Field(language[10], motion), Field(language[11], unit)));
+        window.Fields.Children.Insert(6, Row(Field(language[12], duration), reverse));
+        window.Fields.Children.Insert(7, error);
+        window.Fields.Children.Insert(8, actions);
         return window;
     }
 }

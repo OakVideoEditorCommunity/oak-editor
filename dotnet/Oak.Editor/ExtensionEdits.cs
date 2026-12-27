@@ -18,8 +18,10 @@ internal sealed partial class Workspace
     private readonly Button stopExtensionButton;
     private readonly DispatcherTimer extensionExpiry = new() { Interval = TimeSpan.FromSeconds(60) };
 
+    /// <summary>Expire the extension edit window when its time budget ends.</summary>
     private void ExpireExtension(object? sender, EventArgs args) => EndExtensionEdit(false);
 
+    /// <summary>Release state held for the current extension edit.</summary>
     private void EndExtensionEdit(bool commit)
     {
         if (extensionToken == null) return;
@@ -38,34 +40,26 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Ask for approval before accepting an extension proposal.</summary>
     private async Task<bool> ConfirmExtension(EditProposal plan)
     {
         if (extensionApproved) return true;
-        var prompt = new Window
-        {
-            Title = Labels.ExtensionEdit, Width = 550, Height = 280,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        var prompt = new Oak.Views.ExtensionPermissionView { DataContext = new Oak.Views.DialogHeading(Labels.ExtensionEdit) };
         string track = (plan.Media == TrackMedia.Video ? "V" : "A") + (plan.Index + 1);
         string action = plan.Clip == null ? Labels.AiAppend : $"#{plan.Clip} · {Labels.AiCut} {plan.Frame}";
         var allow = ActionButton(Labels.AiApply, () => prompt.Close(true));
         var always = ActionButton(Labels.SessionAllow, () => { extensionApproved = true; prompt.Close(true); });
         var deny = ActionButton(Labels.Deny, () => prompt.Close(false));
-        prompt.Content = new ScrollViewer { Content = new StackPanel
-        {
-            Spacing = 12, Margin = new Thickness(16), Children =
-            {
-                new TextBlock { Text = $"{plan.Sequence.Name} · {track} · {action}", TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = ExtensionManifest, TextWrapping = TextWrapping.Wrap },
-                Row(deny, allow, always)
-            }
-        }};
+        prompt.Message3.Text = $"{plan.Sequence.Name} · {track} · {action}";
+        prompt.Message4.Text = ExtensionManifest;
+        prompt.Fields.Children.Insert(2, Row(deny, allow, always));
         prompt.Opened += (_, _) => deny.Focus();
         editPrompt = prompt;
         try { return await prompt.ShowDialog<bool>(this); }
         finally { editPrompt = null; }
     }
 
+    /// <summary>Route an extension request and encode its reply.</summary>
     private async Task<string> DispatchExtension(string line)
     {
         var request = JsonNode.Parse(line)!.AsObject();
@@ -73,6 +67,7 @@ internal sealed partial class Workspace
         if (method is not ("edit.begin" or "edit.abort" or "edit.commit" or EditProposal.Add or EditProposal.Split))
             return document.AnswerExtension(line);
         var reply = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = request["id"]!.DeepClone() };
+        // Attach a structured failure to the original request.
         string Error(int code, string message, string? entity = null)
         {
             reply["error"] = new JsonObject { ["code"] = code, ["message"] = message };
@@ -81,11 +76,13 @@ internal sealed partial class Workspace
             if (entity != null) reply["error"]!["data"] = new JsonObject { ["entity"] = entity };
             return reply.ToJsonString();
         }
+        // Return the successful payload under the same request identity.
         string Result(JsonObject value)
         {
             reply["result"] = value;
             return reply.ToJsonString();
         }
+        // Use monotonic time for the extension deadline.
         bool Expired() => Stopwatch.GetElapsedTime(extensionStarted) >= TimeSpan.FromSeconds(60);
         if (extensionToken != null && Expired()) EndExtensionEdit(false);
         if (request["params"] is not JsonObject args) return Error(-32602, "Expected object");

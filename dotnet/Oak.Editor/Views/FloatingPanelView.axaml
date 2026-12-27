@@ -1,0 +1,10 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.FloatingPanelView"
+        x:DataType="v:DialogHeading" Title="{Binding Title}" WindowStartupLocation="CenterOwner"
+        Width="780" Height="490" MinWidth="240" MinHeight="160">
+  <DockPanel x:Name="Body">
+    <DockPanel x:Name="Chrome" DockPanel.Dock="Top" MinHeight="28">
+      <TextBlock Text="{Binding Title}" Margin="9,4" VerticalAlignment="Center"/>
+    </DockPanel>
+  </DockPanel>
+</Window>

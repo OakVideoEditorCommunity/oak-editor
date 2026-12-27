@@ -7,6 +7,7 @@ using Avalonia.Media;
 
 internal sealed partial class Workspace
 {
+    /// <summary>Exercise parent navigation and breadcrumb selection.</summary>
     private void VerifyBinNavigation()
     {
         ulong? originalFolder = (bins.SelectedItem as Folder)?.Id;
@@ -19,18 +20,22 @@ internal sealed partial class Workspace
         string childName = $"Navigation child {suffix}";
         ulong parentId = 0, childId = 0;
 
+        // Find path buttons in display order.
         Button[] Breadcrumbs() => binBreadcrumbs.Children.OfType<Button>().ToArray();
+        // Check the current directory identity.
         void ExpectFolder(ulong? id, string stage)
         {
             if ((bins.SelectedItem as Folder)?.Id != id)
                 throw new Exception($"Bin navigation selection: {stage}");
         }
+        // Compare the breadcrumb chain against the expected path.
         void ExpectTrail(params string[] expected)
         {
             string[] actual = Breadcrumbs().Select(button => button.Content as string ?? "").ToArray();
             if (!actual.SequenceEqual(expected))
                 throw new Exception($"Bin breadcrumb path: {string.Join(" / ", actual)}");
         }
+        // Check the navigation control appearance.
         static void ExpectStyle(Button button, string stage)
         {
             if (button.Background != Brushes.Transparent || button.Foreground != Panels.Text ||
@@ -39,11 +44,13 @@ internal sealed partial class Workspace
                 !Equals(button.Resources["ButtonForegroundPointerOver"], Panels.Text))
                 throw new Exception($"Bin navigation theme: {stage}");
         }
+        // Verify consistent styling across the path.
         void ExpectStyles(string stage)
         {
             ExpectStyle(binParent, stage);
             foreach (var button in Breadcrumbs()) ExpectStyle(button, stage);
         }
+        // Ensure navigation leaves document contents intact.
         void ExpectUnchanged(long revision, long position, string stage)
         {
             if (document.Revision != revision || EditHistory.Position != position)
@@ -56,6 +63,22 @@ internal sealed partial class Workspace
             parentId = document.BinEntries.Single(entry => entry.Folder == parentName && entry.Parent == null).Id;
             Change(() => document.NewFolder(childName, parentId));
             childId = document.BinEntries.Single(entry => entry.Folder == childName && entry.Parent == parentId).Id;
+            // A moved clip belongs only to its immediate folder in both layouts.
+            ulong source = binSources.Single().Id;
+            Change(() => document.EditBin([source], childId));
+            foreach (bool grid in new[] { false, true })
+            {
+                SetBrowser(grid);
+                foreach (ulong? location in new ulong?[] { null, parentId, childId })
+                {
+                    SelectBinFolder(location);
+                    if (mediaButtons.ContainsKey(source) != (location == childId))
+                        throw new Exception("Media escaped its immediate bin");
+                }
+            }
+            Change(document.Undo);
+            SetBrowser(originalGrid);
+            SelectBinFolder(null);
             long revision = document.Revision;
             long position = EditHistory.Position;
 

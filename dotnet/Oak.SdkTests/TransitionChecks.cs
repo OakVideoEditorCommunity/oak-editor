@@ -2,6 +2,7 @@ using Quercus;
 
 internal static class TransitionChecks
 {
+    /// <summary>Exercise transitions across different source kinds.</summary>
     private static void MixedSources(string path)
     {
         // A 160×90 blue PNG keeps the still test independent of external encoders.
@@ -13,15 +14,18 @@ internal static class TransitionChecks
             using var editor = EditorSession.Create();
             ulong movie = editor.Import(path), still = editor.Import(image);
             ulong id = editor.CreateSequence("Mixed transitions", 160, 90, new(30, 1));
+            // Insert the video side of a test cut.
             ulong Video(long start) => editor.PlaceVideo(movie, 0, start, start + 12);
             ulong v1 = Video(0);
             var lane = editor.Tracks(id).Single(t => t.Media == TrackMedia.Video && t.Index == 0);
+            // Insert a generated title at the cut.
             ulong Title(long start) => editor.PlaceTitle(id, lane.Id, start, start + 12, "I");
             ulong t1 = Title(12), v2 = Video(24);
             // Both internal gaps are real timeline gaps, not transparent generators.
             ulong t2 = Title(48), v3 = Video(72);
             ulong photo = editor.PlaceVideo(still, 0, 84, 96), t3 = Title(96);
 
+            // Render a transition sample.
             float[] Render(int frame) => editor.RenderAsync(id, new(frame, 30), 160, 90)
                 .GetAwaiter().GetResult().Pixels.ToArray();
             var text = Render(18);
@@ -35,6 +39,7 @@ internal static class TransitionChecks
                 if (text[i] < .01f && i / 4 / 160 == 45 && i / 4 % 160 < 50) clear = i;
             }
             if (ink < 0 || clear < 0) throw new Exception("Missing title coverage");
+            // Apply a dissolve at the fixture boundary.
             void Dissolve(ulong a, ulong b) =>
                 editor.AddTransition(id, a, b, new(4, 30), TransitionStyle.CrossDissolve);
             Dissolve(v1, t1);
@@ -46,6 +51,7 @@ internal static class TransitionChecks
             Dissolve(v3, photo);
             Dissolve(photo, t3);
 
+            // Compare floating-point samples within tolerance.
             static void Near(float actual, float expected, int frame)
             {
                 if (!float.IsFinite(actual) || Math.Abs(actual - expected) > .035f)
@@ -74,9 +80,11 @@ internal static class TransitionChecks
             Near(mix[center + 3], 1, 84);
             // RenderAsync returns sRGB display samples. Dissolve in the linear
             // working space, so decode the display curve before comparing RGB.
+            // Decode an sRGB component to linear light before comparing blends.
             static float Linear(float c) => c <= .04045f ? c / 12.92f : MathF.Pow((c + .055f) / 1.055f, 2.4f);
             foreach (int channel in new[] { center, center + 2 })
                 Near(Linear(mix[channel]), (Linear(red[channel]) + Linear(blue[channel])) / 2, 84);
+            // Read clips after transition edits.
             TimelineBlock[] Blocks() => editor.Tracks(id).Single(t => t.Id == lane.Id).Blocks.ToArray();
             var original = Blocks();
             var tail = editor.PlanTrim(id, t3, false);
@@ -102,6 +110,7 @@ internal static class TransitionChecks
         finally { temp.Delete(true); }
     }
 
+    /// <summary>Check initial transition durations.</summary>
     private static void DefaultTransitionLengths()
     {
         using var session = EditorSession.Create();
@@ -110,8 +119,10 @@ internal static class TransitionChecks
         var clip = session.PlaceTitle(sequence, lane.Id, 0, 4000, "Length");
         long initial = EditHistory.Position;
         session.ClipCommand(sequence, [clip], EditOperation.AddDefaultTransition, "", 1, 60);
+        // Read transitions from the active sequence.
         TimelineBlock[] Transitions() => session.Tracks(sequence).Single(t => t.Id == lane.Id)
             .Blocks.Where(b => b.Transition != null).ToArray();
+        // Validate transition state after editing.
         void Check()
         {
             var transitions = Transitions();
@@ -134,6 +145,7 @@ internal static class TransitionChecks
         Console.WriteLine("DEFAULT_TRANSITION_LENGTHS_OK");
     }
 
+    /// <summary>Exercise removing a track that owns transitions.</summary>
     private static void RemoveTrackWithTransitions(string path)
     {
         using var session = EditorSession.Create();
@@ -141,6 +153,7 @@ internal static class TransitionChecks
         var sequence = session.CreateSequence("Remove transitioned track", 64, 32, new(30, 1));
         session.PlaceVideo(source, 0, 0, 12);
         session.PlaceVideo(source, 0, 12, 24);
+        // Find the affected track.
         TimelineTrack Lane() => session.Tracks(sequence).Single(t => t.Media == TrackMedia.Video && t.Index == 0);
         var clips = Lane().Blocks.Where(b => b.IsClip).Select(b => b.Id).ToArray();
         session.AddTransition(sequence, clips[0], clips[1], new(3, 30), TransitionStyle.Wipe);
@@ -162,6 +175,7 @@ internal static class TransitionChecks
         Console.WriteLine("REMOVE_TRANSITIONED_TRACK_OK");
     }
 
+    /// <summary>Check transition behavior when overwriting source material.</summary>
     private static void SourceOverwriteTransition(string path)
     {
         using var session = EditorSession.Create();
@@ -169,19 +183,23 @@ internal static class TransitionChecks
         var sequence = session.CreateSequence("Source overwrite transition", 64, 32, new(30, 1));
         session.PlaceVideo(source, 0, 0, 12);
         session.PlaceVideo(source, 0, 12, 24);
+        // Find the overwrite destination.
         TimelineTrack Lane() => session.Tracks(sequence).Single(t => t.Media == TrackMedia.Video && t.Index == 0);
         var clips = Lane().Blocks.Select(b => b.Id).ToArray();
         session.AddTransition(sequence, clips[0], clips[1], new(3, 30), TransitionStyle.CrossDissolve);
         var before = Lane().Blocks.ToArray();
+        // Place the replacement material.
         void Overwrite(long start, long length, long[] starts, long[] ends)
         {
             long initial = EditHistory.Position;
             session.EditSource(sequence, source, Lane().Id, null, start, length, 0, false);
+            // Inspect surviving transition boundaries.
             void Check()
             {
                 var blocks = Lane().Blocks;
                 if (blocks.Any(b => b.Transition != null) || blocks.Count != starts.Length)
                     throw new Exception("Source overwrite left the old seam transition");
+                // Convert fixture timing to frame coordinates.
                 long Frame(Rational time) => time.Numerator * 30 / time.Denominator;
                 if (!blocks.Select(b => Frame(b.Start)).SequenceEqual(starts) ||
                     !blocks.Select(b => Frame(b.End)).SequenceEqual(ends))
@@ -201,6 +219,7 @@ internal static class TransitionChecks
         Console.WriteLine("SOURCE_OVERWRITE_TRANSITION_OK");
     }
 
+    /// <summary>Exercise transition editing and playback.</summary>
     internal static void Run(string path)
     {
         DefaultTransitionLengths();
@@ -212,6 +231,7 @@ internal static class TransitionChecks
         var sequence = session.CreateSequence("Transition tests", 64, 32, new(30, 1));
         session.PlaceVideo(source, 0, 0, 12);
         session.PlaceVideo(source, 0, 12, 24);
+        // Resolve the lane for this cut.
         TimelineTrack Lane() => session.Tracks(sequence).Single(t => t.Media == TrackMedia.Video && t.Index == 0);
         var before = Lane().Blocks.ToArray();
         var clips = Lane().Blocks.Where(b => b.IsClip).Select(b => b.Id).ToArray();
@@ -224,6 +244,7 @@ internal static class TransitionChecks
         session.PlanMove(sequence, [clips[1]]).Apply(session, 6);
         if (Lane().Blocks.Any(b => b.Transition != null)) throw new Exception("Dangling transition after move");
         EditHistory.Undo();
+        // Read the transition metadata for comparison.
         TransitionInfo Info() => Lane().Blocks.Single(b => b.Id == id).Transition!;
         if (EditHistory.Position != initial + 1 || Info().Style != TransitionStyle.Wipe ||
             Info().Previous != clips[0] || Info().Next != clips[1]) throw new Exception("Transition insertion");

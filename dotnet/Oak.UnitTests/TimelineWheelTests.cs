@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class TimelineWheelTests
 {
+    /// <summary>Route vertical wheel motion according to modifiers.</summary>
     [Theory]
     [InlineData(true, false, false, false, false, -1, 0, 0)]
     [InlineData(false, false, false, false, false, 0, -1, 0)]
@@ -15,6 +16,7 @@ public sealed class TimelineWheelTests
         double x, double y, double zoom) =>
         Assert.Equal(new TimelineWheel(x, y, zoom), TimelineWheel.Resolve(0, -1, discrete, control, alt, shift, meta));
 
+    /// <summary>Retain two-dimensional touchpad deltas unless explicitly constrained.</summary>
     [Fact]
     public void TouchpadPreservesBothAxesUnlessAModifierSelectsOne()
     {

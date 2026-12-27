@@ -5,6 +5,7 @@ internal sealed partial class Workspace
 {
     // Opt-in hardware run. Synthetic silent MP4 layers or two linked MOV sources with audio.
     // Count distinct compositor acknowledgements, independent of UI polling.
+    /// <summary>Exercise simultaneous playback with the supplied media fixtures.</summary>
     internal async Task VerifyMultitrackPlayback()
     {
         string folder = Environment.GetEnvironmentVariable("OAK_INPUT_DIR") ?? throw new ArgumentException("OAK_INPUT_DIR");
@@ -71,6 +72,7 @@ internal sealed partial class Workspace
 
 internal sealed partial class Viewer
 {
+    /// <summary>Verify that stopping drains prefetch and leaves displayable pixels.</summary>
     internal void VerifyStoppedPixels()
     {
         if (transport.Active == this || upcoming.Count != 0 || tail != null || !Displayed || NeedsCpuPreview ||

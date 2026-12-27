@@ -3,6 +3,7 @@ using Xunit;
 
 public class BufferShapeTests
 {
+    /// <summary>Allow decoder padding while requiring valid media shapes.</summary>
     [Fact]
     public void AcceptsPackedAudioVideoAndPaddedDecoderRows()
     {
@@ -11,6 +12,7 @@ public class BufferShapeTests
         BufferShape.Decoded(4, 2, 80, 160);
     }
 
+    /// <summary>Check audio channel and sample counts together.</summary>
     [Theory]
     [InlineData(0, 48000, 2, 3, 0)]
     [InlineData(100, 44100, 2, 3, 200)]
@@ -25,6 +27,7 @@ public class BufferShapeTests
         Assert.Throws<InvalidDataException>(() => BufferShape.Audio(info, frames));
     }
 
+    /// <summary>Require exact pixel storage for camera tiles.</summary>
     [Theory]
     [InlineData(0, 2, 0, 0, 0)]
     [InlineData(4, 0, 0, 64, 0)]
@@ -41,6 +44,7 @@ public class BufferShapeTests
         Assert.Throws<InvalidDataException>(() => BufferShape.Camera(info, width, height));
     }
 
+    /// <summary>Reject rows too narrow for their pixels.</summary>
     [Theory]
     [InlineData(0, 2, 64, 128)]
     [InlineData(4, -1, 64, 128)]
@@ -50,6 +54,7 @@ public class BufferShapeTests
     public void RejectsUnsafeStride(int width, int height, int stride, int allocation) =>
         Assert.Throws<InvalidDataException>(() => BufferShape.Decoded(width, height, stride, (nuint)allocation));
 
+    /// <summary>Check dimension products before constructing native spans.</summary>
     [Fact]
     public void RejectsOverflowBeforeExposingSpan()
     {

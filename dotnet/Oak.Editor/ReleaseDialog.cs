@@ -7,6 +7,7 @@ internal sealed partial class Workspace
 {
     private readonly CancellationTokenSource updateLifetime = new();
 
+    /// <summary>Check for a newer release without delaying startup.</summary>
     internal async Task CheckAtStartup()
     {
         if (!preferences.CheckUpdates || windowClosed || App.Smoke) return;
@@ -22,6 +23,7 @@ internal sealed partial class Workspace
         catch (Exception e) { Console.Error.WriteLine($"Startup update check failed: {e.GetType().Name}"); }
     }
 
+    /// <summary>Wait until a workspace can present the update.</summary>
     private async Task NotifyWhenReady(ReleaseNotice release)
     {
         // A file picker or a modal preferences dialog may still own focus.
@@ -38,21 +40,19 @@ internal sealed partial class Workspace
         }
     }
 
+    /// <summary>Present release information and available actions.</summary>
     private Window ShowRelease(ReleaseNotice release)
     {
+        // Translate an update dialog label.
         string T(string key) => Labels.Translate("update." + key, key);
-        var dialog = new Window { Title = T("title"), Width = 520, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var dialog = new Oak.Views.ReleaseView { DataContext = new Oak.Views.DialogHeading(T("title")) };
         var later = ActionButton(T("later"), dialog.Close);
         later.IsCancel = true;
         var download = ActionButton(T("download"), () => { OpenWeb(UpdateCheck.Downloads); dialog.Close(); });
-        dialog.Content = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = {
-            new TextBlock { Text = T("available").Replace("{current}", UpdateCheck.Current).Replace("{version}", release.Version),
-                TextWrapping = TextWrapping.Wrap, MaxHeight = 80 },
-            new TextBlock { Text = T("notes") },
-            new ScrollViewer { MaxHeight = 280, Content = new SelectableTextBlock {
-                Text = release.Notes.Length == 0 ? T("no_notes") : release.Notes, TextWrapping = TextWrapping.Wrap } },
-            Row(later, download) } };
+        dialog.Fields.Children.Insert(0, new TextBlock { Text = T("available").Replace("{current}", UpdateCheck.Current).Replace("{version}", release.Version), TextWrapping = TextWrapping.Wrap, MaxHeight = 80 });
+        dialog.Message2.Text = T("notes");
+        dialog.Fields.Children.Insert(2, new ScrollViewer { MaxHeight = 280, Content = new SelectableTextBlock { Text = release.Notes.Length == 0 ? T("no_notes") : release.Notes, TextWrapping = TextWrapping.Wrap } });
+        dialog.Fields.Children.Insert(3, Row(later, download));
         _ = dialog.ShowDialog(this);
         return dialog;
     }

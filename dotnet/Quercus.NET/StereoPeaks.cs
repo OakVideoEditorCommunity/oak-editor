@@ -6,6 +6,7 @@ public readonly record struct StereoPeaks(double Left, double Right)
     public const int Frames = 960;
     public static StereoPeaks Silence => new(-200, -200);
 
+    /// <summary>Measure left and right peaks from an interleaved stereo window.</summary>
     public static unsafe StereoPeaks Analyze(ReadOnlySpan<float> interleaved)
     {
         if (interleaved.Length is 0 or > Frames * 2 || interleaved.Length % 2 != 0)

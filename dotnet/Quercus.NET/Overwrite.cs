@@ -22,7 +22,9 @@ public sealed partial class EditorSession
             else merged.Add(range);
         }
         var cuts = new SortedDictionary<long, HashSet<ulong>>();
+        // Exclude moving clips from the material being overwritten.
         bool Stationary(ulong id) => excluded?.Contains(id) != true;
+        // Rebuild spans after cuts because splitting can replace block IDs.
         ClipMove.Span[] Snapshot(IEnumerable<TimelineTrack> tracks) =>
             ClipMove.Spans(tracks.ToArray(), rate, new HashSet<ulong>());
         var original = Snapshot(lanes.Values).ToLookup(b => b.Track);
@@ -37,6 +39,7 @@ public sealed partial class EditorSession
                 transitions.Add(block.Id);
                 continue;
             }
+            // Collect target lanes by boundary so coincident cuts share one operation.
             void Cut(long frame)
             {
                 if (!cuts.TryGetValue(frame, out var targets)) cuts[frame] = targets = [];

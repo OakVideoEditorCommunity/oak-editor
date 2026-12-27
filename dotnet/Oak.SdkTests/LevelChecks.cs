@@ -3,6 +3,7 @@ using Quercus;
 
 internal static class LevelChecks
 {
+    /// <summary>Exercise level adjustment through the render path.</summary>
     internal static void Run()
     {
         var levels = new PlaybackLevels();

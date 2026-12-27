@@ -29,6 +29,10 @@ class ReviewTriggerTests(unittest.TestCase):
         ):
             return review.parse_trigger("workflow_run", event, self.repo, "fixture")[0]
 
+    def test_repository_case_is_not_significant(self):
+        self.pr["base"]["repo"]["full_name"] = self.repo.upper()
+        self.assertEqual(self.authorize(head_repository={"full_name": "Owner/Editor"}), 7)
+
     def test_current_preflight_only(self):
         self.assertEqual(self.authorize(), 7)
         for change in [
@@ -36,6 +40,7 @@ class ReviewTriggerTests(unittest.TestCase):
             {"head_repository": {"full_name": "fork/editor"}}, {"head_sha": "b" * 40},
             {"pull_requests": []}, {"pull_requests": [{"number": 7}, {"number": 8}]},
             {"actor": {"login": "outsider"}},
+            {"actor": {"login": "sender", "type": "Bot"}},
         ]:
             with self.subTest(change=change):
                 self.assertIsNone(self.authorize(**change))

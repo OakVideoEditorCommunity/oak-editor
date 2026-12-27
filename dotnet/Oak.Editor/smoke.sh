@@ -55,7 +55,7 @@ grep -qF "[Info] Oak starting" "$XDG_STATE_HOME"/oak/logs/oak-*.log
 grep -qF "[Error]" "$XDG_STATE_HOME"/oak/logs/oak-*.log
 export OAK_STILL_FIXTURE="$runtime/still.jpeg"
 ffmpeg -v error -nostdin -f lavfi -i color=red:s=808x888 -frames:v 1 "$OAK_STILL_FIXTURE"
-cases=(welcome welcome-safe welcome-worker about about-zh "$1" recover library library-live cameras stills captions captions-zh tracks export exchange assistant)
+cases=(welcome effects welcome-safe welcome-worker about about-zh "$1" recover library library-live cameras stills captions captions-zh tracks bin-proxies export exchange assistant)
 if [[ ${OAK_TEST_ALTERNATE_LOCALE:-} != 1 ]]; then
     cases+=(library-close)
     if [[ -n ${OAK_TEST_PG_URL:-} ]]; then cases+=(postgres); fi
@@ -78,7 +78,7 @@ max = 1
 backoff_ms = 100
 MANIFEST
 fi
-if [[ -n ${OAK_TEST_OFX:-} ]]; then cases+=(ofx); fi
+if [[ -n ${OAK_TEST_OFX:-} ]]; then cases+=(ofx-auto); fi
 if [[ ${OAK_CLOSE_STRESS:-} == 1 ]]; then
     # Close with outstanding seeks, camera planes and timeline data.
     cases=()
@@ -88,6 +88,12 @@ mkdir "$runtime/proxy-tools"
 for tool in nice ffmpeg ffprobe; do ln -s "$(command -v "$tool")" "$runtime/proxy-tools/$tool"; done
 if [[ ${OAK_TEST_OVERLAY:-} == 1 ]]; then export QUERCUS_TEST_PEN_COMMIT=1; fi
 for input in "${cases[@]}"; do
+    # The effects case also edits a project. Keep its journal and library out of the recovery fixture.
+    export XDG_CONFIG_HOME="$runtime/config" XDG_DATA_HOME="$runtime/data" XDG_STATE_HOME="$runtime/state"
+    if [[ $input == effects ]]; then
+        export XDG_CONFIG_HOME="$runtime/fx-config" XDG_DATA_HOME="$runtime/fx-data" XDG_STATE_HOME="$runtime/fx-state"
+        mkdir -p "$XDG_DATA_HOME"
+    fi
     language=en_US.UTF-8
     if [[ $input == about-zh ]]; then language=zh_CN.UTF-8; input=about; fi
     if [[ $input == captions-zh ]]; then language=zh_CN.UTF-8; input=captions; fi
@@ -98,7 +104,7 @@ for input in "${cases[@]}"; do
         if [[ $language == en_US.UTF-8 ]]; then language=zh_CN.UTF-8; else language=en_US.UTF-8; fi
     fi
     toolpath=/nonexistent
-    if [[ $input == tracks ]]; then toolpath="$runtime/proxy-tools"; fi
+    if [[ $input == tracks || $input == bin-proxies ]]; then toolpath="$runtime/proxy-tools"; fi
     extra=()
     if [[ $input == welcome-safe ]]; then input=welcome; extra=(--safe-mode); fi
     if [[ $input == welcome-worker ]]; then input=welcome; extra=(--ofx-worker); fi
@@ -111,6 +117,7 @@ for input in "${cases[@]}"; do
         input=extension
     fi
     limit=25
+    if [[ $input == ofx-auto ]]; then limit=60; fi
     if [[ $input == library-close || $input == library-live ]]; then limit=60; fi
     timeout "$limit" env LC_ALL="$language" PATH="$toolpath" DOTNET_ROOT=/nonexistent "$editor" --smoke "$input" "${extra[@]}" >artifacts/editor.log 2>&1 || { tail -30 artifacts/editor.log; exit 1; }
     grep -x "UI_LANG=${language:0:2}" artifacts/editor.log
@@ -131,12 +138,13 @@ for input in "${cases[@]}"; do
     if [[ $input == stills ]]; then grep -x STILL_TIMELINE_OK artifacts/editor.log; fi
     if [[ $input == cameras ]]; then grep -x SEQUENCE_DROP_OK artifacts/editor.log; grep -x CAMERAS_OK artifacts/editor.log; fi
     if [[ $input == captions ]]; then grep -x CAPTIONS_OK artifacts/editor.log; fi
+    if [[ $input == effects ]]; then grep -x EFFECTS_HOST_OK artifacts/editor.log; fi
     if [[ $input == export ]]; then grep -x EXPORT_UI_OK artifacts/editor.log; fi
     if [[ $input == exchange ]]; then grep -x EXCHANGE_UI_OK artifacts/editor.log; fi
     if [[ $input == assistant ]]; then grep -x ASSISTANT_VISION_STREAM_OK artifacts/editor.log; grep -x ASSISTANT_OK artifacts/editor.log; fi
     if [[ $input == extension ]]; then grep -x EXTENSION_OK artifacts/editor.log; fi
-    if [[ $input == ofx ]]; then grep -x OPENFX_UI_OK artifacts/editor.log; fi
-    if [[ $input == ofx && ${OAK_TEST_OVERLAY:-} == 1 ]]; then grep -x OVERLAY_UI_OK artifacts/editor.log; fi
+    if [[ $input == ofx-auto ]]; then grep -x OPENFX_UI_OK artifacts/editor.log; fi
+    if [[ $input == ofx-auto && ${OAK_TEST_OVERLAY:-} == 1 ]]; then grep -x OVERLAY_UI_OK artifacts/editor.log; fi
     if [[ $input == postgres ]]; then grep -x POSTGRES_LIBRARY_OK artifacts/editor.log; fi
     if [[ $input == library-close ]]; then grep -x LIBRARY_CLOSE_OK artifacts/editor.log; fi
     if [[ $input == library-live ]]; then grep -x JOURNAL_UNDO_OK artifacts/editor.log; grep -x LIBRARY_LIVE_OK artifacts/editor.log; fi

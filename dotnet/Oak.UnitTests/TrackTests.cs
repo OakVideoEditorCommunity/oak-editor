@@ -3,9 +3,11 @@ using Xunit;
 
 public class TrackTests
 {
+    /// <summary>Build a timeline block with exact timing.</summary>
     private static TimelineBlock Block(ulong id = 1, bool clip = true) =>
         new(id, "Clip", new(1001, 30000), new(1001, 10000), clip);
 
+    /// <summary>Test edit decisions at touching intervals.</summary>
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
@@ -15,6 +17,7 @@ public class TrackTests
     public void ExactBoundaries(int index, bool expected) =>
         Assert.Equal(expected, Block().Spans(new(index * 1001, 30000)));
 
+    /// <summary>Preserve time comparisons across wide products.</summary>
     [Fact]
     public void ProductsWiderThanInt64()
     {
@@ -23,6 +26,7 @@ public class TrackTests
         Assert.True(block.Spans(new(long.MaxValue - 1, long.MaxValue)));
     }
 
+    /// <summary>Allow fractional selection while requiring available linked partners.</summary>
     [Fact]
     public void SelectionIgnoresFrameGridButRejectsLockedOrMissingPartners()
     {
@@ -41,6 +45,7 @@ public class TrackTests
             Assert.Throws<InvalidOperationException>(() => EditorSession.ResolveSelection(tracks, [10], _ => [id]));
     }
 
+    /// <summary>Preserve relative track gaps when retargeting a paste.</summary>
     [Fact]
     public void PastePreservesGapsFromTheLowestMatchingTrack()
     {
@@ -64,6 +69,7 @@ public class TrackTests
         Assert.Throws<InvalidOperationException>(() => EditorSession.ValidatePaste(tracks, clips, 0, 4));
     }
 
+    /// <summary>Check each pasted endpoint after lane translation.</summary>
     [Fact]
     public void PasteChecksEndFrameOfEveryRetargetedClip()
     {
@@ -76,6 +82,7 @@ public class TrackTests
         Assert.Throws<OverflowException>(() => EditorSession.ValidatePaste(tracks, clips, long.MaxValue - 1, 1));
     }
 
+    /// <summary>Restrict operations to editable targeted media.</summary>
     [Fact]
     public void OnlyUnlockedTargetedMediaClips()
     {

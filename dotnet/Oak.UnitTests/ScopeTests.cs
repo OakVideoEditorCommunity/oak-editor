@@ -4,6 +4,7 @@ using Xunit;
 
 public class ScopeTests
 {
+    /// <summary>Map primary colors to scope bins including chroma limits.</summary>
     [Theory]
     [InlineData(true, 16, 43, 3)]
     [InlineData(false, 13, 45, 4)]
@@ -19,6 +20,7 @@ public class ScopeTests
         Assert.Equal(2, scopes.Waveform.Where((_, i) => i % VideoScopes.Columns == 0).Sum());
     }
 
+    /// <summary>Skip invalid samples and bound valid outliers.</summary>
     [Fact]
     public void InvalidValuesAreSkippedAndFiniteValuesClamp()
     {
@@ -31,6 +33,7 @@ public class ScopeTests
         Assert.Equal(1, scopes.Histogram.Last());
     }
 
+    /// <summary>Check image shape before analysis.</summary>
     [Theory]
     [InlineData(0, 1, 0)]
     [InlineData(1, 0, 0)]

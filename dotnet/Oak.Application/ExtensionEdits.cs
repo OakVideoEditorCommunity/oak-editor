@@ -7,6 +7,7 @@ public sealed partial class ProjectDocument
 {
     private bool extensionGroup, extensionChanged;
 
+    /// <summary>Reserve the document for a labelled group of extension edits.</summary>
     public void BeginExtensionGroup(string label)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -16,6 +17,7 @@ public sealed partial class ProjectDocument
         extensionChanged = false;
     }
 
+    /// <summary>Apply one validated proposal within the active group and return its receipt.</summary>
     public JsonObject ExecuteExtensionEdit(EditProposal plan)
     {
         if (!extensionGroup || parameterGesture) throw new InvalidOperationException("No active transaction");
@@ -39,6 +41,7 @@ public sealed partial class ProjectDocument
         return new JsonObject { ["clips"] = new JsonArray(Key(clip), Key(right.Id)) };
     }
 
+    /// <summary>Commit or roll back the group before allowing ordinary document commands again.</summary>
     public void FinishExtensionGroup(bool commit)
     {
         if (!extensionGroup) return;

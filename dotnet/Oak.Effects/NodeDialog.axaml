@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OakEffects" x:Class="OakEffects.NodeDialog" Title="{DynamicResource nodes.editor}"
+        Width="1090" Height="680" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterOwner">
+  <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
+  <Grid RowDefinitions="44,Auto,*,Auto,48" RowSpacing="2">
+    <Border Classes="bar">
+      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+        <Button x:Name="FormulaTab" Content="{DynamicResource effects.expressions}" Click="Switch"/>
+        <Button x:Name="EffectsTab" Grid.Column="1" Content="{DynamicResource effects.effects}" Click="Switch"/>
+        <TextBlock x:Name="Target" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Classes="heading"/>
+      </Grid>
+    </Border>
+    <StackPanel Grid.Row="1" x:Name="FormulaTools" Spacing="7" Margin="12,8">
+      <TextBlock Classes="quiet" Text="{DynamicResource nodes.syntax}"/>
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <TextBox x:Name="Input" FontFamily="monospace" MaxLength="4096" MinHeight="32"/>
+        <Button Grid.Column="1" Content="{DynamicResource nodes.build}" x:Name="BuildButton" Click="Build"/>
+        <Button Grid.Column="2" Content="{DynamicResource effects.remove}" x:Name="ClearButton" Click="Clear"/>
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <ComboBox x:Name="Presets" Width="124"/>
+        <Button Content="{DynamicResource nodes.load}" x:Name="LoadPreset" Click="Preset"/>
+        <Border Background="#555555" Width="1" Margin="8,3"/>
+        <ComboBox x:Name="Layers" Width="158"/>
+        <ComboBox x:Name="Channels" Width="145"/>
+        <Button Content="{DynamicResource nodes.reference}" Click="Reference"/>
+        <TextBlock x:Name="Sample" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="10,0"/>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="EffectTools" Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="12" IsVisible="False">
+      <ComboBox x:Name="Effects" Width="160"/>
+      <Button Content="{DynamicResource effects.add}" x:Name="AppendEffect" Click="EditEffect" Tag="add"/>
+      <Button Content="←" x:Name="Earlier" Click="EditEffect" Tag="left"/>
+      <Button Content="→" Click="EditEffect" Tag="right"/>
+      <Button Content="{DynamicResource nodes.bypass}" x:Name="Bypass" Click="EditEffect" Tag="toggle"/>
+      <Button Content="{DynamicResource effects.remove}" Click="EditEffect" Tag="remove"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="2" x:Name="Viewport" Background="#191B1E" HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Auto">
+      <local:NodeBoard x:Name="Board" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+    </ScrollViewer>
+    <StackPanel Grid.Row="3" Margin="12,8" Spacing="8">
+      <Grid x:Name="Subtree" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="{DynamicResource nodes.selection}" VerticalAlignment="Center" Classes="quiet"/>
+        <TextBox Grid.Column="1" x:Name="Fragment" MaxLength="4096"/>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="3">
+          <Button Tag="add" Content="＋" Click="Wrap"/>
+          <Button Tag="mul" Content="×" Click="Wrap"/>
+          <Button Tag="sin" Content="sin" Click="Wrap"/>
+          <Button Tag="cos" Content="cos" Click="Wrap"/>
+          <Button Tag="time" Content="time" Click="Wrap"/>
+          <Button Tag="value" Content="value" Click="Wrap"/>
+        </StackPanel>
+        <Button Grid.Column="2" Content="{DynamicResource effects.replace}" x:Name="ReplaceButton" Click="Replace"/>
+      </Grid>
+      <StackPanel x:Name="Parameters" Orientation="Horizontal" Spacing="8" IsVisible="False">
+        <TextBlock Classes="quiet" VerticalAlignment="Center" Text="{DynamicResource nodes.parameter}"/>
+        <ComboBox x:Name="Parameter" Width="175" SelectionChanged="PickInput"/>
+        <TextBox x:Name="Number" Width="120"/>
+        <Button x:Name="SetParameter" Content="{DynamicResource effects.set}" Click="SetNumber"/>
+      </StackPanel>
+      <TextBlock x:Name="Help" Classes="quiet" TextWrapping="Wrap"/>
+    </StackPanel>
+    <Border Grid.Row="4" Classes="bar">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="Problem" TextTrimming="CharacterEllipsis" Foreground="#FFA6A6" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Content="{DynamicResource effects.cancel}" Click="Cancel"/>
+        <Button Grid.Column="2" Classes="primary" Content="{DynamicResource effects.apply}" x:Name="Commit" Click="Apply"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

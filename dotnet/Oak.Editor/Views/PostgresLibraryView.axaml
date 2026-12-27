@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Oak.Views" x:Class="Oak.Views.PostgresLibraryView"
+        x:DataType="v:RemoteLibraryModel" Title="{Binding Title}"
+        Width="510" MaxHeight="560" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <ScrollViewer x:Name="Scroller">
+    <StackPanel Spacing="12" Margin="18">
+      <StackPanel x:Name="ServicePanel" Spacing="12">
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding ServiceLabel}"/>
+          <TextBox x:Name="Service" Tag="pg-service" AutomationProperties.Name="{Binding ServiceLabel}" PlaceholderText="https://library.example.com"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding UserLabel}"/>
+          <TextBox x:Name="User" Tag="pg-user" AutomationProperties.Name="{Binding UserLabel}"/>
+        </StackPanel>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding ServicePasswordLabel}"/>
+          <TextBox x:Name="ServicePassword" Tag="pg-service-password" AutomationProperties.Name="{Binding ServicePasswordLabel}" PasswordChar="●"/>
+        </StackPanel>
+        <StackPanel Spacing="5" x:Name="DatabaseField" IsVisible="False">
+          <TextBlock Text="{Binding DatabasesLabel}"/>
+          <ComboBox x:Name="Databases" Tag="pg-service-database" AutomationProperties.Name="{Binding DatabasesLabel}" IsVisible="False"/>
+        </StackPanel>
+        <CheckBox x:Name="RememberService" Tag="pg-service-remember" Content="{Binding RememberService}"/>
+      </StackPanel>
+      <StackPanel x:Name="ManualPanel" Spacing="12">
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding AddressLabel}"/>
+          <TextBox x:Name="Address" Tag="pg-address" AutomationProperties.Name="{Binding AddressLabel}" PlaceholderText="postgresql://user@host/database"/>
+        </StackPanel>
+        <TextBlock x:Name="Destination" Tag="pg-destination" TextWrapping="Wrap"/>
+        <StackPanel Spacing="5">
+          <TextBlock Text="{Binding PasswordLabel}"/>
+          <TextBox x:Name="Password" Tag="pg-password" AutomationProperties.Name="{Binding PasswordLabel}" PasswordChar="●"/>
+        </StackPanel>
+        <CheckBox x:Name="Remember" Tag="pg-remember" Content="{Binding Remember}"/>
+      </StackPanel>
+      <TextBlock x:Name="Message" TextWrapping="Wrap"/>
+      <Button x:Name="SwitchMode" Tag="pg-mode"/>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button x:Name="Connect" Content="{Binding Connect}" IsDefault="True"/>
+        <Button x:Name="Dismiss" Content="{Binding Cancel}" IsCancel="True"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

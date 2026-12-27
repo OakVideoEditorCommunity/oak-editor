@@ -2,6 +2,8 @@
 
 Oak 视频编辑器是 Olive 的重命名分支，目标是打造更完善、更友好的剪辑体验。
 
+[源码阅读手册](internals/README.md) · [Read the source](../internals/README.md)
+
 ## 界面
 
 ![Oak 视频编辑器界面](../imgs/screenshot.png)

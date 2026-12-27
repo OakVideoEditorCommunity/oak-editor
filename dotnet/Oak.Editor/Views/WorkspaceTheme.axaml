@@ -1,0 +1,5 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="PageAccent">#B8A3FF</SolidColorBrush>
+  <SolidColorBrush x:Key="PageSelected">#386A4FA3</SolidColorBrush>
+  <SolidColorBrush x:Key="DockSeparator">#545454</SolidColorBrush>
+</ResourceDictionary>

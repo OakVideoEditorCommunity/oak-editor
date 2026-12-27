@@ -4,6 +4,7 @@ namespace Oak.Application;
 // contain secrets, signed URLs or the user's prompt. Never retry a paid job.
 internal sealed class GenerationFailure(string code) : Exception(code)
 {
+    /// <summary>Classify transport failures without exposing the entire exception.</summary>
     internal static GenerationFailure From(Exception error) => new(error switch
     {
         HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",

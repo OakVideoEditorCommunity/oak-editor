@@ -12,6 +12,7 @@ public sealed partial class LibrarySnapshot : IDisposable
     public IReadOnlyList<LibraryEntry> Projects { get; }
     public IReadOnlyList<long?> Modified { get; }
 
+    /// <summary>Open the isolated library view and retain its resources for indexed reads.</summary>
     private LibrarySnapshot(string path, CancellationToken cancel, IProgress<int>? remainingPages)
     {
         cancel.ThrowIfCancellationRequested();
@@ -42,10 +43,13 @@ public sealed partial class LibrarySnapshot : IDisposable
         }
     }
 
+    /// <summary>Prepare the SQLite snapshot off the caller’s thread with cancellation and page
+    /// progress.</summary>
     public static Task<LibrarySnapshot> CreateAsync(string path, CancellationToken cancel = default,
         IProgress<int>? remainingPages = null) =>
         Task.Run(() => new LibrarySnapshot(path, cancel, remainingPages), cancel);
 
+    /// <summary>Read project bytes by index within this snapshot’s stable listing.</summary>
     public byte[] ReadProject(int index, CancellationToken cancel = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -55,24 +59,28 @@ public sealed partial class LibrarySnapshot : IDisposable
         return source.CaptureOve();
     }
 
+    /// <summary>Resolve project metadata against the same listing that supplied the index.</summary>
     public LibraryDetails Details(int index)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         return EditorSession.ReadLibraryDetails(copy, Projects[index].Uuid);
     }
 
+    /// <summary>Read the revision to use when checking for a conflicting save.</summary>
     public LibraryRevision Revision(int index)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         return EditorSession.ReadLibraryRevision(copy, Projects[index].Uuid);
     }
 
+    /// <summary>Write a project copy from the snapshot without changing the live library.</summary>
     public void ExportProject(int index, string path)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         EditorSession.ExportLibraryEntry(copy, Projects[index].Uuid, path);
     }
 
+    /// <summary>Release the native listing before retiring its backing snapshot.</summary>
     public void Dispose()
     {
         if (disposed) return;
@@ -85,6 +93,8 @@ public sealed partial class LibrarySnapshot : IDisposable
     }
 
     private const int ReadOnly = 1, ReadWriteCreate = 2 | 4, Done = 101;
+    /// <summary>Copy committed SQLite pages through the online backup API so WAL contents are
+    /// included.</summary>
     internal static void Backup(string path, string target, CancellationToken cancel, IProgress<int>? remainingPages)
     {
         int result = sqlite3_open_v2(path, out var source, ReadOnly, 0);
@@ -120,18 +130,27 @@ public sealed partial class LibrarySnapshot : IDisposable
         finally { sqlite3_close_v2(source); }
     }
 
+    /// <summary>Open a SQLite connection with explicit flags and return its native status separately from
+    /// the handle.</summary>
     [LibraryImport("sqlite3", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int sqlite3_open_v2(string path, out nint db, int flags, nint vfs);
+    /// <summary>Execute connection setup SQL using UTF-8 text.</summary>
     [LibraryImport("sqlite3", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int sqlite3_exec(nint db, string sql, nint callback, nint data, nint error);
+    /// <summary>Release a SQLite connection after its backup operations finish.</summary>
     [LibraryImport("sqlite3")]
     private static partial int sqlite3_close_v2(nint db);
+    /// <summary>Start a page copy between named databases on two open connections.</summary>
     [LibraryImport("sqlite3", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint sqlite3_backup_init(nint destination, string to, nint source, string from);
+    /// <summary>Advance the online backup by a bounded page count so cancellation can be
+    /// observed.</summary>
     [LibraryImport("sqlite3")]
     private static partial int sqlite3_backup_step(nint backup, int pages);
+    /// <summary>Report pages still outstanding rather than bytes transferred.</summary>
     [LibraryImport("sqlite3")]
     private static partial int sqlite3_backup_remaining(nint backup);
+    /// <summary>End the backup and surface any deferred SQLite write failure.</summary>
     [LibraryImport("sqlite3")]
     private static partial int sqlite3_backup_finish(nint backup);
 }

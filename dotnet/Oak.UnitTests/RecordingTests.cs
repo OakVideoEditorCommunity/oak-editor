@@ -3,6 +3,7 @@ using Xunit;
 
 public sealed class RecordingTests
 {
+    /// <summary>Preserve recording frequency while clipping full-scale samples.</summary>
     [Fact]
     public void MonoWavePreservesRateAndSaturatesPeaks()
     {
@@ -22,6 +23,7 @@ public sealed class RecordingTests
         Assert.Throws<IOException>(() => Recording.WriteHeader(writer, 48000, 0));
     }
 
+    /// <summary>Keep the last whole sample at the recording limit.</summary>
     [Fact]
     public void LimitKeepsLastCompleteSample()
     {
@@ -33,6 +35,7 @@ public sealed class RecordingTests
         Assert.Equal(16384, BitConverter.ToInt16(file.ToArray()));
     }
 
+    /// <summary>Limit recorded frame duration to available samples.</summary>
     [Fact]
     public void FrameCountNeverExtendsPastLastSample()
     {
@@ -44,6 +47,7 @@ public sealed class RecordingTests
         Assert.Throws<ArgumentOutOfRangeException>(() => (take with { Samples = 0 }).Frames(new(30, 1)));
     }
 
+    /// <summary>Avoid touching files during failed preflight.</summary>
     [Fact]
     public async Task PreflightNeverReplacesFilesOrLeavesPartialTakes()
     {
@@ -64,6 +68,8 @@ public sealed class RecordingTests
             Assert.Contains(alternate, error.Message);
             Assert.Equal("recorded", File.ReadAllText(alternate));
             Assert.Equal("original", File.ReadAllText(path));
+            Recording.Publish(alternate, path, new ExportReplacement(path));
+            Assert.Equal("recorded", File.ReadAllText(path));
         }
         finally { dir.Delete(true); }
     }

@@ -4,6 +4,7 @@ namespace Quercus;
 
 public sealed partial class Captions
 {
+    /// <summary>Delete a caption interval with optional closure of the removed time.</summary>
     public Captions DeleteRange(IReadOnlySet<int> tracks, long start, long end, bool ripple)
     {
         if (start < 0 || end <= start) throw new ArgumentOutOfRangeException(nameof(start));
@@ -16,6 +17,7 @@ public sealed partial class Captions
         return tail.Count == 0 ? pieces : pieces.MoveCues(tail, start - end, 0);
     }
 
+    /// <summary>Divide captions spanning a cut without splitting cues that only touch it.</summary>
     public Captions SplitAt(IEnumerable<int> tracks, long frame)
     {
         JsonNode? copy = null;

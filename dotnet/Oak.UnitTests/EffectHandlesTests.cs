@@ -5,6 +5,7 @@ namespace Oak.UnitTests;
 
 public sealed class EffectHandlesTests
 {
+    /// <summary>Anchor default handles to image geometry.</summary>
     [Fact]
     public void DefaultTransformUsesFrameEdgesAndCenter()
     {
@@ -18,6 +19,7 @@ public sealed class EffectHandlesTests
         Assert.Empty(h.Drag(8, 0, 0));
     }
 
+    /// <summary>Mirror renderer transform composition order.</summary>
     [Fact]
     public void RotationAndTranslationMatchMatrixGeneratorOrder()
     {
@@ -36,6 +38,7 @@ public sealed class EffectHandlesTests
         Assert.Equal("21 -9", h.Drag(8, 1, 1)["pos_in"]);
     }
 
+    /// <summary>Keep independent scales nondegenerate.</summary>
     [Theory]
     [InlineData("false")]
     [InlineData("0")]
@@ -50,6 +53,7 @@ public sealed class EffectHandlesTests
         Assert.Equal("0.0001 2", h.Drag(3, -500, 0)["scale_in"]);
     }
 
+    /// <summary>Constrain proportional resizing to the diagonal.</summary>
     [Fact]
     public void UniformCornerDragProjectsOntoDiagonalAndIgnoresPivot()
     {
@@ -58,6 +62,7 @@ public sealed class EffectHandlesTests
         Assert.Equal("1.4 1", h.Drag(4, 100, 0)["scale_in"]);
     }
 
+    /// <summary>Measure crop in source units even with automatic fill.</summary>
     [Theory]
     [InlineData("0")]
     [InlineData("1")]
@@ -81,6 +86,7 @@ public sealed class EffectHandlesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => h.Drag(8, 1, 1));
     }
 
+    /// <summary>Separate recoverable metadata errors from invalid gestures.</summary>
     [Fact]
     public void BadMetadataFallsBackAndInvalidInputIsRejected()
     {

@@ -13,6 +13,7 @@ internal sealed partial class Viewer
     private long lastGuide;
     private IReadOnlyDictionary<string, string>? handleValues;
 
+    /// <summary>Bind viewer handles to the selected node in sequence coordinates.</summary>
     internal void BeginHandles(Sequence target, ulong node, string kind, (int Width, int Height)? source, IReadOnlyDictionary<string, string> values,
         Action done, Action<IReadOnlyDictionary<string, string>> apply)
     {
@@ -28,6 +29,8 @@ internal sealed partial class Viewer
         DrawGuides(handles);
     }
 
+    /// <summary>Clear the drag owner before releasing pointer capture so capture loss cannot finish the
+    /// drag twice.</summary>
     private void CancelHandleDrag()
     {
         if (pen == null) return;
@@ -36,12 +39,15 @@ internal sealed partial class Viewer
         pointer.Capture(null);
     }
 
+    /// <summary>Undo the viewer scale to map pointer coordinates back to sequence pixels.</summary>
     private Point HandlePoint(PointerEventArgs e)
     {
         var p = e.GetPosition(plane);
         return new(p.X * sequence.Width / plane.Width, p.Y * sequence.Height / plane.Height);
     }
 
+    /// <summary>Keep hit testing and captured drags on the same overlay even when the pointer leaves the
+    /// image.</summary>
     private void AttachHandleInput(Border screen)
     {
         screen.PointerPressed += (_, e) =>
@@ -103,6 +109,8 @@ internal sealed partial class Viewer
 
     // Paint only the perimeter into a private display copy. The native video
     // surface covers Avalonia adorners. Never modify the paused source pixels.
+    /// <summary>Paint editing guides on the CPU preview without changing the project’s effect
+    /// graph.</summary>
     private void DrawGuides(EffectHandles shape)
     {
         if (background == null || !ValidOverlayCpuFrame(background)) return;
@@ -114,6 +122,7 @@ internal sealed partial class Viewer
         var end = plane.TranslatePoint(new Point(plane.Width, plane.Height), surface);
         var logical = Math.Max(1, (end?.X ?? plane.Width) - (origin?.X ?? 0));
         int unit = Math.Clamp((int)Math.Round(width / logical), 1, 8);
+        // Clip the handle footprint against the raster before writing pixels.
         void Box(int x, int y, int radius, float value)
         {
             for (int v = Math.Max(0, y - radius); v <= Math.Min(height - 1, y + radius); v++)
