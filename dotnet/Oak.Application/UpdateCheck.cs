@@ -24,7 +24,7 @@ public static class UpdateCheck
     public const string Downloads = "https://www.oakvideoeditor.org/download";
 
     /// <summary>The running build: the assembly InformationalVersion without
-    /// build metadata (e.g. "0.7.0-beta-rc1").</summary>
+    /// build metadata (e.g. "0.7.0-rc1").</summary>
     public static string Current => CurrentValue;
 
     private static readonly string CurrentValue = ReadCurrent();

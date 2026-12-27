@@ -4,7 +4,7 @@
     <AssemblyName>oak-editor</AssemblyName>
     <RootNamespace>Oak.Editor</RootNamespace>
     <VersionPrefix>0.7.0</VersionPrefix>
-    <VersionSuffix>beta-rc1</VersionSuffix>
+    <VersionSuffix>rc1</VersionSuffix>
     <Product>Oak Editor</Product>
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
