@@ -453,20 +453,20 @@ public sealed partial class ProjectDocument : IDisposable
         if (!extensionGroup && Revision == revision && SavedPath == null) dirty = false;
     }
 
-    public void SaveCopy(string path)
+    public void SaveCopy(string path, ExportReplacement? replacement = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        SaveCore(path);
+        SaveCore(path, replacement);
     }
 
     public void Save() => SaveCore(null);
 
-    private void SaveCore(string? path)
+    private void SaveCore(string? path, ExportReplacement? replacement = null)
     {
         if (extensionGroup) throw new InvalidOperationException("Uncommitted extension edits");
         ObserveProxy();
         if (path == null) journal.Save();
-        else journal.SaveCopy(path);
+        else journal.SaveCopy(path, replacement);
         dirty = false;
     }
 

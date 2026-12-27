@@ -80,21 +80,21 @@ public sealed class RecoveryJournal : IDisposable
     }
 
     // A file opened from disk or the library never becomes a write target.
-    // Only a successful exclusive Save Copy gives this session permission to update it.
+    // Only a successful Save Copy establishes the target for subsequent saves.
     public string? SavedPath { get; private set; }
     private byte[]? savedDigest;
     private SafeFileHandle? savedFile;
     public string? RetainedBackup { get; private set; }
 
-    /// <summary>Never overwrite an existing project when saving a copy.</summary>
-    public void SaveCopy(string path)
+    /// <summary>Replace an existing copy only when the user approved that version.</summary>
+    public void SaveCopy(string path, ExportReplacement? replacement = null)
     {
         ObjectDisposedException.ThrowIf(closed, this);
         if (!string.Equals(Path.GetExtension(path), ".ove", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Expected an .ove path", nameof(path));
         string target = Path.GetFullPath(path);
         byte[] snapshot = editor.CaptureOve();
-        SaveFile(target, snapshot, update: false);
+        SaveFile(target, snapshot, update: false, replacement);
     }
 
     public void Save()
@@ -130,7 +130,7 @@ public sealed class RecoveryJournal : IDisposable
         catch { File.Delete(temp); throw; }
     }
 
-    private void SaveFile(string target, byte[] data, bool update)
+    private void SaveFile(string target, byte[] data, bool update, ExportReplacement? replacement = null)
     {
         var digest = SHA256.HashData(data);
         string temp = Stage(target, data);
@@ -139,7 +139,7 @@ public sealed class RecoveryJournal : IDisposable
         {
             staged = ProjectFileIdentity.Pin(temp);
             RetainedBackup = null;
-            if (!update) File.Move(temp, target);
+            if (!update) ExportReplacement.Publish(temp, target, replacement, CancellationToken.None);
             else
             {
                 if (new FileInfo(target).LinkTarget != null || !Matches(target))

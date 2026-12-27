@@ -342,7 +342,6 @@ internal static class Labels
     public static string History => Translate("panel.history", Chinese ? "历史" : "History");
     public static string Pending => Translate("avalonia.Pending", Chinese ? "请先确定、新建序列或取消" : "OK, create a sequence or cancel first");
     public static string Changed => Translate("avalonia.Changed", Chinese ? "更改已应用" : "Changes applied");
-    public static string ChooseNew => Translate("avalonia.ChooseNew", Chinese ? "另存副本（请选择新文件）" : "Save a copy to a new file");
     public static string LocalOnly => Translate("avalonia.LocalOnly", Chinese ? "需要本地路径" : "Choose a local path");
     public static string Imported => Translate("avalonia.Imported", Chinese ? "已导入" : "Imported");
     public static string Saved => Translate("avalonia.Saved", Chinese ? "已另存" : "Saved copy");

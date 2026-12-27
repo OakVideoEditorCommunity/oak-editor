@@ -120,10 +120,23 @@ internal sealed partial class Workspace
         {
             var path = await chooseFile(Operation.Save);
             if (path == null) return;
-            if (snapshot != null) await Task.Run(() => snapshot.ExportProject(index, path));
-            else await ApplyRow(target, "export", entry.Uuid, null, path, null);
+            if (!Path.GetExtension(path).Equals(".ove", StringComparison.OrdinalIgnoreCase))
+                throw new IOException(Labels.SaveCopy + " (.ove)");
+            var replacement = await ConfirmExportReplacement(path);
+            // Both library writers require a fresh file. Publish their completed
+            // output beside the destination only after rechecking the approval.
+            string staged = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".oak-{Guid.NewGuid():N}.ove");
+            try
+            {
+                if (snapshot != null) await Task.Run(() => snapshot.ExportProject(index, staged));
+                else await ApplyRow(target, "export", entry.Uuid, null, staged, null);
+                if (new FileInfo(staged).Length == 0) throw new IOException(Labels.NoData);
+                ExportReplacement.Publish(staged, path, replacement, CancellationToken.None);
+            }
+            finally { File.Delete(staged); }
             status.Text = $"{Labels.Saved}   {path}";
         }
+        catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
         catch (Exception error) { status.Text = error.Message; }
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }

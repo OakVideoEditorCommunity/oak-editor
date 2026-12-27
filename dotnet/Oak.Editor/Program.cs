@@ -1071,7 +1071,7 @@ internal sealed partial class Workspace : Window
         }
         var ove = new FilePickerFileType("Oak") { Patterns = ["*.ove"] };
         using var item = op == Operation.Save
-            ? await StorageProvider.SaveFilePickerAsync(new() { Title = Labels.ChooseNew, DefaultExtension = "ove", FileTypeChoices = [ove] })
+            ? await StorageProvider.SaveFilePickerAsync(new() { Title = Labels.SaveCopy, ShowOverwritePrompt = false, DefaultExtension = "ove", FileTypeChoices = [ove] })
             : (await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = false,
                 FileTypeFilter = op == Operation.LibraryImport ? [ove] : op == Operation.Open ? [new FilePickerFileType("OVE / OTIO / FCPXML")
                     { Patterns = ["*.ove", "*.OVE", "*.otio", "*.OTIO", "*.fcpxml", "*.FCPXML"] }] : null })).FirstOrDefault();
@@ -1145,7 +1145,8 @@ internal sealed partial class Workspace : Window
             string? path = existing ?? await chooseFile(op);
             if (path == null) return;
             ExportReplacement? replacement = null;
-            if (IsExport(op) || op is Operation.Otio or Operation.Fcpxml or Operation.ExportCaptions)
+            if (IsExport(op) || op is Operation.Otio or Operation.Fcpxml or Operation.ExportCaptions ||
+                (op == Operation.Save && existing == null))
                 replacement = await ConfirmExportReplacement(path);
             if (IsExport(op))
             {
@@ -1189,7 +1190,7 @@ internal sealed partial class Workspace : Window
                     transport.Stop();
                     await DrainPreview();
                 }
-                FileAction(op, path, existing != null);
+                FileAction(op, path, existing != null, replacement);
             }
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
@@ -1197,7 +1198,7 @@ internal sealed partial class Workspace : Window
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
-    private void FileAction(Operation op, string path, bool current = false)
+    private void FileAction(Operation op, string path, bool current = false, ExportReplacement? replacement = null)
     {
         switch (op)
         {
@@ -1224,7 +1225,7 @@ internal sealed partial class Workspace : Window
             case Operation.Save:
                 EnsureApplied();
                 if (current) document.Save();
-                else { document.SaveCopy(path); DetachLibrary(); }
+                else { document.SaveCopy(path, replacement); DetachLibrary(); }
                 revertItem.IsEnabled = true;
                 RememberProject(path);
                 status.Text = document.RetainedBackup is { } backup

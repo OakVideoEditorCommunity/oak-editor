@@ -76,7 +76,7 @@ internal sealed partial class Workspace
             Margin = new Avalonia.Thickness(18), Spacing = 12,
             Children =
             {
-                new TextBlock { Text = Labels.Translate("ui.Export.this_file_already_exists_replace_it", "This file already exists. Replace it after a successful export?"),
+                new TextBlock { Text = Labels.Translate("ui.Export.this_file_already_exists_replace_it", "This file already exists. Replace it?"),
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 new TextBlock { Text = target, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 Row(cancel, replace)
