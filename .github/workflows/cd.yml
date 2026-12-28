@@ -215,8 +215,9 @@ jobs:
               -DQUERCUS_GGML_BACKENDS="/usr/lib/${multiarch}/ggml/backends0"
             cmake --build target/speech
             ctest --test-dir target/speech --output-on-failure
-            test -f target/speech/libquercus_speech.so
-            echo "QUERCUS_SPEECH_SO=$PWD/target/speech/libquercus_speech.so" >> "$GITHUB_ENV"
+            cmake --install target/speech --prefix target/speech/stage
+            test -f target/speech/stage/lib/libquercus_speech.so
+            echo "QUERCUS_SPEECH_SO=$PWD/target/speech/stage/lib/libquercus_speech.so" >> "$GITHUB_ENV"
           elif [[ "${{ matrix.rid }}" == "linux-x64" ]]; then
             echo "error: libwhisper-dev and libggml-dev are unavailable on openKylin x64" >&2
             exit 1
