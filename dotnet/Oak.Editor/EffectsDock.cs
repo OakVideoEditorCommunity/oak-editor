@@ -12,13 +12,21 @@ internal sealed partial class Workspace
 
     private void InstallEffectsDock(EffectsView view)
     {
+        view.PreviewPane.SizeChanged += (_,e) =>
+        {
+            var width = e.NewSize.Width;
+            view.ViewerDimensions.IsVisible = width >= 540;
+            view.ViewerTimecode.IsVisible = width >= 510;
+            view.TransportGrid.ColumnDefinitions[0].Width = width >= 510 ? GridLength.Star : new GridLength(0);
+            view.TransportGrid.ColumnDefinitions[2].Width = width >= 510 ? GridLength.Star : GridLength.Auto;
+        };
         var flow = new FlowPanel(view);
         var graphTab = new DockContent { Content=flow };
         graphTab.PropertyChanged += (_,e) =>
         {
             if (e.Property == Control.IsVisibleProperty && !graphTab.IsVisible) flow.Board.Preview(false);
         };
-        view.ShowGraph = () => { effectsPanels[3].FocusPanel(1); flow.Board.Focus(); };
+        view.ShowGraph = () => { effectsPanels[4].FocusPanel(0); flow.Board.Focus(); };
         void DropMedia(DragEventArgs e, bool drop)
         {
             if (e.DataTransfer.TryGetValue(GraphFormat) is { } fx && fx.Owner == this)
@@ -65,7 +73,7 @@ internal sealed partial class Workspace
         };
         effectsBrowser.SetCatalog(view.Catalog());
         Control[] children = [view.LayersPane,view.PreviewPane,view.InspectorPane,view.TimelinePane];
-        effectsPanels = new Panels[children.Length];
+        effectsPanels = new Panels[children.Length+1];
         for (int i=0; i<children.Length; i++)
         {
             var pane = children[i];
@@ -76,14 +84,20 @@ internal sealed partial class Workspace
             var content = new DockContent { Content=pane, DataContext=view.Model };
             var group = effectsPanels[i] = i == 2
                 ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }))
-                : i == 3 ? new Panels((L.T(PanelTitles[i]),content),(L.T("Node graph"),graphTab))
                 : i == 0 ? new Panels((L.T(PanelTitles[i]),content),(Labels.Project,effectsBin))
                 : new Panels((L.T(PanelTitles[i]),content));
-            if (i == 3) Grid.SetRow(group,3);
+            if (i == 1) grid = view.FlowSplit;
+            else if (i == 3) Grid.SetRow(group,3);
             else Grid.SetColumn(group,i*2);
             grid.Children.Add(group);
         }
-        foreach (var divider in new[] { view.LayerDivider,view.InspectorDivider,view.TimelineDivider })
+        var graph = effectsPanels[4] = new Panels((L.T("Node graph"),graphTab));
+        Grid.SetColumn(graph,2);
+        view.FlowSplit.Children.Add(graph);
+        var split = view.FlowSplit.ColumnDefinitions;
+        GridLength previewWidth = GridLength.Star, graphWidth = GridLength.Star;
+        bool wasSplit = false;
+        foreach (var divider in new[] { view.FlowDivider,view.LayerDivider,view.InspectorDivider,view.TimelineDivider })
             BindSplitter(divider);
         var columns = view.DockTop.ColumnDefinitions;
         var rows = view.DockRoot.RowDefinitions;
@@ -91,10 +105,29 @@ internal sealed partial class Workspace
         var height = rows[3].Height;
         void Resize()
         {
+            bool preview = effectsPanels[1].HasTabs;
+            bool center = preview || graph.HasTabs;
+            bool both = preview && graph.HasTabs;
+            if (wasSplit && !both)
+            {
+                previewWidth = split[0].Width;
+                graphWidth = split[2].Width;
+            }
+            if (!both || !wasSplit)
+            {
+                split[0].MinWidth = split[2].MinWidth = both ? 140 : 0;
+                split[0].Width = both ? previewWidth : preview ? GridLength.Star : new GridLength(0);
+                split[1].Width = new GridLength(both ? 6 : 0);
+                split[2].Width = both ? graphWidth : graph.HasTabs ? GridLength.Star : new GridLength(0);
+                view.FlowDivider.IsVisible = both;
+                effectsPanels[1].IsVisible = preview;
+                graph.IsVisible = graph.HasTabs;
+            }
+            wasSplit = both;
             for (int i=0;i<3;i++)
             {
                 var col = columns[i*2];
-                bool shown = effectsPanels[i].HasTabs;
+                bool shown = i == 1 ? center : effectsPanels[i].HasTabs;
                 col.MinWidth = shown ? 148 : 0;
                 if (!shown && col.Width != new GridLength(0))
                 {
@@ -103,18 +136,28 @@ internal sealed partial class Workspace
                 }
                 if (shown && col.Width == new GridLength(0)) col.Width = widths[i];
             }
-            bool top = effectsPanels.Take(3).Any(p => p.HasTabs);
+            bool top = center || effectsPanels.Take(3).Any(p => p.HasTabs);
             bool timeline = effectsPanels[3].HasTabs;
             rows[1].MinHeight = top ? 130 : 0;
             rows[3].MinHeight = timeline ? 110 : 0;
             if (rows[3].Height.IsAbsolute && rows[3].Height.Value > 0) height = rows[3].Height;
             rows[3].Height = !timeline ? new GridLength(0) : top ? height : GridLength.Star;
             rows[1].Height = top ? GridLength.Star : new GridLength(0);
-            view.LayerDivider.IsVisible = effectsPanels[0].HasTabs && effectsPanels[1].HasTabs;
-            view.InspectorDivider.IsVisible = effectsPanels[1].HasTabs && effectsPanels[2].HasTabs;
+            view.LayerDivider.IsVisible = effectsPanels[0].HasTabs && center;
+            view.InspectorDivider.IsVisible = center && effectsPanels[2].HasTabs;
             view.TimelineDivider.IsVisible = timeline && top;
         }
         foreach (var group in effectsPanels) group.Configure(this,effectsPanels,Resize,view);
+        view.ToggleGraph = () =>
+        {
+            if (graph.IsOpen(0) && flow.Board.IsEffectivelyVisible)
+            {
+                flow.Board.Preview(false);
+                graph.ClosePanel(0);
+            }
+            else view.ShowGraph();
+        };
+        graph.ClosePanel(0);
         Resize();
     }
 }

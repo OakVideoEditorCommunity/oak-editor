@@ -128,6 +128,7 @@ internal sealed partial class Panels : DockPanel
     private Workspace owner = null!;
     private Panels[] targets = [];
     private OakEffects.EffectsView? effectsOwner;
+    internal bool IsOpen(int index) => !original[index].Closed;
     internal bool HasTabs => items.Count > 0;
     internal void ShowFloating(bool visible)
     {

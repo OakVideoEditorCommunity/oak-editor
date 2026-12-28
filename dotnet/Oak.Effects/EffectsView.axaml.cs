@@ -41,7 +41,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         cacheEpoch++;
         Request();
     }
-    internal Action? ShowGraph;
+    internal Action? ShowGraph, ToggleGraph;
     internal ulong Solo;
     internal void PreviewGraph(ulong id)
     {
@@ -53,7 +53,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     void OpenGraph(object? sender, RoutedEventArgs e)
     {
-        if (ShowGraph != null) ShowGraph();
+        if (ToggleGraph != null) ToggleGraph();
         else OpenNodes(sender,e);
     }
     internal async void OpenNodes(object? sender, RoutedEventArgs e)

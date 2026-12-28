@@ -1,6 +1,6 @@
 # Effects node graph
 
-Open **Effects → Window → Node graph** or use the tab next to Timeline.
+Open **Effects → Window → Node graph** or toggle it from the timeline toolbar. Drag the divider to resize the viewer and graph. Closing the graph restores the full viewer width.
 Drag its tab out to view the graph and timeline side by side.
 
 1. Select a layer. Press Ctrl+Space to focus the effects library. With the

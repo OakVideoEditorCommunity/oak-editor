@@ -172,17 +172,21 @@
         </Grid>
       </Border>
 
+      <!-- Host docks the viewer and optional node graph into this shared region. -->
+      <Grid x:Name="FlowSplit" Grid.Column="2" ColumnDefinitions="*,0,0">
+        <GridSplitter x:Name="FlowDivider" Grid.Column="1" ResizeDirection="Columns" IsVisible="False"/>
+      </Grid>
       <!-- Composition viewer -->
       <Grid x:Name="PreviewPane" Grid.Column="2" RowDefinitions="34,*,40" Background="#101010">
         <Border Classes="panel bar">
           <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
               <Button Classes="flat" IsVisible="{Binding Inside}" Content="{DynamicResource motion.back}" Tag="back" Click="Structure"/>
-              <TextBlock Classes="heading" Text="{Binding Breadcrumb}" MaxWidth="255" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-              <ToggleButton Classes="motion" x:Name="HandleToggle" Content="{DynamicResource effects.handles}" IsChecked="True" Click="ToggleHandles" ToolTip.Tip="{DynamicResource effects.handles_help}"/>
-              <ToggleButton Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
-            </StackPanel>
-            <TextBlock Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="heading" Text="{Binding Breadcrumb}" MaxWidth="255" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <ToggleButton Grid.Column="2" Classes="motion" x:Name="HandleToggle" Content="{DynamicResource effects.handles}" IsChecked="True" Click="ToggleHandles" ToolTip.Tip="{DynamicResource effects.handles_help}"/>
+              <ToggleButton Grid.Column="3" Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
+            </Grid>
+            <TextBlock x:Name="ViewerDimensions" Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
         <Grid Grid.Row="1" Margin="12">
@@ -204,8 +208,9 @@
           </Border>
         </Grid>
         <Border Grid.Row="2" Classes="panel" Padding="14,0">
-          <Grid ColumnDefinitions="*,Auto,*">
-            <TextBlock Text="{Binding Timecode}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
+          <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+          <Grid x:Name="TransportGrid" ColumnDefinitions="*,Auto,*">
+            <TextBlock x:Name="ViewerTimecode" Text="{Binding Timecode}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
                        LetterSpacing="1.2" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <ToggleButton Classes="motion" x:Name="Mute" Content="{DynamicResource effects.mute}" Click="ToggleMute" ToolTip.Tip="{DynamicResource effects.mute_preview_only}"/>
@@ -225,6 +230,7 @@
             <ComboBox Grid.Column="2" HorizontalAlignment="Right" Width="105" VerticalAlignment="Center"
                       SelectedIndex="{Binding Quality, Mode=TwoWay}" ItemsSource="{Binding Resolutions}"/>
           </Grid>
+          </ScrollViewer>
         </Border>
       </Grid>
 

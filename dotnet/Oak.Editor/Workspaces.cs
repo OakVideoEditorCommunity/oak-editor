@@ -377,6 +377,19 @@ internal sealed partial class Workspace
         effectsView.Synchronize();
         Console.WriteLine("KEY_DELETE_OK");
         var baseline = document.EffectsSnapshot;
+        UpdateLayout();
+        double fullWidth = effectsPanels[1].Bounds.Width;
+        effectsView.ToggleGraph!.Invoke();
+        UpdateLayout();
+        if (!effectsView.FlowDivider.IsVisible || !effectsView.Tracks.IsEffectivelyVisible ||
+            Math.Abs(effectsPanels[1].Bounds.Width-effectsPanels[4].Bounds.Width)>2 ||
+            effectsPanels[1].Bounds.Width >= fullWidth) throw new Exception("Graph split");
+        effectsView.ToggleGraph();
+        UpdateLayout();
+        if (effectsView.FlowDivider.IsVisible || Math.Abs(effectsPanels[1].Bounds.Width-fullWidth)>1)
+            throw new Exception("Viewer width restoration");
+        Console.WriteLine("GRAPH_SPLIT_OK");
+        effectsView.ShowGraph!.Invoke();
         foreach (var panel in effectsPanels)
         {
             var window = panel.FloatPanel(0);
@@ -826,7 +839,7 @@ internal sealed partial class Workspace
         if (model.Json != beforeCycle) throw new Exception("Cycle committed");
         model.Selection = model.Layers.Count-1-model.Layers.IndexOf(Editor.Node(model.Layers,pass));
         UpdateLayout();
-        var board = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsPanels[3]).OfType<FlowCanvas>().Single();
+        var board = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsPanels[4]).OfType<FlowCanvas>().Single();
         if (board.OutputScreen.X < board.Bounds.Width-205) throw new Exception("Output too far left");
         void OutputGesture(Point delta)
         {
@@ -856,7 +869,7 @@ internal sealed partial class Workspace
         Console.WriteLine("OUTPUT_DRAG_OK");
         board.Preview(true);
         if (effectsView.Solo == 0) throw new Exception("Solo not active");
-        effectsPanels[3].Select(0);
+        effectsView.ToggleGraph!();
         if (effectsView.Solo != 0) throw new Exception("Stale solo");
         Console.WriteLine("FLOW_GRAPH_OK");
         await Task.Delay(400);

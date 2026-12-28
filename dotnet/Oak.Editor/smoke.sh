@@ -138,7 +138,7 @@ for input in "${cases[@]}"; do
     if [[ $input == stills ]]; then grep -x STILL_TIMELINE_OK artifacts/editor.log; fi
     if [[ $input == cameras ]]; then grep -x SEQUENCE_DROP_OK artifacts/editor.log; grep -x CAMERAS_OK artifacts/editor.log; fi
     if [[ $input == captions ]]; then grep -x CAPTIONS_OK artifacts/editor.log; fi
-    if [[ $input == effects ]]; then grep -x OUTPUT_DRAG_OK artifacts/editor.log; grep -x FLOW_GRAPH_OK artifacts/editor.log; grep -x EFFECTS_HOST_OK artifacts/editor.log; fi
+    if [[ $input == effects ]]; then grep -x GRAPH_SPLIT_OK artifacts/editor.log; grep -x OUTPUT_DRAG_OK artifacts/editor.log; grep -x FLOW_GRAPH_OK artifacts/editor.log; grep -x EFFECTS_HOST_OK artifacts/editor.log; fi
     if [[ $input == export ]]; then grep -x EXPORT_UI_OK artifacts/editor.log; fi
     if [[ $input == exchange ]]; then grep -x EXCHANGE_UI_OK artifacts/editor.log; fi
     if [[ $input == assistant ]]; then grep -x ASSISTANT_VISION_STREAM_OK artifacts/editor.log; grep -x ASSISTANT_OK artifacts/editor.log; fi

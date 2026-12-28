@@ -41,6 +41,7 @@ public sealed class FlowCanvas : Control
     enum Gesture { Idle, Move, Output, Pan, Wire, Box }
     Point press, outputAnchor;
     bool moved;
+    bool manualViewport;
     readonly Dictionary<ulong,Point> anchors = [];
     internal Point OutputScreen => offset + new Point(cards[^1].Origin.X*zoom,cards[^1].Origin.Y*zoom);
 
@@ -49,6 +50,8 @@ public sealed class FlowCanvas : Control
     {
         var output = cards[^1];
         double right = cards.Take(cards.Count-1).Select(c => c.Bounds.Right+124).DefaultIfEmpty(0).Max();
+        if (!manualViewport && Bounds.Width > 100)
+            zoom = Math.Clamp((Bounds.Width-32-offset.X)/(right+WidthPx),.1,1);
         output.Origin = new(Math.Max(right,(Bounds.Width-32-offset.X)/zoom-WidthPx),
             Math.Max(0,(Bounds.Height/2-offset.Y)/zoom-output.Bounds.Height/2));
         InvalidateVisual();
@@ -135,6 +138,7 @@ public sealed class FlowCanvas : Control
         if (next != scope || !sources.ContainsKey(view.Solo) && view.Solo != 0)
         {
             scope = next;
+            manualViewport = false;
             Preview(false);
             offset = new(30,20);
             zoom = 1;
@@ -176,9 +180,10 @@ public sealed class FlowCanvas : Control
         InvalidateVisual();
     }
     void Save(bool reset = false) => Run(() => Model.GraphLayout(cards.Where(c => c.Id != 0).ToDictionary(c => c.Id,c => c.Origin),reset:reset));
-    internal void ArrangeNodes() { zoom=1; offset=new(30,20); Build(true); Save(true); Fit(); }
+    internal void ArrangeNodes() { manualViewport=false; zoom=1; offset=new(30,20); Build(true); Save(true); Fit(); }
     internal void Fit()
     {
+        manualViewport=true;
         var area = cards.Select(c => c.Bounds).Aggregate((a,b) => a.Union(b));
         zoom = Math.Clamp(Math.Min((Bounds.Width-44)/area.Width,(Bounds.Height-44)/area.Height),.1,1.5);
         offset = new(Bounds.Width/2-area.Center.X*zoom,Bounds.Height/2-area.Center.Y*zoom);
@@ -295,7 +300,7 @@ public sealed class FlowCanvas : Control
     {
         var delta=screen-last;
         last=screen;
-        if (gesture==Gesture.Pan) offset+=delta;
+        if (gesture==Gesture.Pan) { manualViewport=true; offset+=delta; }
         cursor=World(screen);
         moved |= GraphMotion.Started(press,screen);
         if (moved && gesture==Gesture.Output)
@@ -347,6 +352,7 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         var p=e.GetPosition(this);
+        manualViewport=true;
         var pos=World(p);
         zoom=Math.Clamp(zoom*Math.Pow(1.15,e.Delta.Y),.1,3);
         offset=new(p.X-pos.X*zoom,p.Y-pos.Y*zoom);
