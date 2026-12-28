@@ -30,49 +30,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Debian
-            platform: linux
-            distro: debian
-            runner: ubuntu-24.04
-            rid: linux-x64
-            artifact: linux-debian
-            container: '{"image":"debian:13","options":"--shm-size=8g"}'
-          - name: Fedora
-            platform: linux
-            distro: fedora
-            runner: ubuntu-24.04
-            rid: linux-x64
-            artifact: linux-fedora
-            container: '{"image":"fedora:43","options":"--shm-size=8g"}'
-          - name: Arch
-            platform: linux
-            distro: arch
-            runner: ubuntu-24.04
-            rid: linux-x64
-            artifact: linux-arch
-            container: '{"image":"archlinux:latest","options":"--shm-size=8g"}'
-          - name: openKylin x64
-            platform: linux
-            distro: openkylin
-            runner: ubuntu-24.04
-            rid: linux-x64
-            artifact: linux-openkylin-x64
-            container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
-          - name: openKylin arm64
-            platform: linux
-            distro: openkylin
-            runner: ubuntu-24.04-arm
-            rid: linux-arm64
-            artifact: linux-openkylin-arm64
-            container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
-          - name: macOS Apple Silicon
-            platform: macos
-            distro: macos
-            runner: macos-26
-            rid: osx-arm64
-            arch: arm64
-            artifact: macos
-            container: ''
           - name: macOS Intel
             platform: macos
             distro: macos
@@ -81,14 +38,6 @@ jobs:
             arch: x86_64
             artifact: macos-x64
             container: ''
-          - name: Windows
-            platform: windows
-            distro: windows
-            runner: windows-2025-vs2026
-            rid: win-x64
-            artifact: windows
-            container: ''
-
     steps:
       - name: Bootstrap container
         if: matrix.container != ''
