@@ -342,7 +342,7 @@ jobs:
           tooling/package/bundle-dylibs-macos.sh "$app"
           for binary in "$app/Contents/MacOS/"* "$app/Contents/Frameworks/"*.dylib; do
             [[ -f "$binary" ]] || continue
-            lipo -verify_arch "${{ matrix.arch }}" "$binary"
+            lipo "$binary" -verify_arch "${{ matrix.arch }}"
           done
           # Test the signed bundle without the build machine's library search path.
           unset DYLD_LIBRARY_PATH
