@@ -569,3 +569,5 @@
 "ramp.end": "渐变终点"
 "ramp.first": "起点颜色"
 "ramp.last": "终点颜色"
+"effects.pick_point": "在预览中点选坐标"
+"effects.singular": "图层变换不可逆，请检查缩放值"

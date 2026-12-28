@@ -33,6 +33,11 @@ public sealed partial class Editor
     {
         if (Selected?["parent"] is not { } parent) return Matrix.Identity;
         int index = Layers.ToList().FindIndex(l => l!["id"]!.ToString() == parent.ToString());
+        return LayerMatrix(index);
+    }
+
+    internal Matrix LayerMatrix(int index)
+    {
         if (index < 0 || sampling == null || sampleVersion != Version) return default;
         var (n,d) = Time(Frame/Fps);
         var m = JsonNode.Parse(sampling.Transforms(n,d))![index]![1]!;

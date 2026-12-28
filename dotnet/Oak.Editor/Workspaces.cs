@@ -1084,6 +1084,29 @@ internal sealed partial class Workspace
                 .OfType<ParameterColorPicker>().Count(p=>p.IsEffectivelyVisible)<2)
             throw new Exception($"Ramp defaults {ramp.Colors.Count} {ramp.Inputs.Length}");
         var rampFrame = FrameAtZero(model.Json);
+        var wide = EffectsView.NewEffect("Ramp",model);
+        if (wide["vectors"]!["point0_in"]![0]!.GetValue<double>() != -320) throw new Exception("Initial ramp width");
+        using (var probe = Editor.Player(model.Json,model.Bindings,0))
+        {
+            foreach (uint divisor in new uint[] { 1,2,4 })
+            {
+                var pixels = new byte[probe.PreviewBytes(divisor)];
+                probe.Render(0,1,pixels,divisor);
+                var display = new float[pixels.Length];
+                probe.RenderDisplay(0,1,display,divisor);
+                int stride = (int)(640/divisor)*4;
+                for (int k=0;k<pixels.Length;k+=4)
+                {
+                    int column = k%stride;
+                    if (!float.IsFinite(display[k]) || Math.Abs(display[k]-display[column])>.002 ||
+                        Math.Abs(pixels[k]-pixels[column])>1 || pixels[k+3]!=255 ||
+                        (column>0 && pixels[k]+1<pixels[k-4]) ||
+                        (column*divisor<800 && pixels[k]>1) || (column*divisor>1720 && pixels[k]<250))
+                        throw new Exception($"Ramp discontinuity {divisor} {k} {pixels[k]} {pixels[column]} {pixels[k+3]}");
+                }
+            }
+        }
+        Console.WriteLine("RAMP_PIXELS_OK");
         var rampX = ramp.Inputs.Single(i=>i.Key=="point0_in" && i.Component==0);
         rampX.Value="-250";
         model.SetInput(rampX);
@@ -1102,6 +1125,21 @@ internal sealed partial class Workspace
         if (model.Selected!["effects"]![0]!["vectors"]!["color0_in"]?[0]?.ToString()!="1" ||
             model.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0).Value!="-250")
             throw new Exception("Ramp color commit");
+        UpdateLayout();
+        var pickStart = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+            .OfType<Button>().Single(b=>b.Tag is EffectInput { Key: "point0_in", CanPick: true } && b.Content is "⌖");
+        pickStart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        if (!area.IsVisible) throw new Exception("No point picker");
+        var pSize = Math.Min(area.Bounds.Width/640,area.Bounds.Height/360);
+        var clicked = area.TranslatePoint(new Point(area.Bounds.Width/2-160*pSize,area.Bounds.Height/2+45*pSize),this)!.Value;
+        using (var pickerPointer = new Pointer(737,PointerType.Mouse,true))
+            area.RaiseEvent(new PointerPressedEventArgs(area,pickerPointer,this,clicked,0,
+                new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
+        var picked = model.Selected!["effects"]![0]!["vectors"]!["point0_in"]!;
+        if (area.IsVisible || Math.Abs(picked[0]!.GetValue<double>()+160)>.01 || Math.Abs(picked[1]!.GetValue<double>()-45)>.01)
+            throw new Exception($"Effect coordinate pick {picked} {model.Status}");
+        Console.WriteLine("EFFECT_PICK_OK");
         effectsView.RectMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         UpdateLayout();
         pathEditor.Refresh();

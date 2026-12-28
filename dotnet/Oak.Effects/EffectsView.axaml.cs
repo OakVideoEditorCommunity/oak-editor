@@ -572,6 +572,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 throw new InvalidOperationException(L.T("Add a lower source layer first"));
             fx["sources"] = new JsonObject { ["blend_in"] = blendPort.HasValue ? JsonValue.Create(blendPort.Value) : editor!.Layers[editor.Index - 1]!["id"]!.DeepClone() };
         }
+        if (name == "ramp" && editor != null)
+        {
+            var source = editor.Selected?["source"] as JsonObject;
+            var size = (source?.FirstOrDefault().Value as JsonObject)?["size"];
+            double half = (size?[0]?.GetValue<int>() ?? editor.Width)/2d;
+            fx["vectors"] = LayerFactory.Fields(("point0_in",new[] { -half,0d }),("point1_in",new[] { half,0d }));
+        }
         if (name == "chromakey")
             fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));
         return fx;

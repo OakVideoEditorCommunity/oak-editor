@@ -23,6 +23,7 @@ public sealed class EffectInput(int effect, string key, string value, bool trans
     public int Effect { get; } = effect;
     public string Key { get; } = key;
     public string? Caption { get; init; }
+    public bool CanPick { get; init; }
     public int Component { get; init; } = -1;
     public JsonArray? Vector { get; init; }
     public IReadOnlyList<string> Options { get; init; } = [];

@@ -143,6 +143,7 @@ public sealed partial class EffectsView
     {
         var complete = pickingTitle;
         pickingTitle = null;
+        pickingPoint = null;
         titleSample = null;
         ColorSampleArea.IsVisible = false;
         complete?.Invoke(color);
@@ -163,7 +164,7 @@ public sealed partial class EffectsView
             StopTitleSample();
             return;
         }
-        if (pickingTitle == null || titleSample != null) return;
+        if ((pickingTitle == null && pickingPoint == null) || titleSample != null) return;
         var bounds = ColorSampleArea.Bounds;
         int div = (int)vm.Divider;
         int w = (vm.Width+div-1)/div, h = (vm.Height+div-1)/div;
@@ -171,6 +172,12 @@ public sealed partial class EffectsView
         var point = e.GetPosition(ColorSampleArea);
         var unit = new Point((point.X-bounds.Width/2)/(w*scale)+.5,(point.Y-bounds.Height/2)/(h*scale)+.5);
         if (!EyedropperColorMath.TryPixel(unit.X,unit.Y,1,1,w,h,out _,out _)) return;
+        if (pickingPoint is {} pick)
+        {
+            StopTitleSample();
+            Change(() => pick(new Point(unit.X*vm.Width,unit.Y*vm.Height)));
+            return;
+        }
         titleSample = new(unit,vm.Version,vm.Frame,cacheEpoch);
         Request();
     }

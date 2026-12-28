@@ -95,6 +95,18 @@ internal sealed partial class Workspace
             UpdateLayout();
         }
         await Add("transform");
+        Click(Find<Button>("pos_in:pick"));
+        sequenceViewer.ClickPoint(this,.75,.25);
+        await sequenceViewer.Pending;
+        UpdateLayout();
+        var picked = document.Parameters(graph!,selectedEffect!.Value).Single(p=>p.Id=="pos_in").Value.Split(' ');
+        if (Math.Abs(double.Parse(picked[0],System.Globalization.CultureInfo.InvariantCulture)-selected!.Value.Width*.25)>.01 ||
+            Math.Abs(double.Parse(picked[1],System.Globalization.CultureInfo.InvariantCulture)+selected.Value.Height*.25)>.01)
+            throw new Exception("Edit coordinate pick "+string.Join(",",picked));
+        Click(undo);
+        await sequenceViewer.Pending;
+        UpdateLayout();
+        Console.WriteLine("EDIT_PICK_OK");
         var uniform = Find<CheckBox>("uniform_scale_in");
         Find<Slider>("scale_in:0");
         var ySlider = Find<Slider>("scale_in:1");
@@ -161,12 +173,29 @@ internal sealed partial class Workspace
         if (document.Parameters(graph!, selectedEffect!.Value).Single(f => f.Id == "fill_in").Value != "1")
             throw new Exception("Fill checkbox");
         await sequenceViewer.Pending;
+        await Add("ramp");
+        var endpoints = document.Parameters(graph!,selectedEffect!.Value);
+        foreach (string key in new[] { "point0_in","point1_in" })
+        {
+            var coord = endpoints.Single(f=>f.Id==key).Value.Split(' ');
+            if (double.Parse(coord[0],System.Globalization.CultureInfo.InvariantCulture) !=
+                selected!.Value.Width*(key=="point0_in" ? -.5 : .5))
+                throw new Exception("Initial ramp span "+string.Join(",",coord));
+        }
         Console.WriteLine("BUILTIN_HANDLES_OK");
     }
 }
 
 internal sealed partial class Viewer
 {
+    internal void ClickPoint(Window window,double x,double y)
+    {
+        var p = plane.TranslatePoint(new Point(x*plane.Bounds.Width,y*plane.Bounds.Height),window)!.Value;
+        using var pointer = new Pointer(734,PointerType.Mouse,true);
+        surface.RaiseEvent(new PointerPressedEventArgs(surface,pointer,window,p,0,
+            new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
+    }
+
     internal void RecoverGuide(Window window)
     {
         if (handles == null || handles.Points[8].X <= sequence.Width || handleMarkers[8].X >= sequence.Width)

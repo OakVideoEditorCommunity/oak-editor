@@ -55,7 +55,7 @@ public sealed partial class Editor
             }
             else
                 inputs.Add(new(index,key,scalars?[key]?.ToString() ?? field.Value)
-                    { Caption=label, Options=field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options });
+                    { Caption=label, CanPick=transform && key is "x" or "anchor_x", Options=field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options });
         }
         if (scalars != null)
             foreach (var (key,value) in scalars)
@@ -73,6 +73,7 @@ public sealed partial class Editor
                 inputs.Add(new(index,key,data[axis]!.ToString())
                 {
                     Caption=label+" "+(axis<4 ? "XYZW"[axis].ToString() : axis.ToString()),
+                    CanPick=axis==0 && data.Count==2 && Workspace.HasPositionAxes(type,key),
                     Component=axis, Vector=data
                 });
         }

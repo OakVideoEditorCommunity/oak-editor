@@ -291,6 +291,7 @@ internal sealed partial class Workspace
                 ToolTip.SetTip(box, n < 2 ? "−1 … 1" : n == 2 ? "0 < w ≤ 1" : "0 ≤ m < 0.5");
                 return box;
             }).ToArray();
+            double Read(int n) => double.Parse(boxes[n].Text ?? "", NumberStyles.Float, CultureInfo.InvariantCulture);
             var details = new Expander
             {
                 Header = Labels.LayoutDetails, IsEnabled = !track.Locked,
@@ -308,6 +309,19 @@ internal sealed partial class Workspace
                             if (a < 0) return;
                             anchor.SelectedIndex = axis == 0 ? a / 3 * 3 + 1 : 3 + a % 3;
                             boxes[axis].Text = "0";
+                        }, unit =>
+                        {
+                            int a = anchor.SelectedIndex;
+                            if (a < 0 || !anchor.IsEffectivelyVisible || selected?.Id != seq.Id) return;
+                            double Origin(int slot, int margin) => slot switch
+                            {
+                                0 => Read(margin),
+                                1 => .5,
+                                _ => 1-Read(margin)
+                            };
+                            double x = unit.X-Origin(a%3,3), y = unit.Y-Origin(a/3,4);
+                            boxes[0].Text = x.ToString("0.######",CultureInfo.InvariantCulture);
+                            boxes[1].Text = y.ToString("0.######",CultureInfo.InvariantCulture);
                         }),
                         Row(Field(fields[2], boxes[2]), alignment),
                         Row(Field(fields[3], boxes[3]), Field(fields[4], boxes[4]))
@@ -337,7 +351,6 @@ internal sealed partial class Workspace
             var move = ActionButton(Labels.ApplyPosition, () =>
             {
                 // Parse a layout component using the editor’s numeric conventions.
-                double Read(int n) => double.Parse(boxes[n].Text ?? "", NumberStyles.Float, CultureInfo.InvariantCulture);
                 var next = captions.Position(index, anchor.SelectedIndex,
                     new(alignment.SelectedIndex, Read(0), Read(1), Read(2), Read(3), Read(4)));
                 if (selected?.Id != seq.Id) throw new InvalidOperationException(Labels.Select);

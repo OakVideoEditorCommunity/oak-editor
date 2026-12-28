@@ -12,6 +12,7 @@ public record ChannelSpec(string Id, string Name, double Default = 0, double Fac
 public sealed class Channel(ChannelSpec spec, double value, bool onKey, bool hasKeys, bool driven) : INotifyPropertyChanged
 {
     public ChannelSpec Spec => spec;
+    public bool CanPick => Spec.Id is "x" or "anchor_x";
     public string Name => L.T(spec.Name);
     public double Min => Spec.Id switch { "rotation" => Math.Min(-360, Initial), "scale_x" or "scale_y" => Math.Min(0, Initial), "exposure" => -16, _ => 0 };
     public double Max => Spec.Id switch { "rotation" => Math.Max(360, Initial), "scale_x" or "scale_y" => Math.Max(300, Initial), "exposure" => 16, "saturation" => 800, "blur" => 128, _ => 100 };

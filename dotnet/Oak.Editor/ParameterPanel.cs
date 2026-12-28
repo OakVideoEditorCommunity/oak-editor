@@ -802,6 +802,12 @@ internal sealed partial class Workspace
                     SetText(FormattableString.Invariant(axis == 0
                         ? (FormattableString)$"{target.X} {components[1]}" : $"{components[0]} {target.Y}"));
                     ValueChanged();
+                }, unit =>
+                {
+                    if (selected is not { } seq || !editorColumn.IsEffectivelyVisible || graph != view) return;
+                    var center = EffectHandles.CenterOffset(field.Id,seq.Width,seq.Height);
+                    SetText(FormattableString.Invariant($"{(unit.X-.5)*seq.Width+center.X:0.####} {(unit.Y-.5)*seq.Height+center.Y:0.####}"));
+                    ValueChanged();
                 }));
             }
             if (matrix && field.Id == "scale_in" && components is { Length: 2 }) linkedScaleColumn = editorColumn;

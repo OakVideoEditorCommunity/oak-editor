@@ -7,7 +7,11 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ChannelTemplate" x:DataType="local:Channel">
       <Grid ColumnDefinitions="*,72,30,40" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
-        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet"/>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet" TextTrimming="CharacterEllipsis"/>
+          <Button Grid.Column="1" Content="⌖" Padding="5,0" Tag="{Binding}" Click="PickCoordinates" IsVisible="{Binding CanPick}"
+                  IsEnabled="{Binding Editable}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
+        </Grid>
         <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
                  KeyDown="ValueKey" Tag="{Binding}" Padding="6,4"/>
         <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
@@ -452,8 +456,12 @@
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="local:EffectInput">
                             <Grid ColumnDefinitions="*,84,Auto" ColumnSpacing="5" Margin="0,2">
-                              <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
-                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
+                                <Button Grid.Column="1" Content="⌖" Padding="5,0" Tag="{Binding}" Click="PickCoordinates"
+                                        IsVisible="{Binding CanPick}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
+                              </Grid>
                               <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" KeyDown="EffectValueKey"/>
                               <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                               <Button Grid.Column="2" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>

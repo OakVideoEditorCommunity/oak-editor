@@ -19,6 +19,12 @@ internal sealed partial class Workspace
     {
         window.AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (pointPick != null && e.Key == Key.Escape)
+            {
+                EndPointPick();
+                e.Handled = true;
+                return;
+            }
             if (eyedropper == null && eyedropperPreparation == null) return;
             e.Handled = true;
             if (e.Key == Key.Escape) EndEyedropper(false);
@@ -31,6 +37,14 @@ internal sealed partial class Workspace
         }, RoutingStrategies.Tunnel);
         window.AddHandler(PointerPressedEvent, (_, e) =>
         {
+            if (pointPick is {} pick)
+            {
+                e.Handled = true;
+                EndPointPick();
+                if (e.GetCurrentPoint(window).Properties.IsLeftButtonPressed && sequenceViewer.TryViewerPoint(e,out var unit))
+                    Try(() => pick(unit));
+                return;
+            }
             if (eyedropper is not { } gesture) return;
             e.Handled = true;
             if (e.GetCurrentPoint(window).Properties.IsLeftButtonPressed && TryEyedropperColor(e, out var color))
@@ -112,6 +126,7 @@ internal sealed partial class Workspace
     /// <summary>Finish sampling and restore workspace input.</summary>
     private void EndEyedropper(bool commit)
     {
+        EndPointPick();
         var preparing = eyedropperPreparation;
         eyedropperPreparation = null;
         preparing?.Cancel();

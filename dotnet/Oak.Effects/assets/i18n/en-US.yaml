@@ -569,3 +569,5 @@
 "ramp.end": "Ramp end"
 "ramp.first": "Ramp start color"
 "ramp.last": "Ramp end color"
+"effects.pick_point": "Pick coordinates in preview"
+"effects.singular": "Cannot invert the layer transform"
