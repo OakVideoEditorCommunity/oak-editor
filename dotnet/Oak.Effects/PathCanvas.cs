@@ -21,7 +21,7 @@ public sealed partial class PathCanvas : Control
     JsonNode? layer;
     long version;
     int selection, frame;
-    static double Number(JsonNode? node) => node!.GetValue<double>();
+    static double Number(JsonNode? node) => node!.AsValue().TryGetValue<double>(out var d) ? d : double.Parse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture);
     static Point At(JsonNode v, int offset) => new(Number(v[offset]), Number(v[offset + 1]));
     static Point Position(Handle h)
     {
@@ -94,8 +94,8 @@ public sealed partial class PathCanvas : Control
             if (layer["source"] is JsonObject source && source["vector"]?["shapes"] is JsonArray shapes)
                 foreach (var shape in shapes)
                 {
-                    var tr = shape!["transform"] is JsonArray a ? new Matrix(Number(a[0]), Number(a[1]), Number(a[2]), Number(a[3]), Number(a[4]), Number(a[5])) : Matrix.Identity;
-                    foreach (var contour in shape["contours"]!.AsArray())
+                    var tr = ShapeMatrix(shape!);
+                    foreach (var contour in shape!["contours"]!.AsArray())
                         Add(contour!, tr * screen);
                 }
             if (layer["masks"] is JsonArray masks)

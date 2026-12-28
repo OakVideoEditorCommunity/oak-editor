@@ -15,7 +15,7 @@
         <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetChannel" Padding="3" IsEnabled="{Binding Editable}"/>
         <Slider Grid.Row="1" Grid.ColumnSpan="4" Minimum="{Binding Min}" Maximum="{Binding Max}"
                 Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding HasSlider}" IsEnabled="{Binding Editable}"
-                Tag="{Binding}" Height="24" Classes="effect-slider"/>
+                Tag="{Binding}" Height="24" Classes="effect-slider" KeyUp="SliderKey" Loaded="SliderLoaded"/>
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
@@ -150,7 +150,24 @@
             <TextBlock Text="{DynamicResource effects.add_layer}" Classes="section"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
               <Button x:Name="InsertText" Content="{DynamicResource effects.text}" HorizontalAlignment="Stretch" Click="AddText"/>
-              <Button Grid.Column="1" Content="{DynamicResource effects.vector}" HorizontalAlignment="Stretch" Click="AddVector"/>
+              <Button x:Name="VectorButton" Grid.Column="1" Content="{DynamicResource effects.vector}" HorizontalAlignment="Stretch">
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Width="215" Spacing="5">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <TextBlock Text="{DynamicResource vector.sides}" VerticalAlignment="Center"/>
+                        <NumericUpDown Grid.Column="1" x:Name="PolygonSides" Minimum="3" Maximum="128" Value="5" FormatString="0" Increment="1"/>
+                      </Grid>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.polygon}" Tag="Polygon" Click="CreateVector"/>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.rectangle}" Tag="Rectangle" Click="CreateVector"/>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.circle}" Tag="Circle" Click="CreateVector"/>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.straight}" Tag="Straight line" Click="CreateVector"/>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.diamond}" Tag="Diamond" Click="CreateVector"/>
+                      <Button HorizontalAlignment="Stretch" Content="{DynamicResource vector.freehand}" Tag="Freehand" Click="CreateVector"/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
             <Button Content="{DynamicResource effects.more_layers}" HorizontalAlignment="Stretch">
               <Button.Flyout>
@@ -202,6 +219,14 @@
           </StackPanel>
           <local:TransformCanvas x:Name="Handles" ClipToBounds="True" Focusable="True"/>
           <local:PathCanvas x:Name="Paths" IsVisible="False" ClipToBounds="True"/>
+          <Grid x:Name="Sketch" Background="Transparent" ClipToBounds="True" Cursor="Cross" IsVisible="False" Focusable="True"
+                PointerPressed="StartSketch" PointerMoved="MoveSketch" PointerReleased="EndSketch"
+                PointerCaptureLost="LostSketch" KeyDown="SketchKey" LostFocus="SketchBlur">
+            <Polyline x:Name="Ink" Stroke="#7EE1BA" StrokeThickness="2" IsHitTestVisible="False" Stretch="None"/>
+            <Border VerticalAlignment="Top" HorizontalAlignment="Center" Background="#DD242424" Padding="8" IsHitTestVisible="False">
+              <TextBlock Text="{DynamicResource vector.drag}"/>
+            </Border>
+          </Grid>
           <Border x:Name="ColorSampleArea" Background="Transparent" Focusable="True" Cursor="Cross"
                   IsVisible="False" PointerPressed="SampleTitleColor" KeyDown="CancelTitleSample"/>
           <Border IsVisible="{Binding HasError}" Background="#EE271F28" CornerRadius="8" Padding="16"

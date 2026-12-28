@@ -956,6 +956,58 @@ internal sealed partial class Workspace
             .OfType<ParameterColorPicker>().Any(p => p.Value == new Oak.Application.RgbaColor(0,1,0,1)))
             throw new Exception("Missing key color swatch");
         Console.WriteLine("SHARED_PICKER_OK");
+        model.SetComposition("Vectors",640,360,2,30,"New composition");
+        var shapesMenu = (StackPanel)((Flyout)effectsView.VectorButton.Flyout!).Content!;
+        effectsView.PolygonSides.Value = 7;
+        foreach (var choice in shapesMenu.Children.OfType<Button>())
+        {
+            int vectorCount = model.Rows.Count;
+            choice.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
+            if (choice.Tag is "Freehand")
+            {
+                await Task.Delay(80);
+                var sketch = effectsView.Sketch;
+                var p = sketch.TranslatePoint(new Point(sketch.Bounds.Width/2,sketch.Bounds.Height/2),this)!.Value;
+                using var pen = new Pointer(719,PointerType.Mouse,true);
+                sketch.RaiseEvent(new PointerPressedEventArgs(sketch,pen,this,p,0,
+                    new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
+                sketch.RaiseEvent(new PointerEventArgs(PointerMovedEvent,sketch,pen,this,p+new Point(30,25),1,
+                    new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
+                sketch.RaiseEvent(new PointerReleasedEventArgs(sketch,pen,this,p+new Point(60,0),2,
+                    new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+            }
+            if (model.Rows.Count != vectorCount+1 || !model.IsVector) throw new Exception($"Vector {choice.Tag} {model.Status}");
+            var source = model.Selected!["source"]!["vector"]!.AsObject();
+            var clip = new Rect(0,0,640,360);
+            var vectorBox = PathCanvas.VectorInk(model,source,clip);
+            if (vectorBox.Width >= 500 || vectorBox.Height >= 320 || vectorBox.Height < 4) throw new Exception($"Vector bounds {choice.Tag}: {vectorBox}");
+            if (choice.Tag is "Polygon" && source["shapes"]![0]!["contours"]![0]!["keys"]![0]!["vertices"]!.AsArray().Count != 7)
+                throw new Exception("Polygon sides");
+            if (choice.Tag is "Diamond")
+            {
+                var blur = model.FilterRows.Single(c=>c.Spec.Id=="blur");
+                blur.Value="20";
+                model.ChangeChannel(blur,false);
+                var expanded = PathCanvas.VectorInk(model,source,clip);
+                if (expanded.Width != vectorBox.Width+40 || expanded.Height != vectorBox.Height+40) throw new Exception($"Blur bounds {vectorBox} {expanded}");
+            }
+        }
+        if (model.Rows.Count != 6 || !FrameAtZero(model.Json).Any(b=>b!=0)) throw new Exception("Vector tools");
+        Console.WriteLine("VECTOR_TOOLS_OK");
+        foreach (var id in new[] { "scale_x", "scale_y", "rotation", "opacity" })
+        {
+            UpdateLayout();
+            await Task.Delay(40);
+            var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+                .OfType<Slider>().Single(s=>s.Tag is Channel ch && ch.Spec.Id==id);
+            bar.Value=75;
+            using var mouse = new Pointer(720,PointerType.Mouse,true);
+            bar.RaiseEvent(new PointerReleasedEventArgs(bar,mouse,this,new Point(),2,
+                new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+            if (Math.Abs(model.TransformRows.Single(c=>c.Spec.Id==id).Initial-75)>.001) throw new Exception($"Slider {id} {model.Status}");
+        }
+        Console.WriteLine("TRANSFORM_SLIDERS_OK");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

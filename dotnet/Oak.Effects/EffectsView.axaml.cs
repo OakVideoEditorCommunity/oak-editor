@@ -106,7 +106,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 Dispatcher.UIThread.Post(() => { if (layer != null && layer == vm.Selected) Tracks.Reveal(vm); });
             }
         };
-        AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
         vm.Paused += () => { audio?.Dispose(); audio = null; timer.Stop(); };
         timer.Tick += (_, _) =>
         {
@@ -310,7 +309,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
     internal void AttachFloating(Window window)
     {
         window.KeyDown += (_, e) => HandleEffectsKey(e);
-        window.AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
     }
 
     void HandleEffectsKey(KeyEventArgs e)
@@ -456,11 +454,25 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void Undo(object? s, RoutedEventArgs e) => HostHistory(false);
     void Redo(object? s, RoutedEventArgs e) => HostHistory(true);
     void AddText(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Title(vm.NextId, vm.Width, vm.Height)));
-    void AddVector(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Shape(vm.NextId, vm.Width, vm.Height)));
     void Delete(object? s, RoutedEventArgs e) => DeleteLayer();
+    void SliderLoaded(object? sender, RoutedEventArgs e)
+    {
+        var slider = (Slider)sender!;
+        slider.RemoveHandler(PointerReleasedEvent, SliderReleased);
+        slider.AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
+    }
     void SliderReleased(object? sender, PointerReleasedEventArgs e)
     {
         var slider = (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Slider>().FirstOrDefault();
+        CommitSlider(slider);
+    }
+    void SliderKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
+            CommitSlider(sender as Slider);
+    }
+    void CommitSlider(Slider? slider)
+    {
         if (slider?.Tag is not Channel channel || !channel.HasSlider || Math.Abs(slider.Value - channel.Initial) < 1e-7)
             return;
         channel.Value = slider.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);

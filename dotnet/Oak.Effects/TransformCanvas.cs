@@ -139,6 +139,7 @@ public sealed class TransformCanvas : Control
             return c.Initial/c.Spec.Factor;
         }
         var rect = new Rect(0,0,int.Parse(size[0]!.ToString()),int.Parse(size[1]!.ToString()));
+        if (vm.IsVector) rect = PathCanvas.VectorInk(vm, source, rect);
         if (vm.IsText)
         {
             try { rect = vm.TextInk(); }
