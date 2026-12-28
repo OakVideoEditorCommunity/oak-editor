@@ -65,12 +65,21 @@ jobs:
             rid: linux-arm64
             artifact: linux-openkylin-arm64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
-          - name: macOS
+          - name: macOS Apple Silicon
             platform: macos
             distro: macos
             runner: macos-26
             rid: osx-arm64
+            arch: arm64
             artifact: macos
+            container: ''
+          - name: macOS Intel
+            platform: macos
+            distro: macos
+            runner: macos-26-intel
+            rid: osx-x64
+            arch: x86_64
+            artifact: macos-x64
             container: ''
           - name: Windows
             platform: windows
@@ -119,6 +128,16 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.114'
+
+      - name: Verify Intel host and run managed tests
+        if: matrix.rid == 'osx-x64'
+        shell: bash
+        working-directory: dotnet
+        run: |
+          test "$(uname -m)" = x86_64
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet restore Oak.UnitTests --locked-mode
+          dotnet test Oak.UnitTests -c Release --no-restore
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -353,6 +372,10 @@ jobs:
           cp assets/app-icon.png "$app/Contents/Resources/app-icon.png"
           cp LICENSE quercus-engine/LICENSE "$app/Contents/Resources/"
           tooling/package/bundle-dylibs-macos.sh "$app"
+          for binary in "$app/Contents/MacOS/"* "$app/Contents/Frameworks/"*.dylib; do
+            [[ -f "$binary" ]] || continue
+            lipo -verify_arch "${{ matrix.arch }}" "$binary"
+          done
           # Test the signed bundle without the build machine's library search path.
           unset DYLD_LIBRARY_PATH
           export OAK_SMOKE_STATE="$(mktemp -d)/state"
@@ -362,7 +385,7 @@ jobs:
           mkdir -p dmg-staging
           cp -R "$app" dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -volname "Oak Video Editor" -srcfolder dmg-staging -ov -format UDZO target/release/Oak-macOS-arm64.dmg
+          hdiutil create -volname "Oak Video Editor" -srcfolder dmg-staging -ov -format UDZO target/release/Oak-macOS-${{ matrix.arch }}.dmg
 
       - name: Package Windows installer
         if: matrix.platform == 'windows'
