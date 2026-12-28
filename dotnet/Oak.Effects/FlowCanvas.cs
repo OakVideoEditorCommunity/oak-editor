@@ -38,7 +38,21 @@ public sealed class FlowCanvas : Control
     internal Action? SearchEffects;
     double zoom = 1;
     Point offset = new(30,20), start, cursor, last;
-    enum Gesture { Idle, Move, Pan, Wire, Box }
+    enum Gesture { Idle, Move, Output, Pan, Wire, Box }
+    Point press, outputAnchor;
+    bool moved;
+    readonly Dictionary<ulong,Point> anchors = [];
+    internal Point OutputScreen => offset + new Point(cards[^1].Origin.X*zoom,cards[^1].Origin.Y*zoom);
+
+    // Keep the sink beyond every source, even in a wide, sparsely populated graph.
+    void PlaceOutput()
+    {
+        var output = cards[^1];
+        double right = cards.Take(cards.Count-1).Select(c => c.Bounds.Right+124).DefaultIfEmpty(0).Max();
+        output.Origin = new(Math.Max(right,(Bounds.Width-32-offset.X)/zoom-WidthPx),
+            Math.Max(0,(Bounds.Height/2-offset.Y)/zoom-output.Bounds.Height/2));
+        InvalidateVisual();
+    }
     Gesture gesture;
     ulong wire;
     bool selecting;
@@ -47,6 +61,10 @@ public sealed class FlowCanvas : Control
     internal void Attach(EffectsView owner)
     {
         view = owner;
+        SizeChanged += (_,_) =>
+        {
+            if (cards.Count != 0 && gesture == Gesture.Idle && Model.OutputPosition == null) PlaceOutput();
+        };
         Model.PropertyChanged += (_,e) =>
         {
             if (e.PropertyName == nameof(Editor.Rows)) Build();
@@ -103,15 +121,15 @@ public sealed class FlowCanvas : Control
         }
         cards.Add(output);
         var heights = new Dictionary<int,double>();
-        double right = 0;
+
         foreach (var c in cards)
         {
             foreach (var pin in c.Inputs)
                 if (sources.TryGetValue(pin.Source,out var input)) c.Depth = Math.Max(c.Depth,input.Depth+1);
-            c.Origin = new(c.Id == 0 ? right : c.Depth*258,heights.GetValueOrDefault(c.Depth));
+            c.Origin = new(c.Depth*258,heights.GetValueOrDefault(c.Depth));
             if (saved.TryGetValue(c.Id,out var point)) c.Origin = point;
             heights[c.Depth] = Math.Max(heights.GetValueOrDefault(c.Depth),c.Bounds.Bottom+28);
-            right = Math.Max(right,c.Bounds.Right+86);
+
         }
         var next = Model.SceneKey + "/" + Model.Breadcrumb;
         if (next != scope || !sources.ContainsKey(view.Solo) && view.Solo != 0)
@@ -121,6 +139,8 @@ public sealed class FlowCanvas : Control
             offset = new(30,20);
             zoom = 1;
         }
+        if (!reset && Model.OutputPosition is Point outputPoint) output.Origin = outputPoint;
+        else PlaceOutput();
         picked.RemoveWhere(id => !sources.ContainsKey(id));
         if (Active != 0) picked.Add(Active);
         InvalidateVisual();
@@ -155,8 +175,8 @@ public sealed class FlowCanvas : Control
         PreviewChanged?.Invoke(view.Solo != 0);
         InvalidateVisual();
     }
-    void Save() => Run(() => Model.GraphLayout(cards.Where(c => c.Id != 0).ToDictionary(c => c.Id,c => c.Origin)));
-    internal void ArrangeNodes() { Build(true); Save(); Fit(); }
+    void Save(bool reset = false) => Run(() => Model.GraphLayout(cards.Where(c => c.Id != 0).ToDictionary(c => c.Id,c => c.Origin),reset:reset));
+    internal void ArrangeNodes() { zoom=1; offset=new(30,20); Build(true); Save(true); Fit(); }
     internal void Fit()
     {
         var area = cards.Select(c => c.Bounds).Aggregate((a,b) => a.Union(b));
@@ -217,7 +237,8 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         Focus();
-        last=e.GetPosition(this);
+        press=last=e.GetPosition(this);
+        moved=false;
         start=cursor=World(last);
         var buttons=e.GetCurrentPoint(this).Properties;
         var card=cards.LastOrDefault(c=>c.Bounds.Inflate(8).Contains(cursor));
@@ -237,7 +258,7 @@ public sealed class FlowCanvas : Control
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) picked.Clear();
             gesture=Gesture.Box;
         }
-        else if (card.Id == 0) { Preview(false); return; }
+        else if (card.Id == 0) { outputAnchor=card.Origin; gesture=Gesture.Output; }
         else if (Near(card.Output,cursor)) { gesture=Gesture.Wire; wire=card.Id; }
         else
         {
@@ -256,6 +277,8 @@ public sealed class FlowCanvas : Control
                 else view.RevealInspector?.Invoke();
                 return;
             }
+            anchors.Clear();
+            foreach (var c in cards.Where(c=>picked.Contains(c.Id))) anchors[c.Id]=c.Origin;
             gesture=Gesture.Move;
         }
         e.Pointer.Capture(this);
@@ -265,23 +288,37 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (gesture==Gesture.Idle) return;
-        var screen=e.GetPosition(this);
+        Drag(e.GetPosition(this));
+    }
+
+    void Drag(Point screen)
+    {
         var delta=screen-last;
         last=screen;
         if (gesture==Gesture.Pan) offset+=delta;
         cursor=World(screen);
-        if (gesture==Gesture.Move)
-            foreach (var c in cards.Where(c=>picked.Contains(c.Id))) c.Origin+=new Point(delta.X/zoom,delta.Y/zoom);
+        moved |= GraphMotion.Started(press,screen);
+        if (moved && gesture==Gesture.Output)
+            cards[^1].Origin=GraphMotion.Position(outputAnchor,press,screen,zoom);
+        if (moved && gesture==Gesture.Move)
+            foreach (var c in cards)
+                if (anchors.TryGetValue(c.Id,out var anchor)) c.Origin=GraphMotion.Position(anchor,press,screen,zoom);
         InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        cursor=World(e.GetPosition(this));
+        if (gesture==Gesture.Idle) return;
+        Drag(e.GetPosition(this));
         var mode=gesture;
         gesture=Gesture.Idle;
         e.Pointer.Capture(null);
-        if (mode==Gesture.Move && cursor!=start) Save();
+        if (mode==Gesture.Output)
+        {
+            if (moved) Run(()=>Model.GraphLayout(new Dictionary<ulong,Point>(),cards[^1].Origin));
+            else Preview(false);
+        }
+        if (mode==Gesture.Move && moved) Save();
         if (mode==Gesture.Box)
         {
             foreach (var c in cards.Where(c=>c.Id!=0 && Box.Intersects(c.Bounds))) picked.Add(c.Id);

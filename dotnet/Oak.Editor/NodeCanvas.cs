@@ -69,8 +69,7 @@ internal sealed partial class Workspace
         {
             if (gesture is not { } g || g.Pointer != e.Pointer || graph != g.View) return;
             var p = e.GetPosition(nodeCanvas);
-            var delta = (Vector)(p - g.Start);
-            if (!graphMoved && delta.Length < 4) return;
+            if (!graphMoved && !OakEffects.GraphMotion.Started(g.Start,p)) return;
             graphMoved = true;
             if (g.Wiring)
             {
@@ -80,7 +79,8 @@ internal sealed partial class Workspace
             }
             else
             {
-                nodePositions[(g.View.Clip, g.Id)] = new(Math.Max(18, g.Anchor.X + delta.X), Math.Max(50, g.Anchor.Y + delta.Y));
+                var location = OakEffects.GraphMotion.Position(g.Anchor,g.Start,p);
+                nodePositions[(g.View.Clip, g.Id)] = new(Math.Max(18, location.X), Math.Max(50, location.Y));
                 RedrawGraph(g.View);
             }
             e.Handled = true;

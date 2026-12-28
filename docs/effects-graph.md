@@ -22,6 +22,7 @@ Drag its tab out to view the graph and timeline side by side.
 
 Drag empty space to select a group, drag a card to move the selection,
 use the middle button to pan, scroll to zoom and press F to fit.
+The final output defaults to the right side of the panel. Click it to return to the composition viewer or drag it to save a custom position.
 Auto layout saves a new arrangement. Delete removes selected layers.
 
 ## Timeline behavior
