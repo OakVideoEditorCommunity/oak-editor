@@ -131,23 +131,7 @@ internal sealed partial class Workspace
 
     private void SelectFolder(ulong id, KeyModifiers modifiers)
     {
-        chosenSequence = null;
-        bool additive = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        if (!additive) mediaSelection.Clear();
-        var order = folderButtons.Keys.ToList();
-        int from = chosenFolder is ulong anchor ? order.IndexOf(anchor) : -1;
-        int to = order.IndexOf(id);
-        if (modifiers.HasFlag(KeyModifiers.Shift) && from >= 0 && to >= 0)
-        {
-            if (!additive) folderSelection.Clear();
-            folderSelection.UnionWith(order.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1));
-        }
-        else
-        {
-            BoxSelection.Update(folderSelection, [id], modifiers & ~KeyModifiers.Shift);
-            chosenFolder = id;
-        }
-        RefreshSelection();
+        if (folderButtons.TryGetValue(id,out var button)) SelectBinEntry(button,modifiers);
     }
 
     // Only act on the selection when the context item belongs to it.
@@ -186,6 +170,7 @@ internal sealed partial class Workspace
             }, DragDropEffects.Move);
             BinDropTarget(button, () => item.Id);
             button.ContextMenu = new ContextMenu { Items = {
+                Item(Local("重定位文件夹素材…", "Locate folder media…"), () => _ = LocateMedia(folderId:item.Id)),
                 CutBinMenu(item.Id), CopyBinMenu(item.Id), PasteBinMenu(item.Id),
                 MoveEntryMenu(() => BinTargets(item.Id)),
                 ProxyMenu(() => BinTargets(item.Id)),

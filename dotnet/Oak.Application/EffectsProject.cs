@@ -6,7 +6,7 @@ namespace Oak.Application;
 
 public sealed partial class ProjectDocument
 {
-    public int CreateClipComposition(Sequence seq, ulong clip)
+    public int CreateClipComposition(Sequence seq, ulong clip, string? title = null)
     {
         var track = Tracks(seq.Id).Single(t => t.Blocks.Any(b => b.Id == clip && b.IsClip));
         var block = track.Blocks.Single(b => b.Id == clip);
@@ -32,7 +32,7 @@ public sealed partial class ProjectDocument
             layer["curves"] = new JsonObject { ["source_time"] = new JsonArray(Point(0), Point(duration)) };
         }
         var name = string.IsNullOrWhiteSpace(block.Name) ? Path.GetFileNameWithoutExtension(item.Path) : block.Name;
-        return CreateComposition(name, seq.Width, seq.Height, duration, Seconds(seq.FrameRate), layer, key, item.Id);
+        return CreateComposition(title?.Trim() ?? name, seq.Width, seq.Height, duration, Seconds(seq.FrameRate), layer, key, item.Id);
     }
 
     private static JsonArray Stamp(double t)
@@ -125,6 +125,39 @@ public sealed partial class ProjectDocument
         return data;
     }
 
+    public void RenameComposition(string key, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var expected = EffectsSnapshot;
+        var data = ReadEffects(expected);
+        var scene = data["Scenes"]!.AsArray().Single(s => s!["Id"]?.ToString() == key)!;
+        scene["Name"] = name.Trim();
+        EditEffects(expected, data.ToJsonString());
+    }
+
+    public void DeleteCompositions(string[] keys)
+    {
+        if (keys.Length == 0) return;
+        var expected = EffectsSnapshot;
+        var data = ReadEffects(expected);
+        var scenes = data["Scenes"]!.AsArray();
+        var active = scenes[data["Selected"]!.GetValue<int>()]!;
+        var targets = keys.Distinct().Select(key =>
+            scenes.Single(s => s!["Id"]?.ToString() == key)!).ToArray();
+        if (keys.Any(UsesScene)) throw new InvalidOperationException("Composition in use");
+        foreach (var target in targets) scenes.Remove(target);
+        if (scenes.Count == 0)
+        {
+            if (expected != EffectsSnapshot) throw new InvalidOperationException("Composition changed");
+            Change(() => session.SetEffectsSnapshot(""));
+            return;
+        }
+        int index = scenes.IndexOf(active);
+        data["Selected"] = Math.Max(index, 0);
+        if (index < 0) data["Frame"] = 0;
+        EditEffects(expected, data.ToJsonString());
+    }
+
     public void MoveCompositions(string[] keys, ulong? destination, bool duplicate = false)
     {
         if (destination.HasValue && !BinEntries.Any(e => e.Id == destination && e.Folder != null))
@@ -156,7 +189,13 @@ public sealed partial class ProjectDocument
     public string EditEffects(string expected, string json)
     {
         if (expected != EffectsSnapshot) throw new InvalidOperationException("Composition changed. Reload before editing.");
-        var data = JsonNode.Parse(json)!.AsObject();
+        var snapshot = EncodeEffects(expected, JsonNode.Parse(json)!.AsObject());
+        if (snapshot != expected) Change(() => session.SetEffectsSnapshot(snapshot));
+        return snapshot;
+    }
+
+    private static string EncodeEffects(string expected, JsonObject data)
+    {
         var slots = new List<ulong>();
         var map = new JsonObject();
         foreach (var (name, reference) in data["Media"]!.AsObject())
@@ -169,7 +208,12 @@ public sealed partial class ProjectDocument
         }
         data["Media"] = map;
         // Folder node IDs are remapped on database reload just like footage IDs.
-        var parents = data["SceneFolders"] ?? (expected.Length > 0 ? ReadEffects(expected)["SceneFolders"] : null);
+        var previous = expected.Length > 0 ? ReadEffects(expected) : null;
+        if (data["MissingMedia"] == null && previous?["MissingMedia"] is { } missing)
+            data["MissingMedia"] = missing.DeepClone();
+        if (data["MissingMedia"] is JsonObject hints)
+            foreach (var key in map.Select(p => p.Key)) hints.Remove(key);
+        var parents = data["SceneFolders"] ?? previous?["SceneFolders"];
         if (parents is JsonObject)
         {
             var links = new JsonObject();
@@ -184,8 +228,93 @@ public sealed partial class ProjectDocument
             if (links.Count > 0) data["SceneFolders"] = links;
         }
         string prefix = slots.Count == 0 ? "" : $"slots:{string.Join(',', slots)}:";
-        var snapshot = prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(data.ToJsonString()));
-        if (snapshot != expected) Change(() => session.SetEffectsSnapshot(snapshot));
-        return snapshot;
+        return prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(data.ToJsonString()));
+    }
+
+    // Folder, new footage and all compositions share one journal operation.
+    public void ImportCompositionBundle(string name, string json, Dictionary<string,string> paths, ulong? parent)
+    {
+        var incoming = JsonNode.Parse(json)!.AsObject();
+        var added = incoming["Scenes"]!.AsArray();
+        var expected = EffectsSnapshot;
+        var data = expected.Length == 0 ? new JsonObject
+        {
+            ["Version"]=1, ["Scenes"]=new JsonArray(), ["Quality"]=0, ["Media"]=new JsonObject()
+        } : ReadEffects(expected);
+        var scenes = data["Scenes"]!.AsArray();
+        if (added.Count == 0 || scenes.Count + added.Count > 4096) throw new InvalidDataException("Invalid composition count");
+        data["Selected"] = scenes.Count + incoming["Selected"]!.GetValue<int>();
+        data["Frame"] = 0;
+        data["Report"] = (data["Report"]?.ToString() + "\n" + incoming["Report"]?.ToString()).Trim();
+        var links = data["SceneFolders"] ??= new JsonObject();
+        foreach (var (key,value) in incoming["Media"]!.AsObject())
+        {
+            if (paths.ContainsKey(key)) continue;
+            string hint = value?.ToString().Replace('\\','/') ?? "";
+            int start = hint.LastIndexOf("(Footage)/", StringComparison.OrdinalIgnoreCase);
+            (data["MissingMedia"] ??= new JsonObject())[key] = start < 0 ? Path.GetFileName(hint) : hint[start..];
+        }
+        MediaGroup("Import After Effects project", () =>
+        {
+            ulong? folder = parent;
+            if (added.Count > 1)
+            {
+                folder = session.CreateFolder(name);
+                if (parent.HasValue) session.MoveImported(folder.Value, parent.Value);
+            }
+            foreach (var group in paths.GroupBy(pair => pair.Value, PathComparer))
+            {
+                var id = session.Import(group.Key);
+                if (folder.HasValue) session.MoveImported(id,folder.Value);
+                foreach (var pair in group) data["Media"]![pair.Key] = "oak:" + id;
+            }
+            foreach (var scene in added)
+            {
+                scenes.Add(scene!.DeepClone());
+                if (folder.HasValue) links[scene["Id"]!.ToString()] = folder.Value;
+            }
+            session.SetEffectsSnapshot(EncodeEffects(expected,data));
+        });
+    }
+
+    public Dictionary<string,string> MissingCompositionMedia(ulong folder)
+    {
+        var snapshot = EffectsSnapshot;
+        if (snapshot.Length == 0) return [];
+        var data = ReadEffects(snapshot);
+        if (data["MissingMedia"] is not JsonObject missing) return [];
+        var results = new Dictionary<string,string>();
+        void Visit(JsonNode root)
+        {
+            foreach (var layer in root["layers"]!.AsArray())
+            {
+                if (layer!["source"] is not JsonObject src) continue;
+                if (src["comp"] is { } child) Visit(child);
+                if ((src["media"] ?? src["audio"])?["name"]?.ToString() is { } id && missing[id] is { } hint)
+                    results[id] = hint.ToString();
+            }
+        }
+        foreach (var scene in data["Scenes"]!.AsArray())
+            if (data["SceneFolders"]?[scene!["Id"]!.ToString()]?.GetValue<ulong>() == folder)
+                Visit(scene["Document"]!["root"]!);
+        return results;
+    }
+
+    public void BindMissingCompositionMedia(ulong folder, Dictionary<string,string> paths)
+    {
+        var expected = EffectsSnapshot;
+        var data = ReadEffects(expected);
+        var missing = MissingCompositionMedia(folder);
+        if (paths.Count == 0 || paths.Keys.Any(key => !missing.ContainsKey(key))) throw new InvalidOperationException("Missing binding changed");
+        MediaGroup("Locate composition media", () =>
+        {
+            foreach (var group in paths.GroupBy(pair => pair.Value, PathComparer))
+            {
+                var id = session.Import(group.Key);
+                session.MoveImported(id,folder);
+                foreach (var pair in group) data["Media"]![pair.Key] = "oak:" + id;
+            }
+            session.SetEffectsSnapshot(EncodeEffects(expected,data));
+        });
     }
 }

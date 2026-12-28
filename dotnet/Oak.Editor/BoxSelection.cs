@@ -63,7 +63,7 @@ internal static class BoxSelection
     }
 
     /// <summary>Find timeline items intersecting the current marquee.</summary>
-    internal static IEnumerable<ulong> Hits(Control root, IReadOnlyDictionary<ulong, Button> items, Rect rect)
+    internal static IEnumerable<T> Hits<T>(Control root, IReadOnlyDictionary<T, Button> items, Rect rect) where T : notnull
     {
         foreach (var (id, button) in items)
             if (button.IsEnabled && button.TranslatePoint(default, root) is { } p &&

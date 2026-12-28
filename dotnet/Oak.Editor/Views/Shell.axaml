@@ -49,6 +49,10 @@
         <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" Margin="12">
           <TextBlock x:Name="SourceHeading" FontSize="14" FontWeight="SemiBold" Margin="4,4,4,12"/>
           <Grid Grid.Row="1" x:Name="SourceSlot"/>
+          <Grid Grid.Row="1" x:Name="ScenePreviewSlot" IsVisible="False" RowDefinitions="*,Auto">
+            <ContentControl x:Name="ScenePlayer" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <Slider Grid.Row="1" x:Name="SceneSeek" Minimum="0" TickFrequency="1" IsSnapToTickEnabled="True"/>
+          </Grid>
           <StackPanel Grid.Row="1" x:Name="SourceHint" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
             <TextBlock x:Name="MediaHint" Opacity=".85" TextWrapping="Wrap" MaxWidth="285" TextAlignment="Center"/>
             <Button x:Name="ImportSource" HorizontalAlignment="Center"/>

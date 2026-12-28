@@ -124,7 +124,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         busy = true;
         try
         {
-            while (pending && !closed)
+            while (pending && !closed && IsEffectivelyVisible)
             {
                 pending = false;
                 var version = vm.Version;
@@ -169,7 +169,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                         player.Render(n, d, previewBuffer, divider);
                         return player.Backend;
                     });
-                    if (closed || epoch != cacheEpoch || version != vm.Version || divider != vm.Divider || (!vm.Playing && frame != vm.Frame))
+                    if (closed || !IsEffectivelyVisible || epoch != cacheEpoch || version != vm.Version || divider != vm.Divider || (!vm.Playing && frame != vm.Frame))
                         continue;
                     if (native != UsePlane || pq != (OutputChoice.SelectedIndex == 1))
                         continue;
@@ -280,7 +280,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        HandleEffectsKey(e);
+        if (!readOnlyPreview) HandleEffectsKey(e);
     }
 
     internal void AttachFloating(Window window)

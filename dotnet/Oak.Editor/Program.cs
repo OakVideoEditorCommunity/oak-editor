@@ -442,8 +442,9 @@ internal sealed partial class Workspace : Oak.Views.Shell
                 EnsureApplied();
                 sequenceViewer.EndOverlay();
                 transport.Stop();
+                scenePreview?.Deactivate();
                 if (effectsView?.Model.Playing == true) effectsView.Model.Playing = false;
-                if ((EditorSession.OpenFxEnabled && document.PreviewPending) || effectsView?.PreviewPending == true)
+                if ((EditorSession.OpenFxEnabled && document.PreviewPending) || effectsView?.PreviewPending == true || scenePreview?.PreviewPending == true)
                 {
                     e.Cancel = true;
                     CloseAfterPreview();
@@ -474,7 +475,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
     private async Task DrainPreview()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while (!windowClosed && (document.PreviewPending || effectsView?.PreviewPending == true))
+        while (!windowClosed && (document.PreviewPending || effectsView?.PreviewPending == true || scenePreview?.PreviewPending == true))
         {
             OpenFxRender.Active?.Cancel();
             await Task.Delay(40, timeout.Token);
@@ -511,6 +512,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         CancelAssistantForReset();
         pluginTimer.Stop();
         windowClosed = true;
+        scenePreview?.Dispose();
         effectsView?.Dispose();
         camerasVisible = false;
         return shutdown.Stop(StopExtension, stopReader.Dispose, () => proxyCancel?.Cancel(), timer.Stop,

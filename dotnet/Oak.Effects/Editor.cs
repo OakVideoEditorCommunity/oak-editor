@@ -310,10 +310,18 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         if (aep)
         {
             var report = JsonNode.Parse(Composition.ImportAep(bytes))!;
-            foreach (var c in report["compositions"]!.AsArray())
+            var entries = report["compositions"]!.AsArray();
+            // Prefer a full-resolution deliverable over a helper or an empty scene.
+            foreach (var c in entries.OrderBy(c => c!["referenced"]?.GetValue<bool>() == true)
+                .ThenBy(c => c!["document"]!["root"]!["layers"]!.AsArray().Count == 0)
+                .ThenByDescending(c => (long)c!["document"]!["root"]!["size"]![0]!.GetValue<int>() *
+                    c["document"]!["root"]!["size"]![1]!.GetValue<int>()))
             {
                 double f = c!["fps"]?.GetValue<double>() ?? 30;
-                list.Add(($"{c["name"]}  ·  #{c["id"]}", c["document"]!.DeepClone().AsObject(), f is >= 1 and <= 240 ? f : 30));
+                var title = c["name"]!.ToString();
+                if (title.Length == 0 || entries.Count(e => e!["name"]!.ToString() == title) > 1)
+                    title += $"  ·  #{c["id"]}";
+                list.Add((title, c["document"]!.DeepClone().AsObject(), f is >= 1 and <= 240 ? f : 30));
             }
             foreach (var a in report["assets"]!.AsArray())
                 assets[a!["binding"]!.ToString()] = (a["path_hint"] ?? a["name"])?.ToString() ?? "";

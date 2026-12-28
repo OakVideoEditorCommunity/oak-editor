@@ -39,7 +39,7 @@
                 <MenuItem Header="{DynamicResource effects.new_composition}" Tag="New composition" Click="ProjectAction"/>
                 <MenuItem Header="{DynamicResource effects.composition_settings}" Tag="Settings" Click="ProjectAction"/>
                 <MenuItem Header="{DynamicResource effects.duplicate_composition}" Tag="Duplicate" Click="ProjectAction"/>
-                <MenuItem Header="{DynamicResource effects.delete_composition}" IsEnabled="{Binding MultipleScenes}">
+                <MenuItem Header="{DynamicResource effects.delete_composition}">
                   <MenuItem Header="{DynamicResource effects.confirm_deletion}" Tag="Remove" Click="ProjectAction"/>
                 </MenuItem>
               </MenuFlyout>
@@ -191,7 +191,7 @@
           <StackPanel IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
             <TextBlock Text="{DynamicResource editor.blank_composition}" Classes="heading" HorizontalAlignment="Center"/>
             <TextBlock Text="{DynamicResource editor.add_a_title_or_import_media}" Classes="quiet" HorizontalAlignment="Center"/>
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+            <StackPanel x:Name="EmptyActions" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
               <Button Classes="primary" Content="{DynamicResource effects.text}" Click="AddText"/>
               <Button Content="{DynamicResource effects.import_media}" Click="AddMedia"/>
             </StackPanel>
@@ -290,13 +290,65 @@
                 <StackPanel Spacing="6" IsVisible="{Binding IsText}">
                   <TextBlock Classes="section" Text="{DynamicResource effects.text_label}"/>
                   <TextBox x:Name="TextContent" Text="{Binding Caption,Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="105"/>
-                  <AutoCompleteBox ItemsSource="{Binding Fonts}" Text="{Binding Family,Mode=TwoWay}" FilterMode="Contains" PlaceholderText="{DynamicResource effects.font_family}" MinimumPrefixLength="0"/>
+                  <TextBlock Classes="quiet" Text="{DynamicResource effects.font_family}"/>
+                  <ComboBox x:Name="TitleFont" HorizontalAlignment="Stretch" ItemsSource="{Binding Typography.Fonts}" SelectedIndex="{Binding Typography.Font,Mode=TwoWay}"/>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.horizontal_alignment}"/>
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Typography.Horizontal}" SelectedIndex="{Binding Typography.Align,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.vertical_alignment}"/>
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Typography.Vertical}" SelectedIndex="{Binding Typography.VerticalAlign,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
                   <Grid ColumnDefinitions="80,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
                     <TextBlock Classes="quiet" Text="{DynamicResource effects.size_pt}"/>
                     <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource effects.color_rgba}"/>
                     <TextBox Grid.Row="1" Text="{Binding FontSizeText,Mode=TwoWay}"/>
                     <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Hex,Mode=TwoWay}"/>
                   </Grid>
+                  <CheckBox Content="{DynamicResource title.auto_size}" IsChecked="{Binding Typography.Auto,Mode=TwoWay}"/>
+                  <StackPanel IsVisible="{Binding !Typography.Auto}"><Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.width}"/>
+                    <TextBox Text="{Binding Typography.Width,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.height}"/>
+                    <TextBox Text="{Binding Typography.Height,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid></StackPanel>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.font_weight}"/>
+                    <TextBox Text="{Binding Typography.Weight,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource mg.leading}"/>
+                    <TextBox Text="{Binding Typography.Leading,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
+                  <WrapPanel><CheckBox Content="{DynamicResource title.italic}" IsChecked="{Binding Typography.Italic,Mode=TwoWay}"/><CheckBox Content="{DynamicResource title.underline}" IsChecked="{Binding Typography.Underline,Mode=TwoWay}"/></WrapPanel>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource mg.spacing}"/>
+                    <TextBox Text="{Binding Typography.Tracking,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.background_rgba}"/>
+                    <TextBox Text="{Binding Typography.Background,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
+                  <CheckBox Content="{DynamicResource title.enable_outline}" IsChecked="{Binding Typography.Outline,Mode=TwoWay}"/>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.outline}"/>
+                    <TextBox Text="{Binding Typography.StrokePx,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.outline_rgba}"/>
+                    <TextBox Text="{Binding Typography.StrokeColor,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
+                  <CheckBox Content="{DynamicResource title.enable_glow}" IsChecked="{Binding Typography.Glow,Mode=TwoWay}"/>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.glow_radius}"/>
+                    <TextBox Text="{Binding Typography.GlowPx,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.glow_rgba}"/>
+                    <TextBox Text="{Binding Typography.GlowColor,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource mg.animator}"/>
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Typography.Motions}" SelectedIndex="{Binding Typography.Motion,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
+                    <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.animation_unit}"/>
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Typography.Units}" SelectedIndex="{Binding Typography.Unit,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                  </Grid>
+                  <TextBlock Classes="quiet" Text="{DynamicResource mg.duration}"/>
+                  <TextBox Text="{Binding Typography.Duration,Mode=TwoWay}"/>
+                  <CheckBox Content="{DynamicResource mg.reverse}" IsChecked="{Binding Typography.Reverse,Mode=TwoWay}"/>
+                  <CheckBox Content="{DynamicResource title.format_arguments}" IsChecked="{Binding Typography.Substitute,Mode=TwoWay}"/>
+                  <TextBox AcceptsReturn="True" IsVisible="{Binding Typography.Substitute}" PlaceholderText="{DynamicResource title.one_per_line}" Text="{Binding Typography.Arguments,Mode=TwoWay}"/>
                   <Button x:Name="TextApply" Content="{DynamicResource effects.apply_text}" Classes="primary" Click="ApplyText" HorizontalAlignment="Stretch"/>
                 </StackPanel>
                 <Button Content="{DynamicResource effects.relink_media}" Click="Relink" IsVisible="{Binding IsMedia}"/>

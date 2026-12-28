@@ -154,11 +154,12 @@ public sealed partial class Editor
         Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex), nameof(DisplayName));
         Committed?.Invoke();
     }
-    public void ImportScenes(ProjectFile other)
+    public void ImportScenes(ProjectFile other, string? prefix = null,
+        bool replaceDraft = false)
     {
         // Binding names such as asset-14 are local to each AEP. Scope them
         // together so nested and top-level copies keep sharing one reference.
-        var prefix = Guid.NewGuid().ToString("N") + "/";
+        prefix ??= Guid.NewGuid().ToString("N") + "/";
         void Remap(JsonNode scene)
         {
             foreach (var l in scene["layers"]!.AsArray())
@@ -183,6 +184,13 @@ public sealed partial class Editor
             added.Add((item.Name, copy, item.Fps));
         }
         Snapshot();
+        if (replaceDraft && scenes.Count == 1 && Layers.Count == 0 && !HasChanges)
+        {
+            scenes.Clear();
+            sceneIds.Clear();
+            baselines.Clear();
+            sceneIndex = -1;
+        }
         foreach (var (id, file) in other.Media)
             hints[prefix + id] = file;
         if (other.Report.Length > 0)
@@ -191,23 +199,10 @@ public sealed partial class Editor
         scenes.AddRange(added);
         sceneIds.AddRange(added.Select(_ => NewSceneId()));
         projectChanged = true;
-        SceneIndex = first;
-        Notify(nameof(SceneNames), nameof(SceneIndex), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
+        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
+        SceneIndex = first + other.Selected;
+        Notify(nameof(SceneIndex));
         Status = L.Format("Imported {0} compositions · Relink media in Project", added.Count);
-    }
-    public void RemoveComposition()
-    {
-        if (scenes.Count < 2)
-            throw new InvalidOperationException("A project needs at least one composition");
-        int index = sceneIndex;
-        scenes.RemoveAt(index);
-        sceneIds.RemoveAt(index);
-        baselines.Clear();
-        dirty.Clear();
-        sceneIndex = -1;
-        projectChanged = true;
-        SceneIndex = Math.Min(index, scenes.Count - 1);
-        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex));
     }
     public void Nest(int index)
     {

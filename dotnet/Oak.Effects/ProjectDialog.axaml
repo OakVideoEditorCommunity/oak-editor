@@ -4,6 +4,7 @@
   <Window.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></Window.Styles>
   <StackPanel Margin="24" Spacing="12">
     <TextBlock Classes="heading" Text="{DynamicResource effects.composition_settings_label}"/>
+    <TextBlock Text="{DynamicResource effects.name}"/>
     <TextBox x:Name="LabelBox" PlaceholderText="{DynamicResource effects.name}"/>
     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
       <TextBlock Text="{DynamicResource effects.width_px}"/><TextBlock Grid.Column="1" Text="{DynamicResource effects.height_px}"/>

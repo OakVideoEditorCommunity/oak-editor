@@ -15,11 +15,19 @@ internal sealed partial class Workspace
     private readonly StackPanel pageStrip;
     private EffectsView? effectsView;
 
-    private readonly PanelSlot sourceHome = new(), binHome = new();
+    private readonly PanelSlot sourceHome = new(), binHome = new(), effectsBin = new();
+
+    private EffectsView? scenePreview;
+
+    private void HideScenePreview()
+    {
+        scenePreview?.Deactivate();
+        ScenePreviewSlot.IsVisible = false;
+    }
 
     private void UpdateMediaPreview()
     {
-        if (selectedScenes.Count == 1)
+        if (selectedScenes.Count == 1 && document.EffectsSnapshot.Length > 0)
         {
             var key = selectedScenes.Single();
             var scene = Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot)["Scenes"]!.AsArray()
@@ -28,6 +36,29 @@ internal sealed partial class Workspace
             {
                 var root = scene["Document"]!["root"]!;
                 SourceSlot.IsVisible = SourceHint.IsVisible = false;
+                if (scenePreview == null)
+                {
+                    scenePreview = new EffectsView();
+                    scenePreview.PrepareBinPreview(document, selected ?? DefaultFormat);
+                    ScenePlayer.Content = scenePreview;
+                    var preview = scenePreview.Model;
+                    preview.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(Editor.Frame)) SceneSeek.Value = preview.Frame;
+                    };
+                    SceneSeek.ValueChanged += (_, e) =>
+                    {
+                        int frame = (int)Math.Round(e.NewValue);
+                        if (preview.Frame == frame) return;
+                        preview.Playing = false;
+                        preview.Frame = frame;
+                    };
+                }
+                scenePreview.Deactivate();
+                ScenePreviewSlot.IsVisible = true;
+                SceneSeek.Maximum = 0;
+                scenePreview.PreviewScene(key);
+                SceneSeek.Maximum = scenePreview.Model.Count - 1;
                 SourceMetadata.IsVisible = SendToEffects.IsEnabled = true;
                 SourceName.Text = scene["Name"]!.ToString();
                 SourcePath.Text = L.T("Composition");
@@ -37,6 +68,7 @@ internal sealed partial class Workspace
                 return;
             }
         }
+        HideScenePreview();
         SendToEffects.Content = Local("添加到特效合成", "Add to Effects composition");
         var item = binSources.FirstOrDefault(f => f.Id == chosenMedia && mediaSelection.Contains(f.Id));
         bool valid = item.Id != 0 && mediaButtons.TryGetValue(item.Id, out var row) && row.IsEnabled;
@@ -62,15 +94,19 @@ internal sealed partial class Workspace
         if (sourceViewer.Id != item.Id) LoadFootage(item);
     }
 
-    private void SetMediaPage(bool visible)
+    private void SetMediaPage(bool visible, bool effects)
     {
+        Panel bin = visible ? BinSlot : effects ? effectsBin : binHome;
+        if (browserView.Parent != bin)
+        {
+            (browserView.Parent as Panel)?.Children.Remove(browserView);
+            bin.Children.Add(browserView);
+        }
         if (MediaWorkspace.IsVisible == visible) return;
-        var bin = visible ? BinSlot : binHome;
         var source = visible ? SourceSlot : sourceHome;
-        (visible ? binHome : BinSlot).Children.Remove(browserView);
         (visible ? sourceHome : SourceSlot).Children.Remove(sourceViewer);
-        bin.Children.Add(browserView);
         source.Children.Add(sourceViewer);
+        if (!visible) HideScenePreview();
         MediaWorkspace.IsVisible = visible;
         if (visible)
         {
@@ -150,11 +186,14 @@ internal sealed partial class Workspace
         {
             var view=new EffectsView
             {
+                ImportFolder=() => (bins.SelectedItem as Folder)?.Id,
                 HostSave=copy=>Pick(Operation.Save,current:!copy),
                 HostHistory=HistoryStep,
                 HostChanged = () =>
                 {
                     compositionChanged = true;
+                    if (browserView.Parent == effectsBin && !windowClosed)
+                        ReloadBrowser(document.Sequences, document.Sources);
                     undoItem.IsEnabled = undo.IsEnabled = CanUndo;
                     redoItem.IsEnabled = redo.IsEnabled = CanRedo;
                     UpdateHistory();
@@ -178,12 +217,13 @@ internal sealed partial class Workspace
             view.RevealInspector = () => effectsPanels[2].Select(0);
         }
         if(!fx) effectsView?.Deactivate();
+        if (fx && compositionChanged) { Refresh(); compositionChanged = false; }
         if (!fx && compositionChanged)
         {
             Refresh();
             compositionChanged = false;
         }
-        SetMediaPage(id == "media");
+        SetMediaPage(id == "media",fx);
         shellBody.IsVisible = id == "edit";
         Delivery.IsVisible = id == "deliver";
         if (!Delivery.IsVisible) ExportSlot.Content = null;
@@ -234,8 +274,17 @@ internal sealed partial class Workspace
         if (properties.NameInput.Text != seq.Name || properties.HeightInput.Text != "360" || !properties.Dismiss.IsCancel)
             throw new Exception("Sequence properties");
         properties.Close();
+        for (int i=0; i<100 && (picking || switching); i++) await Task.Delay(20);
         SelectPage("media");
         if (!menu.Items.Contains(workspaceMenu!.MediaCommands)) throw new Exception("Media commands");
+        Change(() => document.CreateComposition("Only", 640, 360, 2, 30));
+        var onlyKey = binScenes.Single().Key;
+        Change(() => document.DeleteCompositions([onlyKey]));
+        if (document.EffectsSnapshot.Length != 0 || binScenes.Length != 0) throw new Exception("Last composition");
+        document.Undo();
+        if (!document.EffectsSnapshot.Any()) throw new Exception("Undo composition deletion");
+        document.Redo();
+        Refresh();
         SelectPage("effects");
         if (!menu.Items.Contains(workspaceMenu.LayerCommands) || menu.Items.Contains(workspaceMenu.SequenceMenu))
             throw new Exception("Composition commands");
@@ -274,6 +323,20 @@ internal sealed partial class Workspace
         if (line.Width <= shortLine.Width || ink.Height <= shortLine.Height || ink.Height >= model.Height/2)
             throw new Exception($"Text ink extents: {line}, {shortLine}, {ink}");
         Console.WriteLine($"TEXT_BOUNDS_OK {line} {shortLine} {ink}");
+        if (effectsView.TitleFont.ItemCount < 2) throw new Exception("No title fonts");
+        model.Typography.Auto = false;
+        model.Typography.Width = "530";
+        model.Typography.Height = "280";
+        model.Typography.Align = 2;
+        model.Typography.VerticalAlign = 2;
+        model.Typography.Outline = model.Typography.Glow = true;
+        model.Typography.Weight = "700";
+        model.ApplyText();
+        var aligned = model.TextInk();
+        if (aligned.Left < 320 || aligned.Top < 140) throw new Exception($"Text alignment: {aligned}");
+        document.Undo();
+        effectsView.Synchronize();
+        Console.WriteLine("TITLE_STYLE_OK");
         var previous = document.EffectsSnapshot;
         handles.Begin(8,new(50,50));
         handles.MoveTo(new(95,85),false);
@@ -317,7 +380,7 @@ internal sealed partial class Workspace
         {
             var window = panel.FloatPanel(0);
             window.UpdateLayout();
-            if ((panel != effectsPanels[2] && panel.HasTabs) || !window.IsVisible) throw new Exception("Float effects panel");
+            if ((panel != effectsPanels[2] && panel != effectsPanels[0] && panel.HasTabs) || !window.IsVisible) throw new Exception("Float effects panel");
             if (panel == effectsPanels[3])
             {
                 model.MarkLayerKey(0,false);
@@ -333,6 +396,10 @@ internal sealed partial class Workspace
         effectsPanels[0].MovePanel(0,effectsPanels[2],0);
         effectsPanels[0].ResetGroups();
         if (effectsPanels.Any(panel => !panel.HasTabs)) throw new Exception("Reset effects dock");
+        effectsPanels[0].Select(1);
+        UpdateLayout();
+        if (browserView.Parent != effectsBin || !browserView.IsEffectivelyVisible) throw new Exception("Effects project panel");
+        effectsPanels[0].Select(0);
         Console.WriteLine("EFFECTS_DOCK_OK");
         foreach (var target in new Control[] { effectsView.LayerList, effectsView.Tracks })
         {
@@ -401,6 +468,25 @@ internal sealed partial class Workspace
         if (!shellBody.IsVisible) throw new Exception("Composition insertion: " + status.Text);
         string sceneKey = model.SceneKey;
         if (!sceneButtons.ContainsKey(sceneKey)) throw new Exception("Missing composition entry");
+        SelectPage("media");
+        Change(() => document.RenameComposition(sceneKey, "Oak preview"));
+        selectedScenes.Add(sceneKey);
+        RefreshSelection();
+        UpdateLayout();
+        for (int i = 0; i < 400 && scenePreview?.PreviewPending == true; i++) await Task.Delay(25);
+        if (scenePreview == null || scenePreview.Model.HasError || scenePreview.PreviewPending ||
+            !ScenePreviewSlot.IsEffectivelyVisible || SourceName.Text != "Oak preview" || scenePreview.Model.SceneKey != sceneKey)
+            throw new Exception("Composition preview: " + scenePreview?.Model.Error);
+        SceneSeek.Value = 30;
+        if (scenePreview.Model.Frame != 30) throw new Exception("Composition seek");
+        try { document.DeleteCompositions([sceneKey]); throw new Exception("Removed linked composition"); }
+        catch (InvalidOperationException ex) when (ex.Message == "Composition in use") { }
+        Change(() => document.CreateComposition("Delete me", 640, 360, 3, 30));
+        var temporary = binScenes.Single(s => s.Name == "Delete me").Key;
+        Change(() => document.DeleteCompositions([temporary]));
+        if (sceneButtons.ContainsKey(temporary)) throw new Exception("Deleted composition still in bin");
+        SelectPage("edit");
+        Console.WriteLine("BIN_PREVIEW_RENAME_DELETE_OK");
         Change(() => document.NewFolder("Comps"));
         ulong destinationFolder = document.BinEntries.Single(e => e.Folder == "Comps").Id;
         Change(() => document.MoveCompositions([sceneKey],destinationFolder));
@@ -594,7 +680,11 @@ internal sealed partial class Workspace
             var menu = timeline.ClipMenu!(source.Id);
             var command = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, OakEffects.L.T("Create composition from clip")));
             command.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
-            if (!compositor.IsVisible || model.Count != 15 || model.Assets().All(a => a.Path != tone))
+            var nameDialog = OwnedWindows.OfType<Oak.Views.RenameItemView>().Single();
+            nameDialog.Fields.Children.OfType<TextBox>().Single().Text = "Trimmed composition";
+            ((Panel)nameDialog.Fields.Children.Last()).Children.OfType<Button>().Single(b => b.IsDefault)
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (model.DocumentName != "Trimmed composition" || !compositor.IsVisible || model.Count != 15 || model.Assets().All(a => a.Path != tone))
                 throw new Exception($"Composition from trimmed clip: {status.Text}, scene {model.SceneIndex}, frames {model.Count}");
             var key = model.SceneKey;
             Change(() => document.PlaceComposition(seq, 120, key));
@@ -654,6 +744,45 @@ internal sealed partial class Workspace
             form.ApplyComposition.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             if (!compositor.IsVisible || model.DocumentName != page || model.HasLayer)
                 throw new Exception("New empty composition from " + page + ": " + form.Problem.Text);
+        }
+        if (Environment.GetEnvironmentVariable("OAK_AEP_FIXTURE") is { } projectPath)
+        {
+            SelectPage("effects");
+            effectsView.ImportAepProject(projectPath, File.ReadAllBytes(projectPath));
+            model.Frame = Math.Min(60,model.Count-1);
+            for (int i = 0; i < 800 && effectsView.PreviewPending; i++) await Task.Delay(25);
+            Console.WriteLine($"AEP {model.DocumentName} {model.Width}x{model.Height} {model.Status}");
+            if (effectsView.PreviewPending || model.HasError || model.Assets().Any(a => !a.Linked))
+                throw new Exception("AEP preview: " + model.Error + " " + model.ImportReport[..Math.Min(250,model.ImportReport.Length)]);
+            if (model.Width != 1920 || !model.Json.Contains("asset-")) throw new Exception("Expected AEP output scene");
+            var folderId = document.BinEntries.Last(e => e.Folder == Path.GetFileNameWithoutExtension(projectPath)).Id;
+            var bundle = Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot);
+            int items = document.Sources.Count(f => document.BinEntries.Any(e => e.Id == f.Id && e.Parent == folderId));
+            int comps = bundle["SceneFolders"]!.AsObject().Count(p => p.Value!.GetValue<ulong>() == folderId);
+            if (items != 5 || comps != 10) throw new Exception($"AEP bin {items} {comps}");
+            Console.WriteLine($"AEP_BIN_OK {comps} {items}");
+            effectsPanels[0].Select(1);
+            SelectBinFolder(folderId);
+            foreach (bool mode in new[] { true, false })
+            {
+                SetBrowser(mode);
+                var buttons = sceneButtons.Values.ToArray();
+                SelectBinEntry(buttons[0],KeyModifiers.None);
+                SelectBinEntry(buttons[3],KeyModifiers.Shift);
+                SelectBinEntry(buttons[1],KeyModifiers.Control);
+                SelectBinEntry(mediaButtons.Values.First(),KeyModifiers.Control);
+                if (selectedScenes.Count != 3 || mediaSelection.Count != 1 || preferences.Grid != mode)
+                    throw new Exception("Project panel selection");
+                SelectAllMedia(false);
+            }
+            Console.WriteLine("AEP_SELECTION_OK");
+            {
+                using var player = Editor.Player(model.Json,model.Bindings,0);
+                byte[] pixels = new byte[player.FrameBytes];
+                player.Render(2,1,pixels);
+                Console.WriteLine("AEP_FRAME_OK " + pixels.Distinct().Count());
+                if (pixels.Distinct().Count() < 8) throw new Exception("Blank AEP frame");
+            }
         }
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");

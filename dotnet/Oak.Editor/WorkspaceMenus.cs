@@ -42,6 +42,7 @@ internal sealed partial class Workspace
             int index=i;
             layout.EffectsWindows.Items.Add(Item(L.T(PanelTitles[i]),() => effectsPanels[index].FocusPanel(0)));
         }
+        layout.EffectsWindows.Items.Add(Item(Labels.Project,() => effectsPanels[0].FocusPanel(1)));
         layout.EffectsWindows.Items.Add(Item(L.T("Effects"),() =>
         {
             effectsPanels[2].Select(1);

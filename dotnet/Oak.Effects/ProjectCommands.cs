@@ -20,10 +20,12 @@ public sealed partial class EffectsView
                         var bytes = await File.ReadAllBytesAsync(path);
                         if (path.EndsWith(".oakfx", StringComparison.OrdinalIgnoreCase))
                             vm.ImportScenes(Editor.ReadProject(bytes));
+                        else if (path.EndsWith(".aep", StringComparison.OrdinalIgnoreCase))
+                            ImportAepProject(path,bytes);
                         else
                         {
                             using var source = new Editor();
-                            source.Open(bytes, Path.GetFileNameWithoutExtension(path), path.EndsWith(".aep", StringComparison.OrdinalIgnoreCase));
+                            source.Open(bytes, Path.GetFileNameWithoutExtension(path), false);
                             vm.ImportScenes(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(source.SerializeProject())));
                         }
                     }
@@ -31,7 +33,9 @@ public sealed partial class EffectsView
                 case "Remove":
                     if (host.UsesScene(vm.SceneKey))
                         throw new InvalidOperationException(L.T("Remove linked timeline clips before deleting this composition"));
-                    vm.RemoveComposition();
+                    host.DeleteCompositions([vm.SceneKey]);
+                    Synchronize();
+                    HostChanged();
                     return;
                 case "Save as":
                     await SaveProject(true);

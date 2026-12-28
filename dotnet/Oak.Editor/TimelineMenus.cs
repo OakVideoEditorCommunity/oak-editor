@@ -81,8 +81,14 @@ internal sealed partial class Workspace
         {
             var compose = Item(OakEffects.L.T("Create composition from clip"), () =>
             {
-                Change(() => document.CreateClipComposition(ActiveSequence, target));
-                SelectPage("effects");
+                var sequence = ActiveSequence;
+                var block = document.Tracks(sequence.Id).SelectMany(t => t.Blocks).Single(b => b.Id == target);
+                AskValue(OakEffects.L.T("New composition"), string.IsNullOrWhiteSpace(block.Name)
+                    ? OakEffects.L.T("Untitled") : block.Name, name =>
+                {
+                    Change(() => document.CreateClipComposition(sequence, target, name));
+                    SelectPage("effects");
+                });
             });
             var transitions = new MenuItem { Header = Labels.Translate("transition.Add", Local("添加转场", "Add transition")) };
             var link = Item(Labels.Link, () => EditSelection(ClipAction.ToggleLinks));

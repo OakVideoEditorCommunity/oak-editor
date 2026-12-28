@@ -50,12 +50,41 @@ public sealed partial class EffectsView
         var seq=new Sequence(0,vm.DocumentName,vm.Width,vm.Height,rate);
         return new(seq,new Rational(vm.Count*rate.Denominator,rate.Numerator),vm.Json,vm.Bindings);
     }
+    bool readOnlyPreview;
+    internal void PrepareBinPreview(ProjectDocument project, Sequence sequence)
+    {
+        readOnlyPreview = true;
+        host = project;
+        format = sequence;
+        DockTop.Children.Remove(PreviewPane);
+        Content = PreviewPane;
+        HandleToggle.IsChecked = false;
+        HandleToggle.IsVisible = PathToggle.IsVisible = Handles.IsVisible = EmptyActions.IsVisible = false;
+    }
+
+    internal void PreviewScene(string key)
+    {
+        Synchronize();
+        int index = vm.FindScene(key);
+        if (index < 0) throw new InvalidOperationException("Missing composition");
+        vm.SceneIndex = index;
+        vm.Frame = 0;
+        Request();
+    }
+
     internal void Connect(ProjectDocument project, Sequence sequence)
     {
         host = project;
         format = sequence;
         Synchronize();
         vm.Committed += Commit;
+    }
+
+    internal void RefreshMediaPaths()
+    {
+        cacheEpoch++;
+        Synchronize();
+        Request();
     }
 
     internal void Synchronize()

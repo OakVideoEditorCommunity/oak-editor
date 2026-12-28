@@ -199,20 +199,19 @@ public sealed partial class Editor
         var frames = keys.Select(k => (int)Math.Round((Seconds(k!["time"]!) + Rows[Selection].Start) * Fps));
         Frame = direction < 0 ? frames.LastOrDefault(f => f < Frame, Frame) : frames.FirstOrDefault(f => f > Frame, Frame);
     }
-    public string Family { get; set; } = "";
+    public TitleStyle Typography { get; private set; } = null!;
     public string FontSizeText { get; set; } = "";
     public string Hex { get; set; } = "";
-    public static string[] Fonts => FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
     void TextFields()
     {
         if (IsText)
         {
             var text = Selected!["source"]!["text"]!;
-            Family = text["font"]?.ToString() ?? "";
+            Typography = new TitleStyle(text);
             FontSizeText = text["points"]!.ToString();
             Hex = "#" + string.Concat(text["rgba"]!.AsArray().Select(c => int.Parse(c!.ToString()).ToString("X2")));
         }
-        Notify(nameof(Family), nameof(FontSizeText), nameof(Hex));
+        Notify(nameof(Typography), nameof(FontSizeText), nameof(Hex));
     }
     public void ApplyText() => Edit(ls =>
     {
@@ -222,13 +221,13 @@ public sealed partial class Editor
             return;
         var text = l["source"]!["text"]!;
         var points = double.Parse(FontSizeText, CultureInfo.InvariantCulture);
-        bool reflow = text["text"]!.ToString() != Caption || (text["font"]?.ToString() ?? "") != (Family ?? "") ||
+        bool reflow = text["text"]!.ToString() != Caption || (text["font"]?.ToString() ?? "") != Typography.Family ||
             double.Parse(text["points"]!.ToString(), CultureInfo.InvariantCulture) != points;
         text["text"] = Caption;
-        text["font"] = Family ?? "";
+        text["font"] = Typography.Family;
         text["points"] = points;
-        if (reflow && text["animator"] == null && text["spacing"]?.GetValue<double>() is null or 0 &&
-            text["leading"]?.GetValue<double>() is null or 1.2)
+        reflow |= Typography.Write(text, points);
+        if (reflow && Typography.Auto)
         {
             // Keep existing documents intact until the user actually changes typography.
             using var layout = Composition.Load(Encoding.UTF8.GetBytes(new JsonObject

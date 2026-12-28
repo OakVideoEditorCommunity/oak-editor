@@ -17,7 +17,11 @@ public sealed partial class ProjectDialog : Window
         Rate.Text = ((double)format.FrameRate.Numerator / format.FrameRate.Denominator).ToString(CultureInfo.InvariantCulture);
         LengthBox.Text = "10";
     }
-    public ProjectDialog() => InitializeComponent();
+    public ProjectDialog()
+    {
+        InitializeComponent();
+        Opened += (_, _) => { LabelBox.Focus(); LabelBox.SelectAll(); };
+    }
     internal ProjectDialog(Editor vm, string operation) : this()
     {
         DataContext = vm;
@@ -43,7 +47,7 @@ public sealed partial class ProjectDialog : Window
             var height = int.Parse(H.Text!);
             var seconds = double.Parse(LengthBox.Text!, CultureInfo.InvariantCulture);
             var fps = double.Parse(Rate.Text!, CultureInfo.InvariantCulture);
-            if (create != null) create(LabelBox.Text!, width, height, seconds, fps);
+            if (create != null) create(LabelBox.Text!.Trim(), width, height, seconds, fps);
             else ((Editor)DataContext!).SetComposition(LabelBox.Text!, width, height, seconds, fps, command);
             Close();
         }

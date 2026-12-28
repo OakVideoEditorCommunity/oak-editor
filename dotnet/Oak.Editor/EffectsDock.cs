@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using OakEffects;
 
 internal sealed partial class Workspace
@@ -9,6 +10,20 @@ internal sealed partial class Workspace
 
     private void InstallEffectsDock(EffectsView view)
     {
+        void DropMedia(DragEventArgs e, bool drop)
+        {
+            if (e.DataTransfer.TryGetValue(MediaFormat) is not { } data || data.Owner != this ||
+                data.Document != document || picking) return;
+            e.DragEffects = DragDropEffects.Copy;
+            e.Handled = true;
+            if (drop) view.AttachSources(data.Sources,false,false);
+        }
+        foreach (var target in new Control[] { view.PreviewPane,view.Tracks,view.LayerList })
+        {
+            DragDrop.SetAllowDrop(target,true);
+            DragDrop.AddDragOverHandler(target,(_,e) => DropMedia(e,false));
+            DragDrop.AddDropHandler(target,(_,e) => DropMedia(e,true));
+        }
         effectsBrowser = new EffectBrowser { Selected=view.ApplyLibraryEffect };
         effectsBrowser.SetCatalog(view.Catalog());
         Control[] children = [view.LayersPane,view.PreviewPane,view.InspectorPane,view.TimelinePane];
@@ -23,6 +38,7 @@ internal sealed partial class Workspace
             var content = new DockContent { Content=pane, DataContext=view.Model };
             var group = effectsPanels[i] = i == 2
                 ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }))
+                : i == 0 ? new Panels((L.T(PanelTitles[i]),content),(Labels.Project,effectsBin))
                 : new Panels((L.T(PanelTitles[i]),content));
             if (i == 3) Grid.SetRow(group,3);
             else Grid.SetColumn(group,i*2);

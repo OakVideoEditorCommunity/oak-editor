@@ -144,34 +144,58 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Locate a replacement for missing footage.</summary>
-    private async Task LocateMedia()
+    private async Task LocateMedia(ulong? folderId = null, ulong? fileId = null)
     {
-        var sources = document.Sources;
-        string source = MediaPaths.CommonRoot(sources.Select(source => source.Path));
-        if (source.Length == 0)
+        try
         {
-            status.Text = Labels.Translate("ui.ProjectSettings.no_media_to_locate", "There are no media files to locate.");
-            return;
+            var original = document;
+            var selected = document.Sources.AsEnumerable();
+            if (folderId.HasValue)
+            {
+                var ids = document.BinEntries.Where(e => e.Parent == folderId).Select(e => e.Id).ToHashSet();
+                selected = selected.Where(f => ids.Contains(f.Id));
+            }
+            if (fileId.HasValue) selected = selected.Where(f => f.Id == fileId);
+            var sources = selected.ToArray();
+            var missing = folderId is ulong id ? document.MissingCompositionMedia(id) : [];
+            if (sources.Length == 0 && missing.Count == 0) throw new InvalidOperationException(Local("当前目录没有素材", "No media in this folder"));
+            var title = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…");
+            string source = fileId.HasValue ? sources.Single().Path : MediaPaths.CommonRoot(sources.Select(f => f.Path));
+            if (string.IsNullOrEmpty(source) && missing.Count == 0) throw new IOException(Local("请逐个定位素材", "Locate each file separately"));
+            var target = fileId.HasValue
+                ? (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title })).FirstOrDefault()?.TryGetLocalPath()
+                : (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title + " · " + source })).FirstOrDefault()?.TryGetLocalPath();
+            if (target == null || original != document) return;
+            var found = new Dictionary<string,string>();
+            foreach (var (key,hint) in missing)
+                if (OakEffects.EffectsView.CollectedMedia(Path.Combine(target,"project.aep"),hint) is { } file)
+                    found[key] = file;
+            var matches = sources.Where(_ => source.Length > 0).Select(f => (f.Path, New: MediaPaths.Remap(f.Path, source, target)))
+                .Where(pair => File.Exists(pair.New)).Distinct().ToArray();
+            if (matches.Length == 0 && found.Count == 0) throw new IOException(Local("所选位置找不到匹配的素材", "No matching files at this location"));
+            transport.Stop();
+            if (found.Count > 0) document.BindMissingCompositionMedia(folderId!.Value,found);
+            if (targetLibrary is { Remote: true })
+            {
+                MediaPaths.Save(MediaPaths.Load().Concat(matches.Select(m => new MediaPathMapping(m.Path, m.New))));
+                ApplyPathMappings();
+            }
+            else
+            {
+                EnsureApplied();
+                foreach (var m in matches) document.RelocatePathPrefix(m.Path, m.New);
+                document.Save();
+            }
+            int total = matches.Length + found.Values.Distinct().Count();
+            drawnDocument = null;
+            timeline.Thumbnails.ClearImages();
+            effectsView?.RefreshMediaPaths();
+            scenePreview?.RefreshMediaPaths();
+            if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
+            if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
+            Refresh();
+            status.Text = Local($"已定位 {total} 个文件", $"Located {total} files");
         }
-        var folder = (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…")
-        })).FirstOrDefault();
-        if (folder == null) return;
-        string target = folder.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
-        bool remote = HasWriterLease && targetLibrary is { Remote: true };
-        if (remote)
-        {
-            MediaPaths.Add(new MediaPathMapping(source, target));
-            ApplyPathMappings();
-        }
-        else
-        {
-            document.RelocatePathPrefix(source, target);
-            document.Save();
-        }
-        if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
-        if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
-        Refresh();
+        catch (Exception ex) { status.Text = ex.Message; }
     }
 }
