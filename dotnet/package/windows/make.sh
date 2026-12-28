@@ -23,29 +23,38 @@ makensis=${MAKENSIS:-$work/nsis/usr/bin/makensis}
 nsis_path() {
     if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
 }
-mkdir -p stage
 test -f "$src/dotnet/artifacts/desktop/oak-editor.exe"
-rm -f stage/Oak.Desktop.exe
+stage=$(mktemp -d "$work/stage.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
 magick "$src/assets/app-icon.png" -define icon:auto-resize=256,128,64,48,32,16 oak.ico
-cp oak.ico stage/
+cp oak.ico "$stage/"
 sha256sum -c "$src/ffmpeg.sha256"
-cp ff/*/bin/{*.dll,ffmpeg.exe,ffprobe.exe} stage/
-cp ff/*/LICENSE.txt stage/LICENSE-FFmpeg.txt
-cp "$src"/LICENSE stage/LICENSE-Oak.txt
-cp "$src"/quercus-engine/LICENSE stage/LICENSE-Quercus.txt
-rm -f stage/oak-opp-reader.exe
-cp "$src"/dotnet/artifacts/desktop/* stage/
+cp ff/*/bin/{*.dll,ffmpeg.exe,ffprobe.exe} "$stage/"
+cp ff/*/LICENSE.txt "$stage/LICENSE-FFmpeg.txt"
+cp "$src"/LICENSE "$stage/LICENSE-Oak.txt"
+cp "$src"/quercus-engine/LICENSE "$stage/LICENSE-Quercus.txt"
+for f in "$src"/dotnet/artifacts/desktop/*; do
+    [[ -f "$f" ]] || continue
+    case "${f##*/}" in
+        *.[Pp][Dd][Bb]) continue ;;
+    esac
+    cp "$f" "$stage/"
+done
 if [[ -n ${OAK_OPP_READER:-} ]]; then
-    cp "$OAK_OPP_READER" stage/oak-opp-reader.exe
-elif [[ ! -f stage/oak-opp-reader.exe ]]; then
+    cp "$OAK_OPP_READER" "$stage/oak-opp-reader.exe"
+elif [[ ! -f "$stage/oak-opp-reader.exe" ]]; then
     printf 'warning: oak-opp-reader.exe was not provided; OPP extensions will be unavailable.\n' >&2
 fi
-printf 'Oak %s\r\nhttps://github.com/OakVideoEditorCommunity/oak-editor\r\nhttps://github.com/OakVideoEditorCommunity/quercus-engine\r\nhttps://github.com/BtbN/FFmpeg-Builds\r\n' "$rev" >stage/Build.txt
-(for f in stage/*; do printf 'Delete "$INSTDIR\\%s"\n' "${f##*/}"; done) >delete.nsh
+if compgen -G "$stage/*.pdb" >/dev/null || compgen -G "$stage/*.PDB" >/dev/null; then
+    printf 'error: debug symbols (.pdb) must not be packaged into the Windows installer\n' >&2
+    exit 1
+fi
+printf 'Oak %s\r\nhttps://github.com/OakVideoEditorCommunity/oak-editor\r\nhttps://github.com/OakVideoEditorCommunity/quercus-engine\r\nhttps://github.com/BtbN/FFmpeg-Builds\r\n' "$rev" >"$stage/Build.txt"
+(for f in "$stage"/*; do printf 'Delete "$INSTDIR\\%s"\n' "${f##*/}"; done) >delete.nsh
 name="oak-editor-$version-$rev-win-x64-Setup.exe"
 out="$work/$name"
 "$makensis" -V2 "-DREV=$rev" "-DVERSION=$pe_version" "-DDISPLAY_VERSION=$version" "-DOUTPUT=$(nsis_path "$out")" \
-    "-DSTAGE=$(nsis_path "$work/stage")" "-DICON=$(nsis_path "$work/oak.ico")" \
+    "-DSTAGE=$(nsis_path "$stage")" "-DICON=$(nsis_path "$work/oak.ico")" \
     "-DDELETE_LIST=$(nsis_path "$work/delete.nsh")" "$base/oak.nsi"
 (cd "$work" && sha256sum "$name" >"$name.sha256")
 ls -lh "$out"

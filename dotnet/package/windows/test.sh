@@ -19,12 +19,16 @@ done
 [[ $nsi == *'VIProductVersion "${VERSION}"'* ]]
 [[ $nsi == *'VIAddVersionKey "ProductVersion"'* ]]
 [[ $nsi == *'VIAddVersionKey "FileVersion"'* ]]
-[[ $make == *'cp "$OAK_OPP_READER" stage/oak-opp-reader.exe'* ]]
+[[ $make == *'stage=$(mktemp -d "$work/stage.XXXXXX")'* ]]
+[[ $make == *"trap 'rm -rf -- \"\$stage\"' EXIT"* ]]
+[[ $make == *'*.[Pp][Dd][Bb]) continue ;;'* ]]
+[[ $make == *'compgen -G "$stage/*.pdb"'* ]]
+[[ $make == *'cp "$OAK_OPP_READER" "$stage/oak-opp-reader.exe"'* ]]
 [[ $make == *'OAK_OPP_READER does not exist'* ]]
 [[ $make == *'oak-opp-reader.exe was not provided'* ]]
 [[ $make == *'"-DVERSION=$pe_version"'* ]]
 [[ $make == *'cygpath -w "$1"'* ]]
-for path in '$out' '$work/stage' '$work/oak.ico' '$work/delete.nsh'; do
+for path in '$out' '$stage' '$work/oak.ico' '$work/delete.nsh'; do
     [[ $make == *"$(printf 'nsis_path "%s"' "$path")"* ]]
 done
 python3 - "$base/../../Oak.Desktop/Oak.Desktop.csproj" <<'PY'

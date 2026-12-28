@@ -66,7 +66,6 @@ internal sealed partial class Workspace
         settings.Detail(Labels.Translate("ui.ProjectSettings.sources_with_audio", "Sources with audio"), sources.Count(source => source.HasAudio).ToString());
         var locate = new Button { Content = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…") };
         settings.Children.Add(locate);
-        locate.Click += async (_, _) => await LocateMedia();
         var sourceList = sources.ToList();
         var sourceItems = new List<string> { Labels.Translate("ui.ProjectSettings.select_a_source", "Select a source…") };
         sourceItems.AddRange(sourceList.Select(SourceLabel));
@@ -77,11 +76,36 @@ internal sealed partial class Workspace
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         var sourceDetails = new PropertyDetails();
-        sourcePicker.SelectionChanged += (_, _) =>
+        void RefreshSourceDetails()
         {
             sourceDetails.Children.Clear();
             int index = sourcePicker.SelectedIndex - 1;
             if (index >= 0 && index < sourceList.Count) sourceDetails.AddSource(sourceList[index]);
+        }
+        sourcePicker.SelectionChanged += (_, _) => RefreshSourceDetails();
+        locate.Click += async (_, _) =>
+        {
+            if (!locate.IsEnabled) return;
+            locate.IsEnabled = false;
+            try
+            {
+                await LocateMedia(dialog, error, () =>
+                {
+                    int selectedIndex = sourcePicker.SelectedIndex;
+                    sourceList = document.Sources.ToList();
+                    sourceItems = [Labels.Translate("ui.ProjectSettings.select_a_source", "Select a source…"),
+                        .. sourceList.Select(SourceLabel)];
+                    sourcePicker.ItemsSource = sourceItems;
+                    sourcePicker.SelectedIndex = selectedIndex > 0 && selectedIndex < sourceItems.Count ? selectedIndex : 0;
+                    RefreshSourceDetails();
+                });
+            }
+            catch (Exception ex)
+            {
+                error.Text = ex.Message;
+                status.Text = ex.Message;
+            }
+            finally { locate.IsEnabled = true; }
         };
         settings.Children.Add(sourcePicker);
         settings.Children.Add(sourceDetails);
@@ -192,34 +216,95 @@ internal sealed partial class Workspace
         EditorSession.SetPathMappings(JsonSerializer.Serialize(MediaPaths.Load(), MediaPathJson.Default.MediaPathMappingArray));
     }
 
-    private async Task LocateMedia()
+    private async Task LocateMedia(Window owner, TextBlock feedback, Action refreshSources)
     {
-        var sources = document.Sources;
-        string source = MediaPaths.CommonRoot(sources.Select(source => source.Path));
-        if (source.Length == 0)
+        if (windowClosed || document == null) return;
+        bool relocated = false;
+        try
         {
-            status.Text = Labels.Translate("ui.ProjectSettings.no_media_to_locate", "There are no media files to locate.");
-            return;
+            var sources = document.Sources;
+            string source = MediaPaths.CommonRoot(sources.Select(item => item.Path));
+            if (source.Length == 0)
+            {
+                string message = Labels.Translate("ui.ProjectSettings.no_media_to_locate", "There are no media files to locate.");
+                feedback.Text = message;
+                status.Text = message;
+                return;
+            }
+            using var folder = (await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…")
+            })).FirstOrDefault();
+            if (folder == null || windowClosed || document == null) return;
+            string target = folder.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
+            var mode = MediaPaths.RelocationMode(HasWriterLease, targetLibrary?.Remote == true, document.SavedPath);
+            if (mode == MediaRelocationMode.PathMapping)
+            {
+                MediaPaths.Add(new MediaPathMapping(source, target));
+                ApplyPathMappings();
+                feedback.Text = "";
+                relocated = true;
+            }
+            else
+            {
+                if (EditorSession.OpenFxEnabled)
+                {
+                    transport.Stop();
+                    await DrainPreview();
+                    if (windowClosed || document == null) return;
+                }
+                mode = MediaPaths.RelocationMode(HasWriterLease, targetLibrary?.Remote == true, document.SavedPath);
+                if (mode == MediaRelocationMode.PathMapping)
+                {
+                    MediaPaths.Add(new MediaPathMapping(source, target));
+                    ApplyPathMappings();
+                    feedback.Text = "";
+                    relocated = true;
+                }
+                else
+                {
+                    document.RelocatePathPrefix(source, target);
+                    relocated = true;
+                    if (mode == MediaRelocationMode.LibraryCommit)
+                    {
+                        bool saved = await SaveLive();
+                        if (windowClosed || document == null) return;
+                        feedback.Text = saved ? "" : status.Text ?? "";
+                    }
+                    else if (mode == MediaRelocationMode.SaveCopy)
+                    {
+                        document.Save();
+                        feedback.Text = "";
+                    }
+                    else
+                    {
+                        string notice = Labels.Translate("ui.ProjectSettings.media_located_save_copy",
+                            "Media paths updated. Save a copy to keep changes.");
+                        feedback.Text = notice;
+                        status.Text = notice;
+                    }
+                }
+            }
         }
-        var folder = (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        catch (OperationCanceledException)
         {
-            Title = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…")
-        })).FirstOrDefault();
-        if (folder == null) return;
-        string target = folder.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
-        bool remote = HasWriterLease && targetLibrary is { Remote: true };
-        if (remote)
-        {
-            MediaPaths.Add(new MediaPathMapping(source, target));
-            ApplyPathMappings();
+            feedback.Text = Labels.Cancelled;
+            status.Text = Labels.Cancelled;
         }
-        else
+        catch (Exception ex)
         {
-            document.RelocatePathPrefix(source, target);
-            document.Save();
+            feedback.Text = ex.Message;
+            status.Text = ex.Message;
         }
-        if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
-        if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
-        Refresh();
+        finally
+        {
+            if (relocated && !windowClosed && document != null)
+            {
+                refreshSources();
+                if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
+                if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
+                Refresh();
+            }
+        }
     }
 }

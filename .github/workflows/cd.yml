@@ -195,6 +195,36 @@ jobs:
           test -r target/speech/stage/lib/whisper.LICENSE
           echo "QUERCUS_SPEECH_LIB=$PWD/target/speech/stage/lib" >> "$GITHUB_ENV"
 
+      - name: Build and test the speech backend (openKylin)
+        if: matrix.distro == 'openkylin'
+        shell: bash
+        run: |
+          if apt-cache show libwhisper-dev >/dev/null 2>&1 && apt-cache show libggml-dev >/dev/null 2>&1; then
+            installed=false
+            for attempt in 1 2 3 4 5; do
+              if apt-get install -y -o Acquire::Retries=10 libwhisper-dev libggml-dev; then
+                installed=true
+                break
+              fi
+              sleep $((attempt * 10))
+            done
+            "$installed"
+            multiarch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+            cmake -S quercus-engine/crates/quercus-speech -B target/speech \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DQUERCUS_GGML_BACKENDS="/usr/lib/${multiarch}/ggml/backends0"
+            cmake --build target/speech
+            ctest --test-dir target/speech --output-on-failure
+            cmake --install target/speech --prefix target/speech/stage
+            test -f target/speech/stage/lib/libquercus_speech.so
+            echo "QUERCUS_SPEECH_SO=$PWD/target/speech/stage/lib/libquercus_speech.so" >> "$GITHUB_ENV"
+          elif [[ "${{ matrix.rid }}" == "linux-x64" ]]; then
+            echo "error: libwhisper-dev and libggml-dev are unavailable on openKylin x64" >&2
+            exit 1
+          else
+            echo "warning: libwhisper-dev/libggml-dev unavailable on ${{ matrix.rid }}; skipping speech backend" >&2
+          fi
+
       - name: Restore FFmpeg
         if: matrix.platform != 'windows'
         id: ffmpeg-cache
@@ -336,6 +366,17 @@ jobs:
           for library in liboakgpu.so libSkiaSharp.so libHarfBuzzSharp.so; do
             grep -qx "./usr/lib/oak-editor/$library" target/pkg/deb-contents
           done
+          grep -qx "./usr/share/doc/oak-editor/copyright" target/pkg/deb-contents
+          if [[ -n "${QUERCUS_SPEECH_SO:-}" ]]; then
+            grep -qx "./usr/lib/oak-editor/libquercus_speech.so" target/pkg/deb-contents
+            dpkg-deb -f "$package" Depends | grep -q 'libwhisper1'
+            dpkg-deb -f "$package" Depends | grep -q 'libggml0'
+          fi
+          dpkg-deb --ctrl-tarfile "$package" | tar -tf - | grep -Eq '^(\./)?md5sums$'
+          dpkg-deb -f "$package" Conflicts | grep -qw 'oak-editor-nativeaot'
+          dpkg-deb -f "$package" Replaces | grep -qw 'oak-editor-nativeaot'
+          dpkg-deb -f "$package" Recommends | grep -q 'libggml0-backend-vulkan'
+          ! dpkg-deb -f "$package" Recommends | grep -q 'libggml-vulkan'
 
       - name: Package Fedora release
         if: matrix.distro == 'fedora'
