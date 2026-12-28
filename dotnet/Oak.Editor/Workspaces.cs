@@ -894,6 +894,51 @@ internal sealed partial class Workspace
         effectsView.ToggleGraph!();
         if (effectsView.Solo != 0) throw new Exception("Stale solo");
         Console.WriteLine("FLOW_GRAPH_OK");
+        model.SetComposition("Picker",640,360,2,30,"New composition");
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        effectsView.ApplyLibraryEffect("Transform");
+        var shift = model.Stack.Single().Inputs.Single(i=>i.Key=="x");
+        shift.Value="160";
+        model.SetInput(shift);
+        var shiftedPixels = FrameAtZero(model.Json);
+        if (shiftedPixels[3]!=0 || shiftedPixels[320*4+3]!=255) throw new Exception("Transform filter");
+        Console.WriteLine("TRANSFORM_FILTER_OK");
+        model.Add(LayerFactory.Title(2,640,360));
+        model.Quality = 1;
+        UpdateLayout();
+        var area = effectsView.ColorSampleArea;
+        foreach (var host in new[] { effectsView.FillPicker,effectsView.BackgroundPicker,effectsView.StrokePicker,effectsView.GlowPicker })
+        {
+            var picker = (ParameterColorPicker)host.Content!;
+            picker.EyedropperButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
+            if (!area.IsVisible || area.Bounds.Width<=0) throw new Exception($"Eyedropper overlay {host.Name} {area.IsVisible} {area.Bounds}");
+            var origin = area.TranslatePoint(new Point(area.Bounds.Width/2,area.Bounds.Height/2),this)!.Value;
+            using var pointer = new Pointer(713,PointerType.Mouse,true);
+            area.RaiseEvent(new PointerPressedEventArgs(area,pointer,this,origin,0,
+                new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
+            for (int i=0;i<400 && area.IsVisible;i++) await Task.Delay(15);
+            if (area.IsVisible || picker.Value.R<.95 || picker.Value.G>.05 || picker.Value.B>.05 || picker.Value.A<.95)
+                throw new Exception($"Title sample {host.Name}: {picker.Value} {model.Status}");
+        }
+        Console.WriteLine("TITLE_PICKER_OK");
+        var colorInspector = new InspectorDialog(model,effectsView);
+        _ = colorInspector.ShowDialog(this);
+        colorInspector.Form.Items.OfType<PropertyRow>().Single(r=>r.Label=="Source · text").Run!();
+        colorInspector.UpdateLayout();
+        var colorRow = colorInspector.Form.Items.OfType<PropertyRow>().Single(r=>r.IsColor);
+        ((ParameterColorPicker)colorRow.Picker!).EyedropperButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        if (!area.IsVisible || colorInspector.IsVisible) throw new Exception("Inspector eyedropper");
+        SendKey(area,Key.Escape,KeyModifiers.None);
+        if (!colorInspector.IsVisible || area.IsVisible) throw new Exception("Inspector eyedropper cancel");
+        colorInspector.Close();
+        effectsView.ApplyLibraryEffect("ChromaKey");
+        UpdateLayout();
+        if (!Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+            .OfType<ParameterColorPicker>().Any(p => p.Value == new Oak.Application.RgbaColor(0,1,0,1)))
+            throw new Exception("Missing key color swatch");
+        Console.WriteLine("SHARED_PICKER_OK");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

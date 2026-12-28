@@ -18,11 +18,11 @@ public record LayerRow(int Index, string Name, string Kind, IBrush Color, IBrush
     public string Detail => ParentName == null ? Kind : $"{Kind}   ↳  {ParentName}";
 }
 public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs);
-public sealed class EffectInput(int effect, string key, string value)
+public sealed class EffectInput(int effect, string key, string value, bool transform = false)
 {
     public int Effect { get; } = effect;
     public string Key { get; } = key;
-    public string Label => Key.EndsWith("_in", StringComparison.Ordinal) ? Key[..^3] : Key;
+    public string Label => transform && Editor.Specs.FirstOrDefault(s => s.Id == Key) is { } spec ? L.T(spec.Name) : Key.EndsWith("_in", StringComparison.Ordinal) ? Key[..^3] : Key;
     public string Value { get; set; } = value;
 }
 
@@ -186,7 +186,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     public string? MediaKey => Selected?["source"] is JsonObject s ? (s["media"] ?? s["audio"])?["name"]?.ToString() : null;
     public string LayerName { get; set; } = "";
     public string Caption { get; set; } = "";
-    internal static readonly string[] Builtins = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix"];
+    internal static readonly string[] Builtins = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix", "Transform"];
     internal Dictionary<string,EffectType> Plugins { get; private set; } = [];
     public string[] Effects { get; private set; } = Builtins;
     internal void LoadPlugins()
@@ -282,7 +282,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         Stack = Selected?["effects"]?.AsArray().Select((e, i) =>
         {
             var inputs = e!["params"]?.AsObject()
-                .Select(pair => new EffectInput(i, pair.Key, pair.Value!.ToString())).ToArray() ?? [];
+                .Select(pair => new EffectInput(i, pair.Key, pair.Value!.ToString(), e["type_id"]?.ToString() == "org.olivevideoeditor.Olive.transform")).ToArray() ?? [];
             var type = e["type_id"]!.ToString();
             var id = type.StartsWith("org.olivevideoeditor.Olive.",StringComparison.Ordinal) ? type.Split('.').Last() : type;
             return new EffectRow(i, EffectName(Effects.FirstOrDefault(name => name.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? id),

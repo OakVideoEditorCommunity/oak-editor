@@ -19,7 +19,7 @@ public sealed partial class EffectsView
                 "ThreeWayColor" or "ColorMatrix" or "ColorCorrect" => "Color correction",
             "Blur" or "Sharpen" or "DirBlur" => "Blur and sharpen",
             "ChromaKey" or "Despill" or "ColorDifferenceKey" or "Dilate" or "Erode" => "Keying and matte",
-            "Mirror" or "Flip" or "Swirl" or "Wave" or "Ripple" or "Tile" or "Crop" or "CornerPin" => "Distort and transform",
+            "Transform" or "Mirror" or "Flip" or "Swirl" or "Wave" or "Ripple" or "Tile" or "Crop" or "CornerPin" => "Distort and transform",
             "Opacity" or "Merge" or "KeyMix" => "Blending and compositing",
             _ => "Generate and stylize"
         };

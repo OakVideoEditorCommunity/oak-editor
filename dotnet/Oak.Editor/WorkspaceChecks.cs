@@ -3661,9 +3661,13 @@ internal sealed partial class Workspace
             .Single(b => Equals(b.Tag, name));
         Click(Find(0, Labels.CaptionStyle));
         await Task.Delay(40);
-        Property("rgba").Text = "bad";
+        ParameterColorPicker CaptionPicker() => Dialog().GetVisualDescendants().OfType<ParameterColorPicker>()
+            .Single(b => Equals(b.Tag,"rgba"));
+        var oldWeight = Property("weight").Text;
+        Property("weight").Text = "bad";
         Click(Submit(Labels.Apply));
-        Property("rgba").Text = "00FF00FF";
+        Property("weight").Text = oldWeight;
+        CaptionPicker().Value = new(0,1,0,1);
         Click(Submit(Labels.Apply));
         UpdateLayout();
         if (document.ReadCaptions(id).Style(0).Color != "00FF00FF") throw new Exception("Track style");
@@ -3671,7 +3675,7 @@ internal sealed partial class Workspace
         UpdateLayout();
         Click(EditButton(Labels.CaptionStyle));
         await Task.Delay(40);
-        Property("rgba").Text = "AA00AAFF";
+        CaptionPicker().Value = new(2d/3,0,2d/3,1);
         Click(Submit(Labels.Apply));
         if (document.ReadCaptions(id).Style(0, original.Id).Color != "AA00AAFF") throw new Exception("Cue style");
         OpenCaption(original.Id);

@@ -26,6 +26,7 @@ internal sealed partial class Workspace
         {
             if (e.Property == Control.IsVisibleProperty && !graphTab.IsVisible) flow.Board.Preview(false);
         };
+        view.RevealPreview = () => effectsPanels[1].FocusPanel(0);
         view.ShowGraph = () => { effectsPanels[4].FocusPanel(0); flow.Board.Focus(); };
         void DropMedia(DragEventArgs e, bool drop)
         {

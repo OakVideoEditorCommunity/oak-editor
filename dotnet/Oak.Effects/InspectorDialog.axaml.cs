@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Oak.Application;
 using Avalonia.Interactivity;
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -29,7 +30,9 @@ public sealed class PropertyRow(string label)
     public string ActionLabel { get; init; } = "Edit ›";
     public bool IsAction => Run != null;
     public bool IsChoice => Choices.Length > 0;
-    public bool IsText => !IsChoice && !IsAction;
+    public Control? Picker { get; internal set; }
+    public bool IsColor => Picker != null;
+    public bool IsText => !IsChoice && !IsAction && !IsColor;
     public bool Movable => Move != null;
     public bool Removable => Remove != null;
     internal Action? Run
@@ -62,8 +65,10 @@ public sealed partial class InspectorDialog : Window
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     static readonly string[] Properties = ["x", "y", "anchor_x", "anchor_y", "scale_x", "scale_y", "rotation", "opacity", "source_time", "exposure", "saturation", "blur"];
     public InspectorDialog() => InitializeComponent();
-    internal InspectorDialog(Editor editor) : this()
+    readonly EffectsView? viewer;
+    internal InspectorDialog(Editor editor, EffectsView? view = null) : this()
     {
+        viewer = view;
         vm = editor;
         var copy = JsonNode.Parse(editor.Json)!["root"]!["layers"]!;
         layer = copy[editor.Index]!.AsObject();
@@ -167,7 +172,52 @@ public sealed partial class InspectorDialog : Window
     static string Join(JsonArray values) => string.Join(", ", values.Select(v => v?.ToString()));
     static JsonArray Numbers(string s) => new(s.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => (JsonNode)Parse(v)).ToArray());
     void Tuple(JsonObject o, string key, string label, string fallback = "")
-        => Field(label, o[key] is JsonArray a ? Join(a) : fallback, v => o[key] = Numbers(v));
+    {
+        var values = o[key] as JsonArray;
+        if (key is "solid" or "rgba" or "color" || (values != null && EffectsView.IsColorVector(key,values)))
+        {
+            ColorField(label, values ?? Numbers(fallback), v => o[key]=v, key is not ("solid" or "rgba" or "color"));
+            return;
+        }
+        Field(label, values == null ? fallback : Join(values), v => o[key] = Numbers(v));
+    }
+
+    void ColorField(string label, JsonArray values, Action<JsonArray> set, bool normalized=false)
+    {
+        double Read(int i) => Parse(values[i]!.ToString())/(normalized ? 1 : 255);
+        var initial = new RgbaColor(Read(0),Read(1),Read(2),values.Count == 4 ? Read(3) : 1);
+        var picker = new ParameterColorPicker(initial) { EyedropperEnabled=viewer != null };
+        Add(new(label) { Picker=picker });
+        void Apply(RgbaColor color)
+        {
+            picker.Value = color;
+            if (normalized)
+            {
+                var rgba = new JsonArray(color.R,color.G,color.B);
+                if (values.Count == 4) rgba.Add((JsonNode)color.A);
+                set(rgba);
+            }
+            else
+            {
+                var bytes = Convert.FromHexString(InspectorColorMath.FormatHex(color,true)[1..]);
+                set(new JsonArray((int)bytes[0],(int)bytes[1],(int)bytes[2],(int)bytes[3]));
+            }
+        }
+        picker.ColorCommitted += Apply;
+        picker.EyedropperRequested += () =>
+        {
+            if (viewer == null || Owner is not Window owner) return;
+            var version = vm.Version;
+            int index = vm.Index;
+            Hide();
+            viewer.PickCompositionColor(color =>
+            {
+                if (!owner.IsVisible || vm.Version != version || vm.Index != index) { Close(); return; }
+                if (color is {} c) Apply(normalized ? EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A) : c);
+                _ = ShowDialog(owner);
+            });
+        };
+    }
     void Time(JsonObject o, string key, string label, double fallback = 0)
     {
         string current = o[key] is { } t ? Editor.Seconds(t).ToString("G15", Invariant) : fallback.ToString(Invariant);

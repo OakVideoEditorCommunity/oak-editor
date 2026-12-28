@@ -88,7 +88,7 @@ public sealed partial class InspectorDialog
         List(gradient["stops"]!.AsArray(), "Stop", () => new JsonArray(0.5, new JsonArray(255, 255, 255, 255)), n =>
         {
             Field("Position · 0–1", n[0]!.ToString(), v => n[0] = Parse(v));
-            Field("R, G, B, A", Join(n[1]!.AsArray()), v => n[1] = Numbers(v));
+            ColorField("R, G, B, A", n[1]!.AsArray(), v => n[1] = v);
         }, false);
     }
     void Contour(JsonObject o, bool mask)

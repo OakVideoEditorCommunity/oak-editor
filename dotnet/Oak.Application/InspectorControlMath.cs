@@ -96,10 +96,12 @@ public static class InspectorColorMath
     }
 
     /// <summary>Quantize the swatch for hexadecimal display independently of the numeric editor.</summary>
-    public static string FormatHex(RgbaColor color)
+    public static string FormatHex(RgbaColor color) => FormatHex(color,false);
+
+    public static string FormatHex(RgbaColor color, bool includeAlpha)
     {
         byte r = Byte(color.R), g = Byte(color.G), b = Byte(color.B), a = Byte(color.A);
-        return a == 255 ? $"#{r:X2}{g:X2}{b:X2}" : $"#{r:X2}{g:X2}{b:X2}{a:X2}";
+        return !includeAlpha && a == 255 ? $"#{r:X2}{g:X2}{b:X2}" : $"#{r:X2}{g:X2}{b:X2}{a:X2}";
     }
 
     /// <summary>Handle nonfinite values before clamping a color channel.</summary>

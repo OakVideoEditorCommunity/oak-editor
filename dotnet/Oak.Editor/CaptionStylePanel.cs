@@ -28,7 +28,7 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Edit type and decoration settings in display units.</summary>
-    private static Window CaptionStyleDialog(CaptionStyle current, int height, bool local, Action<CaptionStyle?> commit)
+    private Window CaptionStyleDialog(CaptionStyle current, int height, bool local, Action<CaptionStyle?> commit)
     {
         var language = Labels.StyleFields;
         var culture = CultureInfo.InvariantCulture;
@@ -66,13 +66,34 @@ internal sealed partial class Workspace
         var weight = Box(current.Weight.ToString(culture), "weight");
         var italic = new CheckBox { Content = language[3], IsChecked = current.Italic };
         var underline = new CheckBox { Content = language[4], IsChecked = current.Underline };
-        var color = Box(current.Color, "rgba");
-        var background = Box(current.Background, "background");
+        ParameterColorPicker ColorField(string hex,string tag)
+        {
+            InspectorColorMath.TryParseHex("#"+hex.TrimStart('#'),out var initial);
+            var picker = new ParameterColorPicker(initial) { Tag=tag, EyedropperEnabled=true };
+            picker.EyedropperRequested += () =>
+            {
+                RgbaColor sampled = default;
+                BeginEyedropper(() =>
+                {
+                    if (!window.IsVisible) return false;
+                    window.Hide();
+                    return true;
+                }, c => sampled=c, apply =>
+                {
+                    if (apply) picker.Value = EyedropperColorMath.ToSrgb(sampled);
+                    if (!windowClosed && IsVisible) _ = window.ShowDialog(this);
+                });
+            };
+            return picker;
+        }
+        static string Hex(ParameterColorPicker picker) => InspectorColorMath.FormatHex(picker.Value,true)[1..];
+        var color = ColorField(current.Color, "rgba");
+        var background = ColorField(current.Background, "background");
         var strokeLabel = Labels.Translate("captions.strokePixels", Local("描边（px）", "Stroke (px)"));
         var glowLabel = Labels.Translate("captions.glowPixels", Local("发光（px）", "Glow (px)"));
         var stroke = Box(CaptionTypography.EffectPixels(current.Size, current.Stroke, height,
             strokeEmRatio, sizeCulture), "stroke");
-        var strokeColor = Box(current.StrokeColor, "stroke_color");
+        var strokeColor = ColorField(current.StrokeColor, "stroke_color");
         var glow = Box(CaptionTypography.EffectPixels(current.Size, current.Glow, height,
             glowEmRatio, sizeCulture), "glow");
         Avalonia.Automation.AutomationProperties.SetName(stroke, strokeLabel);
@@ -110,9 +131,9 @@ internal sealed partial class Workspace
             {
                 Font = font.SelectedIndex < 0 ? current.Font : families[font.SelectedIndex].Name, Size = fontSize,
                 Weight = int.Parse(weight.Text ?? "", culture), Italic = italic.IsChecked == true,
-                Underline = underline.IsChecked == true, Color = color.Text ?? "", Background = background.Text ?? "",
+                Underline = underline.IsChecked == true, Color = Hex(color), Background = Hex(background),
                 Stroke = ReadEffect(stroke, current.Stroke, strokeEmRatio, fontSize),
-                StrokeColor = strokeColor.Text ?? "",
+                StrokeColor = Hex(strokeColor),
                 Glow = ReadEffect(glow, current.Glow, glowEmRatio, fontSize), Bypass = bypass.IsChecked == true,
                 Motion = (CaptionMotion)motion.SelectedIndex, Unit = (CaptionUnit)unit.SelectedIndex,
                 Duration = long.Parse(duration.Text ?? "", culture), Reverse = reverse.IsChecked == true

@@ -338,7 +338,8 @@ internal sealed partial class Workspace
                 };
                 hint = $"{label} · {Labels.Translate("avalonia.DoubleClickToReset",
                     Labels.Chinese ? "双击重置" : "Double-click to reset")}";
-                editor = wheel;
+                picker = new ParameterColorPicker(wheel.Value) { IsEnabled = !view.Locked };
+                editor = new StackPanel { Spacing=4, Children = { wheel, picker } };
                 focusTarget = wheel;
             }
             else if (field.Kind == ParameterKind.Color)

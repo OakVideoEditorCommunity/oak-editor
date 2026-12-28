@@ -83,6 +83,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         DataContext = vm = editor;
         if (Design.IsDesignMode)
             return;
+        SetupTitleColors();
         vm.LoadPlugins();
         WireLayerSelection();
         WireTimelineNavigation();
@@ -151,6 +152,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #if OAK_WAYLAND
                 float[]? pixels = null;
 #endif
+                var sample = titleSample;
+                byte[]? snapshot = null;
                 int epoch = cacheEpoch;
                 uint budget = previewBudget;
                 string? json = version == loaded && epoch == loadedEpoch ? null : Solo != 0 && vm.Layers.Any(l => Editor.NodeId(l!) == Solo) ? vm.PreviewNode(Solo) : Handles.PreviewJson ?? vm.Json;
@@ -176,6 +179,9 @@ public sealed partial class EffectsView : UserControl, IDisposable
                         {
                             pixels = surface!.Acquire(length);
                             player.RenderDisplay(n, d, pixels, divider, pq);
+                            // Text colors are straight sRGB bytes, independent of the
+                            // display profile, PQ transfer and transform handles.
+                            if (sample != null) player.Render(n,d,snapshot = new byte[length],divider);
                             return player.Backend;
                         }
 #endif
@@ -204,6 +210,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
                         Signal.Text = "SDR · 8 bit";
                     }
                     vm.Backend = result;
+                    if (sample != null && sample == titleSample)
+                        FinishTitleSample(snapshot ?? previewBuffer, (int)divider);
                     vm.Error = "";
                 }
                 catch (Exception ex)
@@ -211,6 +219,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     if (version == vm.Version && epoch == cacheEpoch && divider == vm.Divider && (vm.Playing || frame == vm.Frame))
                     {
                         vm.Playing = false;
+                        StopTitleSample();
                         vm.Error = ex.Message;
                         HidePlane();
                         Viewer.Source = null;
@@ -484,7 +493,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     async void Properties(object? s, RoutedEventArgs e)
     {
         vm.Playing = false;
-        await new InspectorDialog(vm).ShowDialog(Owner);
+        await new InspectorDialog(vm,this).ShowDialog(Owner);
     }
     async void Vertices(object? s, RoutedEventArgs e)
     {
@@ -521,6 +530,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
         name = name.ToLowerInvariant();
         object values = name switch
         {
+            "transform" => LayerFactory.Fields(("x",0),("y",0),("scale_x",100),("scale_y",100),
+                ("rotation",0),("opacity",100),("anchor_x",0),("anchor_y",0)),
             "chromakey" => LayerFactory.Fields(("lower_tolerance_in", 0.05), ("upper_tolerance_in", 0.25), ("mask_only_in", 0), ("invert_in", 0)),
             "colordifferencekey" => LayerFactory.Fields(("shadows_in", 0), ("highlights_in", 1), ("mask_only_in", 0)),
             "colormatrix" => Enumerable.Range(0, 16).ToDictionary(i => "m" + i, i => i % 5 == 0 ? 1 : 0),

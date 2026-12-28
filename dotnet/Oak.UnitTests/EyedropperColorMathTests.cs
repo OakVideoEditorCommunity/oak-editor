@@ -4,6 +4,18 @@ using Xunit;
 
 public class EyedropperColorMathTests
 {
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(0, 0, 1)]
+    [InlineData(.02, .4, .86)]
+    public void CaptionPickerPreservesSrgbBytesAndAlpha(double r, double g, double b)
+    {
+        var sample = EyedropperColorMath.SdrSrgbToAcesCg(r, g, b, .25);
+        Assert.Equal(InspectorColorMath.FormatHex(new RgbaColor(r,g,b,.25), true),
+            InspectorColorMath.FormatHex(EyedropperColorMath.ToSrgb(sample), true));
+    }
+
     /// <summary>Map logical view coordinates into raster pixels.</summary>
     [Theory]
     [InlineData(0, 0, 200, 100, 20, 10, 0, 0)]

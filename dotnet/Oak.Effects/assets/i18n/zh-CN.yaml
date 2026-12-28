@@ -553,3 +553,5 @@
 "graph.blend": "前景输入"
 "graph.core": "核心遮罩"
 "graph.garbage": "排除遮罩"
+"effects.transform_filter": "变换"
+"effects.key_color": "抠像颜色"

@@ -553,3 +553,5 @@
 "graph.blend": "Foreground input"
 "graph.core": "Core matte"
 "graph.garbage": "Garbage matte"
+"effects.transform_filter": "Transform"
+"effects.key_color": "Key color"

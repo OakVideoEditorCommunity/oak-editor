@@ -202,6 +202,8 @@
           </StackPanel>
           <local:TransformCanvas x:Name="Handles" ClipToBounds="True" Focusable="True"/>
           <local:PathCanvas x:Name="Paths" IsVisible="False" ClipToBounds="True"/>
+          <Border x:Name="ColorSampleArea" Background="Transparent" Focusable="True" Cursor="Cross"
+                  IsVisible="False" PointerPressed="SampleTitleColor" KeyDown="CancelTitleSample"/>
           <Border IsVisible="{Binding HasError}" Background="#EE271F28" CornerRadius="8" Padding="16"
                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
             <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFAD9D"/>
@@ -308,7 +310,10 @@
                     <TextBlock Classes="quiet" Text="{DynamicResource effects.size_pt}"/>
                     <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource effects.color_rgba}"/>
                     <TextBox Grid.Row="1" Text="{Binding FontSizeText,Mode=TwoWay}"/>
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Hex,Mode=TwoWay}"/>
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                      <ContentControl x:Name="FillPicker"/>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Hex}"/>
+                    </Grid>
                   </Grid>
                   <CheckBox Content="{DynamicResource title.auto_size}" IsChecked="{Binding Typography.Auto,Mode=TwoWay}"/>
                   <StackPanel IsVisible="{Binding !Typography.Auto}"><Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
@@ -328,21 +333,30 @@
                     <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource mg.spacing}"/>
                     <TextBox Text="{Binding Typography.Tracking,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
                     <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.background_rgba}"/>
-                    <TextBox Text="{Binding Typography.Background,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                      <ContentControl x:Name="BackgroundPicker"/>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Typography.Background}"/>
+                    </Grid>
                   </Grid>
                   <CheckBox Content="{DynamicResource title.enable_outline}" IsChecked="{Binding Typography.Outline,Mode=TwoWay}"/>
                   <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                     <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.outline}"/>
                     <TextBox Text="{Binding Typography.StrokePx,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
                     <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.outline_rgba}"/>
-                    <TextBox Text="{Binding Typography.StrokeColor,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                      <ContentControl x:Name="StrokePicker"/>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Typography.StrokeColor}"/>
+                    </Grid>
                   </Grid>
                   <CheckBox Content="{DynamicResource title.enable_glow}" IsChecked="{Binding Typography.Glow,Mode=TwoWay}"/>
                   <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                     <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource title.glow_radius}"/>
                     <TextBox Text="{Binding Typography.GlowPx,Mode=TwoWay}" Grid.Column="0" Grid.Row="1"/>
                     <TextBlock Grid.Column="1" Classes="quiet" Text="{DynamicResource title.glow_rgba}"/>
-                    <TextBox Text="{Binding Typography.GlowColor,Mode=TwoWay}" Grid.Column="1" Grid.Row="1"/>
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                      <ContentControl x:Name="GlowPicker"/>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding Typography.GlowColor}"/>
+                    </Grid>
                   </Grid>
                   <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                     <TextBlock Grid.Column="0" Classes="quiet" Text="{DynamicResource mg.animator}"/>
@@ -387,12 +401,13 @@
               <ItemsControl ItemsSource="{Binding Stack}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:EffectRow">
-                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,2">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
                       <Button Grid.Column="1" Content="↑" Click="EffectUp" Tag="{Binding}"/>
                       <Button Grid.Column="2" Content="↓" Click="EffectDown" Tag="{Binding}"/>
                       <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled,Mode=OneWay}" Click="ToggleEffect" Tag="{Binding}"/>
                       <Button Classes="flat" Grid.Column="3" Content="×" Tag="{Binding}" Click="RemoveEffect" ToolTip.Tip="{DynamicResource effects.remove_effect}"/>
-                      <ItemsControl Grid.Row="1" Grid.ColumnSpan="4" ItemsSource="{Binding Inputs}">
+                      <StackPanel Grid.Row="1" Grid.ColumnSpan="4" DataContextChanged="ColorInputsChanged"/>
+                      <ItemsControl Grid.Row="2" Grid.ColumnSpan="4" ItemsSource="{Binding Inputs}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="local:EffectInput">
                             <Grid ColumnDefinitions="*,84,Auto" ColumnSpacing="5" Margin="0,2">

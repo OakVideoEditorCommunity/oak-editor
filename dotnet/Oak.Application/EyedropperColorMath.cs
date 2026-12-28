@@ -33,6 +33,15 @@ public static class EyedropperColorMath
             : SdrSrgbToAcesCg(pixel[0], pixel[1], pixel[2], pixel[3]);
     }
 
+    /// <summary>Convert working-space samples for byte-based caption and shape colors.</summary>
+    public static RgbaColor ToSrgb(RgbaColor c)
+    {
+        static double Encode(double linear) => Signal(linear <= .0031308 ? 12.92*linear : 1.055*Math.Pow(linear,1/2.4)-.055);
+        return new(Encode(1.705051*c.R-.621792*c.G-.083259*c.B),
+            Encode(-.130257*c.R+1.140805*c.G-.010548*c.B),
+            Encode(-.024003*c.R-.128969*c.G+1.152972*c.B), Signal(c.A));
+    }
+
     /// <summary>Decode SDR sRGB before converting the sample to the ACEScg working space.</summary>
     public static RgbaColor SdrSrgbToAcesCg(double r, double g, double b, double a = 1)
     {
