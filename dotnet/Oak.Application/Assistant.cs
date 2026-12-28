@@ -30,7 +30,11 @@ public sealed partial class Assistant : IDisposable
             uri.Query != "" || uri.Fragment != "" ||
             !(uri.Scheme == "https" || uri.Scheme == "http" && uri.IsLoopback))
             throw new ArgumentException("OAK_AI_BASE_URL");
-        return new Uri(url.EndsWith(ChatCompletions, StringComparison.Ordinal) ? url : url + ChatCompletions);
+        string target = url.EndsWith(ChatCompletions, StringComparison.Ordinal) ? url : url + ChatCompletions;
+        if (!Uri.TryCreate(target, UriKind.Absolute, out var endpoint) ||
+            Encoding.UTF8.GetByteCount(endpoint.AbsoluteUri) > AssistantHistory.MaxKeyBytes)
+            throw new ArgumentException("OAK_AI_BASE_URL");
+        return endpoint;
     }
 
     public static Uri ResolveModelsEndpoint(string? configured)
