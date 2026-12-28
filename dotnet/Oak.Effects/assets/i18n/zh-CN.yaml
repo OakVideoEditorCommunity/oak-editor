@@ -565,3 +565,7 @@
 "vector.drag": "拖动绘制 · Esc 取消"
 "vector.mask": "多边形蒙版"
 "vector.insert": "路径模式下，双击或 Ctrl+单击蒙版边缘添加控制点。"
+"ramp.start": "渐变起点"
+"ramp.end": "渐变终点"
+"ramp.first": "起点颜色"
+"ramp.last": "终点颜色"

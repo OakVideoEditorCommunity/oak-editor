@@ -134,36 +134,55 @@ public sealed partial class PathCanvas : Control
             dc.DrawGeometry(null, Line, path);
             for (int i = 0; i < shape.Points.Count; i++)
             {
-                foreach (int offset in new[] { 2, 4 })
-                {
-                    dc.DrawLine(Arm, P(i), P(i, offset));
-                    dc.DrawEllipse(Brushes.Orange, null, P(i, offset), 3, 3);
-                }
-                dc.DrawEllipse(Brushes.MidnightBlue, Line, P(i), 4, 4);
+                dc.DrawLine(Arm,P(i),P(i,2));
+                dc.DrawLine(Arm,P(i),P(i,4));
             }
         }
+        foreach (var (handle,marker) in PathMarkers())
+        {
+            if (handle.Offset==0) dc.DrawEllipse(Brushes.MidnightBlue, Line, marker, 4, 4);
+            else dc.DrawEllipse(Brushes.Orange, null, marker, 3, 3);
+            if (marker != Position(handle)) dc.DrawEllipse(Brushes.White,null,marker,2,2);
+        }
     }
+
+    Vector grabOffset;
+    IEnumerable<(Handle Handle, Point Marker)> PathMarkers()
+    {
+        var controls = new List<Handle>();
+        foreach (var shape in outlines)
+            for (int i=0;i<shape.Points.Count;i++)
+            {
+                controls.Add(new(shape,i,0));
+                var v = shape.Points[i]!;
+                if (At(v,2) != default) controls.Add(new(shape,i,2));
+                if (At(v,4) != default) controls.Add(new(shape,i,4));
+            }
+        var markers = EdgeHandles.Layout(controls.Select(Position).ToArray(),new Rect(Bounds.Size));
+        for (int i=0;i<controls.Count;i++) yield return (controls[i],markers[i]);
+    }
+
     internal bool Begin(Point p, KeyModifiers modifiers)
     {
-        if (Motion)
-            return BeginPosition(p, modifiers);
-        foreach (var shape in outlines.AsEnumerable().Reverse())
-            for (int i = 0; i < shape.Points.Count; i++)
-                foreach (int offset in new[] { 0, 2, 4 })
-                {
-                    var handle = new Handle(shape, i, offset);
-                    if (((Vector)(Position(handle) - p)).Length > 7)
-                        continue;
-                    active = offset != 0 ? handle : handle with
-                    {
-                        Offset = modifiers.HasFlag(KeyModifiers.Shift) ? 4 : modifiers.HasFlag(KeyModifiers.Alt) ? 2 : 0
-                    };
-                    return true;
-                }
-        return false;
+        if (Motion) return BeginPosition(p, modifiers);
+        double best = 7;
+        active = null;
+        foreach (var (handle,marker) in PathMarkers())
+        {
+            double distance = ((Vector)(marker-p)).Length;
+            if (distance > best) continue;
+            best = distance;
+            active = handle.Offset != 0 ? handle : handle with
+            {
+                Offset = modifiers.HasFlag(KeyModifiers.Shift) ? 4 : modifiers.HasFlag(KeyModifiers.Alt) ? 2 : 0
+            };
+            grabOffset = (Vector)(Position(handle)-p);
+        }
+        return active != null;
     }
     internal void Move(Point p)
     {
+        p += grabOffset;
         if (Motion)
         {
             cursor = p;

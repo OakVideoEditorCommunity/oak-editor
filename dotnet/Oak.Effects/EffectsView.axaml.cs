@@ -581,6 +581,12 @@ public sealed partial class EffectsView : UserControl, IDisposable
         var effects = (ls[vm.Index]!["effects"] ??= new JsonArray()).AsArray();
         effects.Add((JsonNode)NewEffect(vm.Effects[vm.EffectIndex], vm));
     }));
+    void EffectValueKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox { Tag: EffectInput input }) return;
+        e.Handled = true;
+        Change(() => vm.SetInput(input));
+    }
     void SetInput(object? s, RoutedEventArgs e)
     {
         if (s is Button { Tag: EffectInput input })

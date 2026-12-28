@@ -98,15 +98,18 @@ public sealed partial class PathCanvas
             }
         }
     }
+    Point[] MotionMarkers() => EdgeHandles.Layout(points.Select(h=>h.P).ToArray(),new Rect(Bounds.Size));
     void DrawTrajectory(DrawingContext dc)
     {
         for (int i = 1; i < trajectory.Count; i++)
             dc.DrawLine(Line, trajectory[i - 1], trajectory[i]);
-        foreach (var h in points)
+        var markers = MotionMarkers();
+        for (int i=0;i<points.Count;i++)
         {
+            var h = points[i];
             if (h.Side != "key")
                 dc.DrawLine(Arm, h.Matrix.Transform(h.Origin), h.P);
-            dc.DrawEllipse(h.Side == "key" ? Brushes.Cyan : Brushes.Orange, null, h.P, 4, 4);
+            dc.DrawEllipse(h.Side == "key" ? Brushes.Cyan : Brushes.Orange, null, markers[i], 4, 4);
         }
         if (moving != null)
         {
@@ -116,8 +119,13 @@ public sealed partial class PathCanvas
     }
     bool BeginPosition(Point p, KeyModifiers modifiers)
     {
-        cursor = p;
-        moving = points.OrderBy(h => ((Vector)(p - h.P)).Length).FirstOrDefault(h => ((Vector)(p - h.P)).Length < 9);
+        var markers = MotionMarkers();
+        if (markers.Length == 0) return false;
+        int index = Enumerable.Range(0,markers.Length).MinBy(i=>((Vector)(p-markers[i])).Length);
+        if (((Vector)(p-markers[index])).Length >= 9) return false;
+        moving = points[index];
+        cursor = moving.P;
+        grabOffset = (Vector)(cursor-p);
         if (moving is { Side: "key" })
             moving = moving with
             {

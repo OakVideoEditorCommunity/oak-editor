@@ -8,6 +8,7 @@ internal sealed partial class Viewer
 {
     private EffectHandles? handles;
     private Action<IReadOnlyDictionary<string, string>>? applyHandles;
+    private Point[] handleMarkers = [];
     private int handleIndex;
     private Point handleOrigin;
     private long lastGuide;
@@ -18,6 +19,7 @@ internal sealed partial class Viewer
         Action done, Action<IReadOnlyDictionary<string, string>> apply)
     {
         if (!CanBeginOverlay(target)) return;
+        handleMarkers = [];
         handles = new EffectHandles(kind, target.Width, target.Height, values, source);
         handleValues = values;
         applyHandles = apply;
@@ -63,7 +65,8 @@ internal sealed partial class Viewer
             int hit = -1;
             for (int i = 0; i < handles.Points.Count; i++)
             {
-                var (x, y) = handles.Points[i];
+                var (x, y) = handleMarkers.Length == handles.Points.Count ? handleMarkers[i] :
+                    new Point(handles.Points[i].X,handles.Points[i].Y);
                 double dx = (p.X - x) * size.X / sequence.Width;
                 double dy = (p.Y - y) * size.Y / sequence.Height;
                 double d = dx * dx + dy * dy;
@@ -124,7 +127,11 @@ internal sealed partial class Viewer
         int unit = Math.Clamp((int)Math.Round(width / logical), 1, 8);
         var points = shape.Points.Select(p => new Point(p.X * (width - 1) / sequence.Width,
             p.Y * (height - 1) / sequence.Height)).ToArray();
-        OakEffects.GuidePainter.Paint(pixels,frame.Width,left,top,width,height,white,unit,points,shape.Closed);
+        var markers = OakEffects.EdgeHandles.Layout(points,new Rect(0,0,width-1,height-1),
+            Math.Max(7*unit,7*width/logical));
+        handleMarkers = markers.Select(m => new Point(m.X*sequence.Width/Math.Max(1,width-1),
+            m.Y*sequence.Height/Math.Max(1,height-1))).ToArray();
+        OakEffects.GuidePainter.Paint(pixels,frame.Width,left,top,width,height,white,unit,points,markers,shape.Closed);
         Volatile.Write(ref image, new Picture(++tag, frame with { Pixels = pixels }));
         plane.RequestFrame();
     }

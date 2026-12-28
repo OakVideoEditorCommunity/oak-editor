@@ -1075,6 +1075,52 @@ internal sealed partial class Workspace
         if (model.Selected!["masks"]![0]!["feather"]!.GetValue<double>()!=24 || featherBar.Value!=24)
             throw new Exception("Mask feather Enter");
         Console.WriteLine("VECTOR_FEATHER_OK");
+        model.SetComposition("Ramp",640,360,2,30,"New composition");
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}},"effects":[{"type_id":"org.olivevideoeditor.Olive.ramp","params":{}}]}""")!.AsObject());
+        UpdateLayout();
+        var ramp = model.Stack.Single();
+        if (ramp.Colors.Count!=2 || ramp.Inputs.Count(i=>i.Vector!=null)!=4 ||
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+                .OfType<ParameterColorPicker>().Count(p=>p.IsEffectivelyVisible)<2)
+            throw new Exception($"Ramp defaults {ramp.Colors.Count} {ramp.Inputs.Length}");
+        var rampFrame = FrameAtZero(model.Json);
+        var rampX = ramp.Inputs.Single(i=>i.Key=="point0_in" && i.Component==0);
+        rampX.Value="-250";
+        model.SetInput(rampX);
+        if (model.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0).Value!="-250" ||
+            FrameAtZero(model.Json).SequenceEqual(rampFrame)) throw new Exception("Ramp coordinate render");
+        Console.WriteLine("RAMP_FIELDS_OK");
+        UpdateLayout();
+        var rampPicker = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+            .OfType<ParameterColorPicker>().First(p=>p.IsEffectivelyVisible && p.Value.R==0);
+        rampPicker.SwatchButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var rampPopup = rampPicker.Children.OfType<Avalonia.Controls.Primitives.Popup>().Single();
+        var rampHex = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(rampPopup.Child!).OfType<TextBox>().Single();
+        rampHex.Text="#FF0000FF";
+        await Task.Delay(40);
+        SendKey(rampHex,Key.Enter,KeyModifiers.None);
+        if (model.Selected!["effects"]![0]!["vectors"]!["color0_in"]?[0]?.ToString()!="1" ||
+            model.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0).Value!="-250")
+            throw new Exception("Ramp color commit");
+        effectsView.RectMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        pathEditor.Refresh();
+        var vertex = MaskPoint(-160,-90);
+        if (!pathEditor.Begin(vertex,KeyModifiers.None)) throw new Exception("Missing mask vertex");
+        pathEditor.Move(new Point(-35,vertex.Y));
+        pathEditor.Commit();
+        pathEditor.Refresh();
+        var pinned = new Point(9,vertex.Y);
+        double EdgeX() => double.Parse(model.Selected!["masks"]![0]!["keys"]![0]!["vertices"]![0]![0]!.ToString(),System.Globalization.CultureInfo.InvariantCulture);
+        var outsideX = EdgeX();
+        if (!pathEditor.Begin(pinned,KeyModifiers.None)) throw new Exception("Missing offscreen mask handle");
+        pathEditor.Move(pinned+new Point(55,0));
+        pathEditor.Commit();
+        if (Math.Abs(EdgeX()-outsideX-55/Math.Min(pathEditor.Bounds.Width/640,pathEditor.Bounds.Height/360))>.01)
+            throw new Exception("Offscreen handle jumped");
+        Console.WriteLine("EDGE_HANDLES_OK");
+        for (int i=0; i<400 && effectsView.PreviewPending; i++) await Task.Delay(25);
+        if (effectsView.PreviewPending || model.HasError) throw new Exception("Edge preview: "+model.Status);
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

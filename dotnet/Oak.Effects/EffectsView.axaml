@@ -454,7 +454,8 @@
                             <Grid ColumnDefinitions="*,84,Auto" ColumnSpacing="5" Margin="0,2">
                               <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
                                          TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
-                              <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}"/>
+                              <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" KeyDown="EffectValueKey"/>
+                              <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                               <Button Grid.Column="2" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>
                             </Grid>
                           </DataTemplate>

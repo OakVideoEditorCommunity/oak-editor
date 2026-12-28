@@ -195,6 +195,9 @@ public sealed class TransformCanvas : Control
         return [..points,matrix.Transform(pose.Position),knob];
     }
 
+    Point[] Markers(Point[] points) => EdgeHandles.Layout(points,
+        new Rect(View.Transform(default(Point)), View.Transform(new Point(Vm.Width,Vm.Height))));
+
     sealed record Gesture(Pose Start,int Handle,Point From,Matrix Inverse,JsonObject Layer,int Frame,long Version);
     Gesture? drag;
     Pose? current;
@@ -210,13 +213,14 @@ public sealed class TransformCanvas : Control
     {
         if (!IsVisible || Bounds.Width <= 0 || Bounds.Height <= 0 || (current ?? Read()) is not { } pose) return;
         var inverse = View.Invert();
-        var points = Screen(pose).Select(p =>
+        var raw = Screen(pose);
+        Point Pixel(Point p)
         {
             var q = inverse.Transform(p);
             return new Point(q.X*(width-1)/Vm.Width,q.Y*(height-1)/Vm.Height);
-        }).ToArray();
+        }
         GuidePainter.Paint(pixels,width,0,0,width,height,pq ? .50808f : 1f,
-            Math.Clamp((int)Math.Round(width/(Vm.Width*View.M11)),1,8),points,false,true);
+            Math.Clamp((int)Math.Round(width/(Vm.Width*View.M11)),1,8),raw.Select(Pixel).ToArray(),Markers(raw).Select(Pixel).ToArray(),false,true);
     }
 
     public override void Render(DrawingContext dc)
@@ -229,7 +233,11 @@ public sealed class TransformCanvas : Control
             for (int i=0;i<8;i++) dc.DrawLine(pen,p[i],p[(i+1)%8]);
             dc.DrawLine(pen,p[1],p[10]);
         }
+        var original = p;
+        p = Markers(p);
         for (int i=0;i<9;i++) dc.DrawRectangle(Brushes.White,new Pen(Brushes.Black),new Rect(p[i]-new Point(5,5),new Size(10,10)));
+        for (int i=0;i<9;i++)
+            if (original[i] != p[i]) dc.DrawEllipse(Brushes.Black,null,p[i],2,2);
         dc.DrawEllipse(Brushes.Black,new Pen(Brushes.White,2),p[9],4,4);
         dc.DrawEllipse(Brushes.White,new Pen(Brushes.Black),p[10],5,5);
     }
@@ -238,8 +246,14 @@ public sealed class TransformCanvas : Control
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Read() is not { } pose) return;
         var point=e.GetPosition(this);
-        var points=Screen(pose);
-        int index=Array.FindIndex(points,p => double.Hypot(p.X-point.X,p.Y-point.Y)<=9);
+        var points=Markers(Screen(pose));
+        int index=-1;
+        double best=9;
+        for (int i=0;i<points.Length;i++)
+        {
+            double distance = ((Vector)(points[i]-point)).Length;
+            if (distance < best) { best=distance; index=i; }
+        }
         if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) index=9;
         if (index<0)
         {

@@ -137,6 +137,15 @@ internal sealed partial class Workspace
         var scale = document.Parameters(graph!, selectedEffect!.Value).Single(p => p.Id == "scale_in");
         if (scale.Value.Split(' ') is not ["1", var y] || y == "1") throw new Exception($"Scale {scale.Value}");
         await sequenceViewer.Pending;
+        sequenceViewer.IdleOverlay();
+        sequenceViewer.DragGuide(this,.5,.5,1.15,.5);
+        await sequenceViewer.Pending;
+        UpdateLayout();
+        sequenceViewer.IdleOverlay();
+        sequenceViewer.RecoverGuide(this);
+        await sequenceViewer.Pending;
+        UpdateLayout();
+        Console.WriteLine("EDIT_EDGE_OK");
         await Add("crop");
         if (Find<CheckBox>("fill_in").IsChecked != false) throw new Exception("Fill must be optional");
         long before = EditHistory.Position;
@@ -158,6 +167,14 @@ internal sealed partial class Workspace
 
 internal sealed partial class Viewer
 {
+    internal void RecoverGuide(Window window)
+    {
+        if (handles == null || handles.Points[8].X <= sequence.Width || handleMarkers[8].X >= sequence.Width)
+            throw new Exception("Transform edge handle missing");
+        double x = handleMarkers[8].X/sequence.Width, y = handleMarkers[8].Y/sequence.Height;
+        DragGuide(window,x,y,x-.65,y);
+    }
+
     /// <summary>Simulate dragging a guide between viewer positions.</summary>
     internal void DragGuide(Window window, double x, double y, double toX, double toY)
     {

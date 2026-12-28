@@ -38,6 +38,24 @@ public sealed unsafe partial class EditorSession
         string type = graph.Nodes.First(n => n.Id == node).Type;
         using var handle = new ParamHandle(Native.editor_params_snapshot(session, node));
         if (handle.IsInvalid) throw new InvalidOperationException("Missing effect");
+        return ReadParameters(type,handle,includeButtons);
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("quercus_engine",EntryPoint="quercus_editor_params_defaults")]
+    private static partial nint ParameterDefaults(byte* id,nuint length);
+
+    public static IReadOnlyList<EffectParameter> BuiltinParameters(string type)
+    {
+        var bytes = Utf8.GetBytes(type);
+        fixed (byte* id = bytes)
+        {
+            using var handle = new ParamHandle(ParameterDefaults(id,(nuint)bytes.Length));
+            return handle.IsInvalid ? [] : ReadParameters(type,handle,false);
+        }
+    }
+
+    private static IReadOnlyList<EffectParameter> ReadParameters(string type, ParamHandle handle, bool includeButtons)
+    {
         var result = new List<EffectParameter>();
         int count = Native.editor_params_count(handle);
         for (int i = 0; i < count; i++)

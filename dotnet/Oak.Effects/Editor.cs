@@ -17,12 +17,22 @@ public record LayerRow(int Index, string Name, string Kind, IBrush Color, IBrush
     }
     public string Detail => ParentName == null ? Kind : $"{Kind}   ↳  {ParentName}";
 }
-public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs);
+public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs, JsonObject Vectors, IReadOnlyDictionary<string,string> Colors);
 public sealed class EffectInput(int effect, string key, string value, bool transform = false)
 {
     public int Effect { get; } = effect;
     public string Key { get; } = key;
-    public string Label => transform && Editor.Specs.FirstOrDefault(s => s.Id == Key) is { } spec ? L.T(spec.Name) : Key.EndsWith("_in", StringComparison.Ordinal) ? Key[..^3] : Key;
+    public string? Caption { get; init; }
+    public int Component { get; init; } = -1;
+    public JsonArray? Vector { get; init; }
+    public IReadOnlyList<string> Options { get; init; } = [];
+    public bool Choice => Options.Count > 0;
+    public int Option
+    {
+        get => int.TryParse(Value,out int v) ? v : -1;
+        set { if (value >= 0) Value=value.ToString(CultureInfo.InvariantCulture); }
+    }
+    public string Label => Caption ?? (transform && Editor.Specs.FirstOrDefault(s => s.Id == Key) is { } spec ? L.T(spec.Name) : Key.EndsWith("_in", StringComparison.Ordinal) ? Key[..^3] : Key);
     public string Value { get; set; } = value;
 }
 
@@ -283,15 +293,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         SampleChannels();
         TextFields();
         StructureFields();
-        Stack = Selected?["effects"]?.AsArray().Select((e, i) =>
-        {
-            var inputs = e!["params"]?.AsObject()
-                .Select(pair => new EffectInput(i, pair.Key, pair.Value!.ToString(), e["type_id"]?.ToString() == "org.olivevideoeditor.Olive.transform")).ToArray() ?? [];
-            var type = e["type_id"]!.ToString();
-            var id = type.StartsWith("org.olivevideoeditor.Olive.",StringComparison.Ordinal) ? type.Split('.').Last() : type;
-            return new EffectRow(i, EffectName(Effects.FirstOrDefault(name => name.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? id),
-                e["enabled"]?.GetValue<bool>() ?? true, inputs);
-        }).ToArray() ?? [];
+        Stack = Selected?["effects"]?.AsArray().Select((e,i) => Describe(e!,i)).ToArray() ?? [];
         Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption),
                nameof(Stack));
     }
@@ -383,7 +385,17 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         double value = double.Parse(input.Value, CultureInfo.InvariantCulture);
         if (!double.IsFinite(value))
             throw new InvalidDataException("A finite value is required");
-        Edit(ls => ls[Index]!["effects"]![input.Effect]!["params"]![input.Key] = value);
+        Edit(ls =>
+        {
+            var effect = ls[Index]!["effects"]![input.Effect]!;
+            if (input.Vector is {} defaults)
+            {
+                var vectors = effect["vectors"] ??= new JsonObject();
+                var vector = vectors[input.Key] ??= defaults.DeepClone();
+                vector[input.Component] = value;
+            }
+            else (effect["params"] ??= new JsonObject())[input.Key] = value;
+        });
     }
 
 }

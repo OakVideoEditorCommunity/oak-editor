@@ -5,7 +5,7 @@ namespace OakEffects;
 internal static class GuidePainter
 {
     internal static void Paint(float[] pixels, int stride, int left, int top, int width, int height,
-        float white, int unit, Point[] points, bool closed, bool transform = false)
+        float white, int unit, Point[] points, Point[] markers, bool closed, bool transform = false)
     {
         // Clip the handle footprint against the raster before writing pixels.
         void Box(int x, int y, int radius, float value)
@@ -33,17 +33,19 @@ internal static class GuidePainter
                 Box((int)p.X, (int)p.Y, unit / 2, j / (5 * unit) % 2 == 0 ? white : 0);
             }
         }
-        foreach (var point in points)
+        for (int i=0; i<markers.Length; i++)
         {
+            var point = markers[i];
             if (point.X < 0 || point.Y < 0 || point.X >= width || point.Y >= height) continue;
             Box((int)point.X, (int)point.Y, 6 * unit, 0);
             Box((int)point.X, (int)point.Y, 5 * unit, white);
+            if (point != points[i]) Box((int)point.X,(int)point.Y,2 * unit,0);
         }
         if (transform)
         {
             foreach (int i in new[] { 9, 10 })
             {
-                int x = (int)points[i].X, y = (int)points[i].Y;
+                int x = (int)markers[i].X, y = (int)markers[i].Y;
                 if (x < 0 || y < 0 || x >= width || y >= height) continue;
                 Box(x,y,3 * unit,0);
                 if (i == 9) Box(x,y,unit,white);

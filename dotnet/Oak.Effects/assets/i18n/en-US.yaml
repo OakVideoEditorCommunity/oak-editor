@@ -565,3 +565,7 @@
 "vector.drag": "Drag to draw · Esc to cancel"
 "vector.mask": "Polygon mask"
 "vector.insert": "Paths · Double-click or Ctrl+click a mask edge to insert a vertex."
+"ramp.start": "Ramp start"
+"ramp.end": "Ramp end"
+"ramp.first": "Ramp start color"
+"ramp.last": "Ramp end color"

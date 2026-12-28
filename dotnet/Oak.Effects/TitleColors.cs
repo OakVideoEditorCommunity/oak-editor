@@ -20,10 +20,10 @@ public sealed partial class EffectsView
         if (sender is not StackPanel panel) return;
         panel.Children.Clear();
         if (panel.DataContext is not EffectRow row || vm.Selected?["effects"] is not JsonArray stack ||
-            row.Index >= stack.Count || stack[row.Index]?["vectors"] is not JsonObject vectors) return;
-        foreach (var (name,value) in vectors)
+            row.Index >= stack.Count) return;
+        foreach (var (name,label) in row.Colors)
         {
-            if (value is not JsonArray data || !IsColorVector(name,data)) continue;
+            if (row.Vectors[name] is not JsonArray data) continue;
             double Read(int i) => double.Parse(data[i]!.ToString(),System.Globalization.CultureInfo.InvariantCulture);
             var picker = new ParameterColorPicker(new(Read(0),Read(1),Read(2),data.Count==4 ? Read(3) : 1))
                 { EyedropperEnabled=true };
@@ -34,7 +34,7 @@ public sealed partial class EffectsView
                 {
                     var channels = new JsonArray(color.R,color.G,color.B);
                     if (data.Count==4) channels.Add((JsonNode)color.A);
-                    ls[vm.Index]!["effects"]![row.Index]!["vectors"]![name]=channels;
+                    (ls[vm.Index]!["effects"]![row.Index]!["vectors"] ??= new JsonObject())[name]=channels;
                 }));
             }
             picker.ColorCommitted += Apply;
@@ -45,7 +45,7 @@ public sealed partial class EffectsView
             panel.Children.Add(new StackPanel
             {
                 Orientation=Avalonia.Layout.Orientation.Horizontal, Spacing=8,
-                Children={ new TextBlock { Text=name=="color_key"? L.T("Key color") : name,
+                Children={ new TextBlock { Text=label,
                     VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center }, picker }
             });
         }
