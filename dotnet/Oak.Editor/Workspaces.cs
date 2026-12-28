@@ -380,7 +380,7 @@ internal sealed partial class Workspace
         {
             var window = panel.FloatPanel(0);
             window.UpdateLayout();
-            if ((panel != effectsPanels[2] && panel != effectsPanels[0] && panel.HasTabs) || !window.IsVisible) throw new Exception("Float effects panel");
+            if ((panel == effectsPanels[1] && panel.HasTabs) || !window.IsVisible) throw new Exception("Float effects panel");
             if (panel == effectsPanels[3])
             {
                 model.MarkLayerKey(0,false);
@@ -784,6 +784,56 @@ internal sealed partial class Workspace
                 if (pixels.Distinct().Count() < 8) throw new Exception("Blank AEP frame");
             }
         }
+        model.SetComposition("Flow",64,32,2,30,"New composition");
+        if (model.DocumentName != "Flow" || model.Width != 64 || model.HasLayer) throw new Exception("New composition selection");
+        effectsView.ShowGraph!.Invoke();
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[64,32],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":2,"source":{"solid":{"size":[64,32],"rgba":[0,255,0,255]}}}""")!.AsObject());
+        model.SendToOutput(2,false);
+        byte[] FrameAtZero(string json)
+        {
+            using var render = Editor.Player(json,model.Bindings,0);
+            var bytes = new byte[render.FrameBytes];
+            render.Render(0,1,bytes);
+            return bytes;
+        }
+        var redFrame = FrameAtZero(model.Json);
+        var pass = model.Branch(1);
+        model.SendToOutput(1,false);
+        model.SendToOutput(pass,true);
+        if (!redFrame.SequenceEqual(FrameAtZero(model.Json))) throw new Exception("Graph pass changed image");
+        model.Route(2,pass,-1,"");
+        var greenFrame = FrameAtZero(model.Json);
+        if (redFrame.SequenceEqual(greenFrame) || !FrameAtZero(model.PreviewNode(1)).SequenceEqual(redFrame))
+            throw new Exception("Graph rewire / viewer failed");
+        model.Route(0,pass,-1,"");
+        if (FrameAtZero(model.Json).Any(b=>b!=0)) throw new Exception("Unplugged branch rendered");
+        model.Route(1,pass,-1,"");
+        var mix = model.Branch(pass,"KeyMix",2);
+        model.Route(1,mix,0,"mask_in");
+        model.GraphLayout(new Dictionary<ulong,Avalonia.Point>{{mix,new(510,110)}});
+        if (!FrameAtZero(model.Json).Any(b=>b!=0)) throw new Exception("KeyMix output empty");
+        model.RemoveNodes([mix]);
+        if (Editor.Routed(Editor.Node(model.Layers,pass))) throw new Exception("Graph delete lost source");
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":9,"curves":{"x":[{"time":[0,1],"value":12}],"opacity":[{"time":[0,1],"value":0.5}]},"source":{"solid":{"size":[16,16],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        var shifted = FrameAtZero(model.PreviewNode(9));
+        model.Route(9,pass,-1,"");
+        if (!shifted.SequenceEqual(FrameAtZero(model.PreviewNode(pass)))) throw new Exception("Post-transform port");
+        var beforeCycle = model.Json;
+        try { model.Route(pass,pass,-1,""); }
+        catch (InvalidOperationException) { }
+        if (model.Json != beforeCycle) throw new Exception("Cycle committed");
+        model.Selection = model.Layers.Count-1-model.Layers.IndexOf(Editor.Node(model.Layers,pass));
+        UpdateLayout();
+        var board = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsPanels[3]).OfType<FlowCanvas>().Single();
+        board.Add("Invert",new Point(300,60));
+        if (!Editor.IsBranch(model.Selected!) || model.Selected!["effects"] == null) throw new Exception("Graph filter drop");
+        board.ArrangeNodes();
+        board.Preview(true);
+        if (effectsView.Solo == 0) throw new Exception("Solo not active");
+        effectsPanels[3].Select(0);
+        if (effectsView.Solo != 0) throw new Exception("Stale solo");
+        Console.WriteLine("FLOW_GRAPH_OK");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

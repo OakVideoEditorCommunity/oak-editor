@@ -4,27 +4,65 @@ using OakEffects;
 
 internal sealed partial class Workspace
 {
+    private sealed record GraphDrag(Workspace Owner,string Id);
+    private static readonly DataFormat<GraphDrag> GraphFormat = DataFormat.CreateInProcessFormat<GraphDrag>("oak-graph-effect");
     private EffectBrowser? effectsBrowser;
     private Panels[] effectsPanels = [];
     private static readonly string[] PanelTitles = ["Layers", "Composition", "Inspector", "Timeline"];
 
     private void InstallEffectsDock(EffectsView view)
     {
+        var flow = new FlowPanel(view);
+        var graphTab = new DockContent { Content=flow };
+        graphTab.PropertyChanged += (_,e) =>
+        {
+            if (e.Property == Control.IsVisibleProperty && !graphTab.IsVisible) flow.Board.Preview(false);
+        };
+        view.ShowGraph = () => { effectsPanels[3].FocusPanel(1); flow.Board.Focus(); };
         void DropMedia(DragEventArgs e, bool drop)
         {
+            if (e.DataTransfer.TryGetValue(GraphFormat) is { } fx && fx.Owner == this)
+            {
+                if (!ReferenceEquals(e.Source,flow.Board)) return;
+                e.DragEffects = DragDropEffects.Copy;
+                e.Handled = true;
+                if (drop) flow.Board.Add(fx.Id,e.GetPosition(flow.Board));
+                return;
+            }
+            if (e.DataTransfer.TryGetValue(SceneFormat) is { } scene && scene.Document == document &&
+                !picking && scene.Keys.Length == 1 && scene.Keys[0] != view.Model.SceneKey)
+            {
+                int index = view.Model.FindScene(scene.Keys[0]);
+                if (index < 0) return;
+                e.DragEffects = DragDropEffects.Copy;
+                e.Handled = true;
+                if (drop) Try(() => view.Model.Nest(index));
+                return;
+            }
             if (e.DataTransfer.TryGetValue(MediaFormat) is not { } data || data.Owner != this ||
                 data.Document != document || picking) return;
             e.DragEffects = DragDropEffects.Copy;
             e.Handled = true;
             if (drop) view.AttachSources(data.Sources,false,false);
         }
-        foreach (var target in new Control[] { view.PreviewPane,view.Tracks,view.LayerList })
+        foreach (var target in new Control[] { view.PreviewPane,view.Tracks,view.LayerList,flow.Board })
         {
             DragDrop.SetAllowDrop(target,true);
             DragDrop.AddDragOverHandler(target,(_,e) => DropMedia(e,false));
             DragDrop.AddDropHandler(target,(_,e) => DropMedia(e,true));
         }
-        effectsBrowser = new EffectBrowser { Selected=view.ApplyLibraryEffect };
+        effectsBrowser = new EffectBrowser { Selected=id =>
+            {
+                if (flow.Board.IsEffectivelyVisible) flow.Board.Add(id);
+                else view.ApplyLibraryEffect(id);
+            },
+            DragSource=b => WireDrag(b,() => DataTransferItem.Create(GraphFormat,new GraphDrag(this,(string)b.Tag!))) };
+        flow.Board.SearchEffects = () =>
+        {
+            effectsPanels[2].FocusPanel(1);
+            effectsBrowser.Search.Focus();
+            effectsBrowser.Search.SelectAll();
+        };
         effectsBrowser.SetCatalog(view.Catalog());
         Control[] children = [view.LayersPane,view.PreviewPane,view.InspectorPane,view.TimelinePane];
         effectsPanels = new Panels[children.Length];
@@ -38,6 +76,7 @@ internal sealed partial class Workspace
             var content = new DockContent { Content=pane, DataContext=view.Model };
             var group = effectsPanels[i] = i == 2
                 ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }))
+                : i == 3 ? new Panels((L.T(PanelTitles[i]),content),(L.T("Node graph"),graphTab))
                 : i == 0 ? new Panels((L.T(PanelTitles[i]),content),(Labels.Project,effectsBin))
                 : new Panels((L.T(PanelTitles[i]),content));
             if (i == 3) Grid.SetRow(group,3);

@@ -41,7 +41,22 @@ public sealed partial class EffectsView : UserControl, IDisposable
         cacheEpoch++;
         Request();
     }
-    async void OpenNodes(object? sender, RoutedEventArgs e)
+    internal Action? ShowGraph;
+    internal ulong Solo;
+    internal void PreviewGraph(ulong id)
+    {
+        if (Solo == id) return;
+        Solo = id;
+        cacheEpoch++;
+        UpdateHandles();
+        Request();
+    }
+    void OpenGraph(object? sender, RoutedEventArgs e)
+    {
+        if (ShowGraph != null) ShowGraph();
+        else OpenNodes(sender,e);
+    }
+    internal async void OpenNodes(object? sender, RoutedEventArgs e)
     {
         if (!vm.HasLayer)
             return;
@@ -138,7 +153,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #endif
                 int epoch = cacheEpoch;
                 uint budget = previewBudget;
-                string? json = version == loaded && epoch == loadedEpoch ? null : Handles.PreviewJson ?? vm.Json;
+                string? json = version == loaded && epoch == loadedEpoch ? null : Solo != 0 && vm.Layers.Any(l => Editor.NodeId(l!) == Solo) ? vm.PreviewNode(Solo) : Handles.PreviewJson ?? vm.Json;
                 var files = json == null ? null : vm.Bindings;
                 try
                 {
@@ -231,7 +246,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void ToggleHandles(object? sender, RoutedEventArgs args) => UpdateHandles();
     void UpdateHandles()
     {
-        var visible = HandleToggle.IsChecked == true && !Paths.IsVisible && !vm.Playing;
+        var visible = Solo == 0 && HandleToggle.IsChecked == true && !Paths.IsVisible && !vm.Playing;
         if (Handles.IsVisible == visible) return;
         Handles.IsVisible = visible;
         Handles.Refresh();
@@ -490,7 +505,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 layer["enabled"] = !(layer["enabled"]?.GetValue<bool>() ?? true);
             }));
     }
-    internal static JsonObject NewEffect(string name, Editor? editor = null)
+    internal static JsonObject NewEffect(string name, Editor? editor = null, ulong? blendPort = null)
     {
         if (editor?.Plugins.ContainsKey(name) == true)
         {
@@ -524,9 +539,9 @@ public sealed partial class EffectsView : UserControl, IDisposable
         var fx = LayerFactory.Object(LayerFactory.Fields(("type_id", "org.olivevideoeditor.Olive." + name), ("params", values)));
         if (name is "keymix" or "merge")
         {
-            if (editor == null || editor.Index < 1)
+            if (blendPort == null && (editor == null || editor.Index < 1))
                 throw new InvalidOperationException(L.T("Add a lower source layer first"));
-            fx["sources"] = new JsonObject { ["blend_in"] = editor.Layers[editor.Index - 1]!["id"]!.DeepClone() };
+            fx["sources"] = new JsonObject { ["blend_in"] = blendPort.HasValue ? JsonValue.Create(blendPort.Value) : editor!.Layers[editor.Index - 1]!["id"]!.DeepClone() };
         }
         if (name == "chromakey")
             fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));

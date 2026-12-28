@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:OakEffects" x:Class="OakEffects.FlowPanel">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <WrapPanel Margin="4">
+      <Button x:Name="Fork" Content="{DynamicResource graph.branch}"/>
+      <Button x:Name="Merge" Content="{DynamicResource motiontool.merge}"/>
+      <Button x:Name="Mix" Content="{DynamicResource motiontool.keymix}"/>
+      <Button x:Name="Send" Content="{DynamicResource graph.send}"/>
+      <ToggleButton x:Name="Solo" Content="{DynamicResource graph.solo}"/>
+      <Button x:Name="All" Content="{DynamicResource graph.all}"/>
+      <Button x:Name="ArrangeButton" Content="{DynamicResource graph.arrange}"/>
+      <Button x:Name="Fit" Content="{DynamicResource graph.fit}"/>
+      <Button x:Name="Expressions" Content="{DynamicResource effects.expressions}"/>
+    </WrapPanel>
+    <local:FlowCanvas Grid.Row="1" x:Name="Board" ClipToBounds="True" Focusable="True"/>
+    <TextBlock Grid.Row="2" Margin="8,3" TextTrimming="CharacterEllipsis" Text="{DynamicResource graph.help}"/>
+  </Grid>
+</UserControl>

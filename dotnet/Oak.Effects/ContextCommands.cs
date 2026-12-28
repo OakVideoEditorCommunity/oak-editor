@@ -93,16 +93,7 @@ public sealed partial class EffectsView
     void DeleteLayer()
     {
         if (!vm.HasLayer) return;
-        Change(() => vm.Edit(layers =>
-        {
-            int index = vm.Index;
-            var id = layers[index]!["id"]!.ToString();
-            foreach (var other in layers)
-                if (other!["parent"]?.ToString() == id) other.AsObject().Remove("parent");
-            // Do not silently retarget an adjacent track matte to the next layer.
-            if (index+1 < layers.Count) layers[index+1]!.AsObject().Remove("matte");
-            layers.RemoveAt(index);
-        }));
+        Change(() => vm.RemoveNodes([Editor.NodeId(vm.Selected!)]));
     }
 
     void ContextAction(object? sender, RoutedEventArgs e)

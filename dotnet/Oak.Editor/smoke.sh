@@ -117,7 +117,7 @@ for input in "${cases[@]}"; do
         input=extension
     fi
     limit=25
-    if [[ $input == ofx-auto ]]; then limit=60; fi
+    if [[ $input == ofx-auto || $input == effects ]]; then limit=60; fi
     if [[ $input == library-close || $input == library-live ]]; then limit=60; fi
     timeout "$limit" env LC_ALL="$language" PATH="$toolpath" DOTNET_ROOT=/nonexistent "$editor" --smoke "$input" "${extra[@]}" >artifacts/editor.log 2>&1 || { tail -30 artifacts/editor.log; exit 1; }
     grep -x "UI_LANG=${language:0:2}" artifacts/editor.log
@@ -138,7 +138,7 @@ for input in "${cases[@]}"; do
     if [[ $input == stills ]]; then grep -x STILL_TIMELINE_OK artifacts/editor.log; fi
     if [[ $input == cameras ]]; then grep -x SEQUENCE_DROP_OK artifacts/editor.log; grep -x CAMERAS_OK artifacts/editor.log; fi
     if [[ $input == captions ]]; then grep -x CAPTIONS_OK artifacts/editor.log; fi
-    if [[ $input == effects ]]; then grep -x EFFECTS_HOST_OK artifacts/editor.log; fi
+    if [[ $input == effects ]]; then grep -x FLOW_GRAPH_OK artifacts/editor.log; grep -x EFFECTS_HOST_OK artifacts/editor.log; fi
     if [[ $input == export ]]; then grep -x EXPORT_UI_OK artifacts/editor.log; fi
     if [[ $input == exchange ]]; then grep -x EXCHANGE_UI_OK artifacts/editor.log; fi
     if [[ $input == assistant ]]; then grep -x ASSISTANT_VISION_STREAM_OK artifacts/editor.log; grep -x ASSISTANT_OK artifacts/editor.log; fi

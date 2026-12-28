@@ -128,7 +128,7 @@ public sealed class TransformCanvas : Control
     {
         if (DataContext is not Editor vm || vm.Playing || !vm.HasLayer ||
             vm.Selected!["source"] is not JsonObject src || src.FirstOrDefault().Value is not JsonObject source ||
-            source["size"] is not JsonArray size || size.Count != 2 || vm.TransformRows.Length == 0) return null;
+            (source["size"] ?? (src["branch"] != null ? new JsonArray(vm.Width,vm.Height) : null)) is not JsonArray size || size.Count != 2 || vm.TransformRows.Length == 0) return null;
         var row = vm.Rows[vm.Selection];
         if (vm.LocalTime < 0 || vm.Frame/vm.Fps >= row.End) return null;
         var parent = vm.ParentMatrix();

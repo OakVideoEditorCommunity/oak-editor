@@ -90,7 +90,7 @@ public sealed class NodeBoard : Control
     }
     internal Func<string, string> EditorEffectName = L.T;
     static readonly IBrush Mint = Brush.Parse("#94DBBB"), Green = Brush.Parse("#80D8C0"), Quiet = Brush.Parse("#B9C1D1");
-    static void Wire(DrawingContext dc, Point a, Point b, IBrush ink)
+    internal static void Wire(DrawingContext dc, Point a, Point b, IBrush ink)
     {
         var path = new StreamGeometry();
         using (var g = path.Open())

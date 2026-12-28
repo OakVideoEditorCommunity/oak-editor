@@ -129,7 +129,12 @@ public sealed partial class InspectorDialog
         }
         if (effect is "merge" or "keymix" or "chromakey" or "colordifferencekey")
         {
-            var choices = vm.Layers.Take(vm.Index).Select(l => $"{l!["id"]} · {l["name"]}").ToArray();
+            var choices = vm.Layers.Take(vm.Index).SelectMany(l =>
+            {
+                var label = $"{l!["id"]} · {l["name"]}";
+                return Editor.PortId(l) == 0 ? new[] { label } :
+                    new[] { label, $"{Editor.PortId(l)} · {L.T("Node graph")} · {l["name"]}" };
+            }).ToArray();
             string[] slots = effect switch
             {
                 "merge" => ["blend_in"],

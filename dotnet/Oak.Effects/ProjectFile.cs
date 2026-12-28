@@ -148,10 +148,13 @@ public sealed partial class Editor
             Snapshot();
             sceneIds.Add(NewSceneId());
             scenes.Add((name, next, rate));
+            // Update ComboBox choices before selection so a previous AEP scene cannot be reselected.
+            Notify(nameof(SceneNames), nameof(MultipleScenes));
             SceneIndex = scenes.Count - 1;
         }
         projectChanged = true;
-        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex), nameof(DisplayName));
+        if (operation == "Settings") Notify(nameof(SceneNames));
+        Notify(nameof(SceneIndex), nameof(DisplayName));
         Committed?.Invoke();
     }
     public void ImportScenes(ProjectFile other, string? prefix = null,
@@ -223,6 +226,8 @@ public sealed partial class Editor
     {
         var item = Selected!.DeepClone().AsObject();
         item["id"] = NextId;
+        item.Remove("graph_output");
+        item.Remove("graph_position");
         item["name"] = LayerName + " copy";
         Edit(ls => ls.Insert(Index + 1, item));
     }

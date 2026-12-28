@@ -471,7 +471,7 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-              <Button x:Name="NodesButton" Click="OpenNodes" Content="{DynamicResource nodes.editor}"/>
+              <Button x:Name="NodesButton" Click="OpenGraph" Content="{DynamicResource graph.title}"/>
               <CheckBox IsVisible="{Binding !Graph}" Content="{DynamicResource effects.animated_only}" IsChecked="{Binding AnimatedOnly,Mode=TwoWay}"/>
             </StackPanel>
             <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>

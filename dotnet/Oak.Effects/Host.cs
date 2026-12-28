@@ -149,7 +149,7 @@ public sealed partial class EffectsView
     }
     internal void Deactivate()
     {
-        vm.Playing=false;
+        PreviewGraph(0); vm.Playing=false;
         HidePlane();
     }
     void Grade(object? sender,RoutedEventArgs e)

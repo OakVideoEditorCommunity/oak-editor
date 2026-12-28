@@ -15,6 +15,13 @@ public sealed record EffectGroup(string Label,LibraryEffect[] Entries,bool Expan
 public sealed partial class EffectBrowser : UserControl
 {
     LibraryEffect[] catalog = [];
+    internal Action<Button>? DragSource;
+    void PrepareDrag(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (sender is not Button button || DragSource == null) return;
+        button.Loaded -= PrepareDrag;
+        DragSource(button);
+    }
     internal Action<string>? Selected;
     public EffectBrowser()
     {
