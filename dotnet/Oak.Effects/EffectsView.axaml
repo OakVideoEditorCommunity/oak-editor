@@ -145,8 +145,8 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <Button Content="{DynamicResource effects.import_audio}" Click="AddAudio" HorizontalAlignment="Stretch"/>
-            <Button Content="{DynamicResource effects.import_media}" Click="AddMedia" HorizontalAlignment="Stretch"/>
+            <Button x:Name="ImportAudioButton" Content="{DynamicResource effects.import_audio}" Click="AddAudio" HorizontalAlignment="Stretch"/>
+            <Button x:Name="ImportMediaButton" Content="{DynamicResource effects.import_media}" Click="AddMedia" HorizontalAlignment="Stretch"/>
           </StackPanel>
         </Grid>
       </Border>

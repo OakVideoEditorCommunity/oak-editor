@@ -74,7 +74,7 @@ internal sealed partial class Workspace
         {
             var source = document.Sources.Single(f => f.Id == chosenMedia);
             SelectPage("effects");
-            if (compositor.IsVisible) effectsView!.AttachSource(source.Width <= 0, false);
+            if (compositor.IsVisible) effectsView!.AttachSources([source], false, false);
         });
         ConfigureQueue();
         foreach (var button in pageStrip.Children.OfType<ToggleButton>())
@@ -140,7 +140,7 @@ internal sealed partial class Workspace
                 },
                 LinkTimeline=()=>Try(LinkTimeline),
                 QueueWindow=()=>ShowExportQueue(),
-                SelectedFootage=()=>chosenMedia,
+                ImportFootage=(audio,relink)=>Pick(Operation.Import, audioOnly:audio, relink:relink),
                 Submit=(path,job)=>Export(0,path,ExportPreset.H264,false,null,composition:job)
             };
             try {view.Connect(document,selected??DefaultFormat);}
@@ -284,8 +284,30 @@ internal sealed partial class Workspace
         SelectPage("effects");
         if(Environment.GetEnvironmentVariable("OAK_LINKED_MEDIA") is { } file)
         {
-            document.Import(file);
-            Refresh();
+            var picker = chooseFile;
+            try
+            {
+                int layersBefore = model.Layers.Count;
+                chooseFile = _ => Task.FromResult<string?>(null);
+                effectsView.ImportMediaButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if (model.Layers.Count != layersBefore || document.Sources.Count != 0)
+                    throw new Exception("Cancelled import changed the composition");
+                chooseFile = _ => Task.FromResult<string?>(file);
+                effectsView.ImportMediaButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if (!compositor.IsVisible || model.Selected?["source"]?["media"] == null ||
+                    model.Layers.Count != layersBefore + 1 || document.Sources.Single().Path != file)
+                    throw new Exception("Direct composition import: " + status.Text);
+                effectsView.ImportAudioButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if (model.Selected?["source"]?["audio"] == null || document.Sources.Count != 1)
+                    throw new Exception("Audio import did not reuse footage: " + status.Text);
+                document.Undo();
+                document.Undo();
+                Refresh();
+                if (model.Layers.Count != layersBefore || document.Sources.Count != 1)
+                    throw new Exception("Undo composition import changed shared footage");
+                Console.WriteLine("DIRECT_MEDIA_IMPORT_OK");
+            }
+            finally { chooseFile = picker; }
             SelectPage("media");
             var asset = document.Sources.Single();
             ChooseMedia(asset);

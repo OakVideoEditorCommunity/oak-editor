@@ -1119,9 +1119,9 @@ internal sealed partial class Workspace : Oak.Views.Shell
     }
 
     /// <summary>Collect multiple source files for import.</summary>
-    private async Task<string[]?> ChooseImportFiles()
+    private async Task<string[]?> ChooseImportFiles(bool multiple = true)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = true });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = multiple });
         try
         {
             if (files.Count == 0) return null;
@@ -1134,7 +1134,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
     }
 
     /// <summary>Dispatch the requested picker operation.</summary>
-    private async void Pick(Operation op, Guid? trackId = null, bool current = false)
+    private async void Pick(Operation op, Guid? trackId = null, bool current = false, bool audioOnly = false, bool relink = false)
     {
         if (picking) return;
         picking = true;
@@ -1175,6 +1175,18 @@ internal sealed partial class Workspace : Oak.Views.Shell
                     return;
                 }
                 if (pendingCommit is { IsCompleted: false } previous) await previous;
+            }
+            if (op == Operation.Import && compositor.IsVisible && effectsView is { } view)
+            {
+                var revision = document.Revision;
+                var scene = view.Model.SceneKey;
+                var media = view.Model.MediaKey;
+                string[]? files = chooseFile == ChooseFile ? await ChooseImportFiles(!relink)
+                    : await chooseFile(op) is { } file ? [file] : null;
+                if (files is not { Length: > 0 } || document.Revision != revision ||
+                    effectsView != view || view.Model.SceneKey != scene || (relink && view.Model.MediaKey != media)) return;
+                await ImportIntoComposition(view, files, audioOnly, relink);
+                return;
             }
             if (op == Operation.Import && chooseFile == ChooseFile)
             {

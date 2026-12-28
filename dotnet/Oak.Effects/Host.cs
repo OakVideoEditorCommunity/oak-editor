@@ -37,7 +37,7 @@ public sealed partial class EffectsView
     }
     internal Action QueueWindow = null!;
     internal Func<string, CompositionExport, Task> Submit = null!;
-    internal Func<ulong?> SelectedFootage = null!;
+    internal Action<bool,bool> ImportFootage = null!;
     ProjectDocument host = null!;
     Sequence format;
     string? baseline;
@@ -139,37 +139,51 @@ public sealed partial class EffectsView
         }
         catch(Exception ex){vm.Status=ex.Message;}
     }
-    void AddMedia(object? sender,RoutedEventArgs e)=>AttachSource(false,false);
-    void AddAudio(object? sender,RoutedEventArgs e)=>AttachSource(true,false);
-    void Relink(object? sender,RoutedEventArgs e)=>AttachSource(false,true);
-    internal void AttachSource(bool audio,bool relink)=>Change(()=>{
-        if (SelectedFootage() is not ulong id || !host.Sources.Any(m=>m.Id==id))
-            throw new InvalidOperationException(L.T("Select footage on the Media page first"));
-        var item=host.Sources.Single(m=>m.Id==id);
-        audio = relink ? vm.Selected?["source"]?["audio"] != null : audio;
-        if(audio ? !item.HasAudio : item.Width<=0)throw new InvalidOperationException(L.T("Incompatible media"));
-        var key=relink ? vm.MediaKey! : Guid.NewGuid().ToString("N");
-        sources[key]=id;
-        if(relink) vm.Bind(key,item.Path);
-        else
+    void AddMedia(object? sender,RoutedEventArgs e) => ImportFootage(false,false);
+    void AddAudio(object? sender,RoutedEventArgs e) => ImportFootage(true,false);
+    void Relink(object? sender,RoutedEventArgs e) => ImportFootage(false,true);
+
+    internal void AttachSources(Footage[] items, bool audioOnly, bool relink) => Change(() =>
+    {
+        if (relink)
         {
-            var src=new JsonObject {["name"]=key};
-            if(!audio)src["size"]=new JsonArray(vm.Width,vm.Height);
-            var layer=new JsonObject {["id"]=vm.NextId,["name"]=Path.GetFileName(item.Path),
-                ["source"]=new JsonObject{[audio?"audio":"media"]=src}};
-            if(audio)layer["audio"]=new JsonObject{["gain_db"]=0,["pan"]=0,["mute"]=false};
-            vm.AddSource(layer,key,item.Path);
+            var item = items.Single();
+            bool audio = vm.Selected?["source"]?["audio"] != null;
+            if (vm.MediaKey is not { } key || (audio ? !item.HasAudio : item.Width <= 0))
+                throw new InvalidOperationException(L.T("Incompatible media"));
+            sources[key] = item.Id;
+            vm.Bind(key,item.Path);
+            return;
         }
+        if (items.Any(item => (audioOnly || item.Width <= 0) && !item.HasAudio))
+            throw new InvalidOperationException(L.T("Incompatible media"));
+        var layers = new List<JsonObject>();
+        var bindings = new Dictionary<string,string>();
+        ulong next = vm.NextId;
+        foreach (var item in items)
+        {
+            bool audio = audioOnly || item.Width <= 0;
+            var key = Guid.NewGuid().ToString("N");
+            var src = new JsonObject { ["name"] = key };
+            if (!audio) src["size"] = new JsonArray(vm.Width,vm.Height);
+            var layer = new JsonObject { ["id"] = next++, ["name"] = Path.GetFileName(item.Path),
+                ["source"] = new JsonObject { [audio ? "audio" : "media"] = src } };
+            if (item.HasAudio) layer["audio"] = new JsonObject { ["gain_db"]=0, ["pan"]=0, ["mute"]=false };
+            layers.Add(layer);
+            bindings[key] = item.Path;
+            sources[key] = item.Id;
+        }
+        vm.AddSources(layers,bindings);
     });
 }
 
 public sealed partial class Editor
 {
     internal event Action? Committed;
-    internal void AddSource(JsonObject layer,string key,string path)
+    internal void AddSources(List<JsonObject> layers, Dictionary<string,string> bindings)
     {
-        files[key]=path;
-        Add(layer);
+        foreach (var (key,path) in bindings) files[key] = path;
+        Edit(ls => { foreach (var layer in layers) ls.Add((JsonNode)layer); },0);
     }
     internal void ResolveSources(Dictionary<string,ulong> ids, Dictionary<ulong,string> media)
     {

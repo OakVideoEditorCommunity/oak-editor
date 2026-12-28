@@ -9,12 +9,29 @@ internal sealed partial class Workspace
 {
     private TaskCompletionSource? importing;
 
+    private async Task ImportIntoComposition(OakEffects.EffectsView view, string[] files, bool audioOnly, bool relink)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var paths = files.Select(Path.GetFullPath).Distinct(comparer).ToArray();
+        var known = new Dictionary<string,Footage>(comparer);
+        foreach (var source in document.Sources)
+            if (Path.IsPathFullyQualified(source.Path)) known.TryAdd(Path.GetFullPath(source.Path), source);
+        var missing = paths.Where(path => !known.ContainsKey(path)).ToArray();
+        if (missing.Length > 0)
+        {
+            var imported = await ImportFiles(missing, showSource:false);
+            if (imported.Length != missing.Length) return;
+            for (int i = 0; i < missing.Length; ++i) known[missing[i]] = imported[i];
+        }
+        view.AttachSources(paths.Select(path => known[path]).ToArray(), audioOnly, relink);
+    }
+
     // Keep the edit group on the session thread. A modal owner prevents a
     // second gesture from joining the group while we yield for paint and input.
-    private async Task ImportFiles(string[] paths, TimelineTrack? target = null, long start = 0,
-        bool tree = false, bool create = false, Folder? destination = null)
+    private async Task<Footage[]> ImportFiles(string[] paths, TimelineTrack? target = null, long start = 0,
+        bool tree = false, bool create = false, Folder? destination = null, bool showSource = true)
     {
-        if (paths.Length == 0 || importing != null) return;
+        if (paths.Length == 0 || importing != null) return [];
         bool wasPicking = picking;
         picking = true;
         importing = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -71,12 +88,13 @@ internal sealed partial class Workspace
                 count = items.Length;
             }
             RefreshInspectorEdit(RefreshScope.Project);
-            if (target == null && items.Length == 1) ShowSource(items[0]);
+            if (showSource && target == null && items.Length == 1) ShowSource(items[0]);
             status.Text = $"{Labels.Imported}   {count}";
             if (skipped > 0) status.Text += Labels.Format("avalonia.ImportSkipped", " · Skipped {0}", skipped);
             if (previous != null)
                 _ = QueueProxies(document.Sources.Where(s => !previous.Contains(s.Id) && s.Width > 0 && !s.IsStill)
                     .Select(s => s.Id).ToArray());
+            return items;
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
         catch (Exception error) { status.Text = error.Message; }
@@ -88,5 +106,6 @@ internal sealed partial class Workspace
             importing.SetResult();
             importing = null;
         }
+        return [];
     }
 }

@@ -285,6 +285,9 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     if (vm.HasLayer)
                         Change(vm.Duplicate);
                     break;
+                case Key.I:
+                    ImportFootage(false,false);
+                    break;
                 case Key.O:
                     ProjectAction(new MenuItem { Tag="Import" },e);
                     break;
