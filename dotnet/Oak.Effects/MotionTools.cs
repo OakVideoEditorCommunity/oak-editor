@@ -10,6 +10,21 @@ public sealed partial class Editor
     internal readonly HashSet<(string Id, double Time)> Marked = [];
     readonly List<(string Id, double Offset, JsonNode Key)> clipboard = [];
     internal static double Scalar(JsonNode? n) => n == null ? 0 : double.Parse(n.ToString(), CultureInfo.InvariantCulture);
+    internal void MarkLayerKey(double time, bool extend)
+    {
+        if (!extend) Marked.Clear();
+        foreach (var spec in Specs)
+        {
+            if (Selected?["expressions"]?[spec.Id] != null || Track(spec.Id) is not { } keys) continue;
+            foreach (var key in keys)
+            {
+                double local = Seconds(key!["time"]!);
+                if (Math.Abs(local + Rows[Selection].Start - time) < 1e-8) Marked.Add((spec.Id,local));
+            }
+        }
+        TimelineChanged?.Invoke();
+    }
+
     internal void MarkAll()
     {
         Marked.Clear();
@@ -112,6 +127,7 @@ public sealed partial class Editor
                 }
                 foreach (var key in moving)
                     Put(keys, key, false);
+                if (keys.Count == 0) ls[Index]!["curves"]!.AsObject().Remove(group.Key);
             }
         });
         Marked.UnionWith(updated);

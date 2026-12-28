@@ -573,7 +573,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         menu.Items.Clear();
         commandItems.Clear();
         var layout = new Oak.Views.EditorMenu();
-        var heads = layout.Items.OfType<MenuItem>().ToArray();
+        var heads = layout.Items.OfType<MenuItem>().TakeWhile(h => h != layout.MediaCommands).ToArray();
         layout.Items.Clear();
         var file = layout.FileMenu;
         file.Header = Labels.FileMenu;
@@ -684,6 +684,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             BindCommand("feedback",ConfigureItem(layout.Feedback,Labels.Translate("menu.help.feedback","Send Feedback…"),()=>OpenWeb(AboutFeedbackUrl)));
             BindCommand("about",ConfigureItem(layout.About,Labels.About,ShowAbout));
             ExtendMenu(file, edit, sequence, playback, viewMenu, windowMenu, toolsMenu);
+            PrepareWorkspaceMenus(layout,heads);
         }
     }
 

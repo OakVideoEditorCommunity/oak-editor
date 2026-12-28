@@ -36,4 +36,45 @@
     <MenuItem x:Name="Feedback"/>
     <MenuItem x:Name="About"/>
   </MenuItem>
+  <MenuItem x:Name="MediaCommands" Header="{DynamicResource effects.media}"/>
+  <MenuItem x:Name="CompositionCommands" Header="{DynamicResource effects.composition}">
+    <MenuItem Header="{DynamicResource effects.new_composition}" Tag="New composition"/>
+    <MenuItem Header="{DynamicResource effects.import_compositions}" Tag="Import"/>
+    <MenuItem Header="{DynamicResource effects.composition_settings}" Tag="Settings"/>
+    <Separator/>
+    <MenuItem Header="{DynamicResource effects.play_pause_space}" Tag="Play"/>
+    <MenuItem Header="{DynamicResource effects.link_clip}" Tag="Link"/>
+    <MenuItem Header="{DynamicResource effects.export_mp4}" Tag="Export"/>
+  </MenuItem>
+  <MenuItem x:Name="LayerCommands" Header="{DynamicResource effects.layers}">
+    <MenuItem Header="{DynamicResource effects.text}" Tag="Text"/>
+    <MenuItem Header="{DynamicResource effects.vector}" Tag="Vector"/>
+    <MenuItem Header="{DynamicResource effects.import_media}" Tag="Media"/>
+    <MenuItem Header="{DynamicResource effects.import_audio}" Tag="Audio"/>
+    <Separator/>
+    <MenuItem Header="{DynamicResource effects.layer_properties_label}" Tag="Properties"/>
+    <MenuItem Header="{DynamicResource effects.toggle_visibility}" Tag="Visible"/>
+    <MenuItem Header="{DynamicResource effects.duplicate}" Tag="Duplicate"/>
+    <MenuItem Header="{DynamicResource effects.up}" Tag="Up"/>
+    <MenuItem Header="{DynamicResource effects.down}" Tag="Down"/>
+    <Separator/>
+    <MenuItem Header="{DynamicResource effects.align_x}" Tag="CenterX"/>
+    <MenuItem Header="{DynamicResource effects.align_y}" Tag="CenterY"/>
+    <Separator/>
+    <MenuItem Header="{DynamicResource effects.delete_layer}" Tag="Delete"/>
+  </MenuItem>
+  <MenuItem x:Name="EffectCommands"  Header="{DynamicResource effects.effects}"/>
+  <MenuItem x:Name="KeyCommands" Header="{DynamicResource effects.timeline}">
+    <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key"/>
+    <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous"/>
+    <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next"/>
+    <Separator/>
+    <MenuItem Header="{DynamicResource mg.all}" Tag="all"/>
+    <MenuItem Header="{DynamicResource mg.copy}" Tag="copy"/>
+    <MenuItem Header="{DynamicResource mg.paste}" Tag="paste"/>
+    <MenuItem Header="{DynamicResource mg.ease}" Tag="ease"/>
+    <MenuItem Header="{DynamicResource mg.remove}" Tag="remove"/>
+  </MenuItem>
+  <MenuItem x:Name="EffectsWindows"/>
+  <MenuItem x:Name="DeliverCommands" Header="{DynamicResource ws.deliver}"/>
 </Menu>

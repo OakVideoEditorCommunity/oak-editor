@@ -19,7 +19,7 @@
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
-  <Grid RowDefinitions="44,*,264,24" RowSpacing="2">
+  <Grid x:Name="DockRoot" RowDefinitions="44,*,6,264,24">
     <!-- Project commands -->
     <Border Classes="panel bar">
       <Grid ColumnDefinitions="Auto,*,Auto">
@@ -71,9 +71,11 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="218,*,330" ColumnSpacing="2">
+    <Grid Grid.Row="1" x:Name="DockTop" ColumnDefinitions="218,6,*,6,330">
+      <GridSplitter x:Name="LayerDivider" Grid.Column="1" ResizeDirection="Columns"/>
+      <GridSplitter x:Name="InspectorDivider" Grid.Column="3" ResizeDirection="Columns"/>
       <!-- Layer stack, topmost first -->
-      <Border Classes="panel">
+      <Border x:Name="LayersPane" Classes="panel">
         <Grid RowDefinitions="34,Auto,*,Auto">
           <Border Classes="bar">
             <Grid ColumnDefinitions="*,Auto">
@@ -84,8 +86,27 @@
           <ComboBox Grid.Row="1" Margin="12,10,12,0" HorizontalAlignment="Stretch"
                     IsVisible="{Binding MultipleScenes}" ItemsSource="{Binding SceneNames}"
                     SelectedIndex="{Binding SceneIndex, Mode=TwoWay}"/>
-          <ListBox Grid.Row="2" Margin="3,4" Background="Transparent" ItemsSource="{Binding Rows}"
+          <ListBox x:Name="LayerList" Grid.Row="2" Margin="3,4" Background="Transparent" ItemsSource="{Binding Rows}"
                    SelectedIndex="{Binding Selection, Mode=TwoWay}">
+            <ListBox.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="{DynamicResource effects.text}" Tag="Text" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.vector}" Tag="Vector" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.import_media}" Tag="Media" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.add_effect}" Tag="Effects"/>
+                <MenuItem Header="{DynamicResource effects.layer_properties_label}" Tag="Properties" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.toggle_visibility}" Tag="Visible" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.duplicate}" Tag="Duplicate" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.up}" Tag="Up" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.down}" Tag="Down" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.align_x}" Tag="CenterX" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.align_y}" Tag="CenterY" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.delete_layer}" Tag="Delete" Click="ContextAction"/>
+              </ContextMenu>
+            </ListBox.ContextMenu>
             <ListBox.Styles>
               <Style Selector="ListBoxItem">
                 <Setter Property="Padding" Value="8,4"/>
@@ -152,7 +173,7 @@
       </Border>
 
       <!-- Composition viewer -->
-      <Grid Grid.Column="1" RowDefinitions="34,*,40" Background="#101010">
+      <Grid x:Name="PreviewPane" Grid.Column="2" RowDefinitions="34,*,40" Background="#101010">
         <Border Classes="panel bar">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -208,7 +229,7 @@
       </Grid>
 
       <!-- Inspector -->
-      <Border Classes="panel" Grid.Column="2" x:Name="InspectorPane">
+      <Border Classes="panel" Grid.Column="4" x:Name="InspectorPane">
         <Grid RowDefinitions="34,*">
           <Border Classes="bar">
             <Grid ColumnDefinitions="*,Auto">
@@ -301,7 +322,7 @@
               <Border Height="1" Background="{StaticResource LineBrush}"/>
               <TextBlock Classes="section" Text="{DynamicResource effects.effects}"/>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding EffectNames}"
+                <ComboBox x:Name="EffectChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding EffectNames}"
                           SelectedIndex="{Binding EffectIndex,Mode=TwoWay}"/>
                 <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
               </Grid>
@@ -341,7 +362,8 @@
     </Grid>
 
     <!-- Timeline -->
-    <Border Classes="panel" Grid.Row="2">
+    <GridSplitter x:Name="TimelineDivider" Grid.Row="2" ResizeDirection="Rows"/>
+    <Border x:Name="TimelinePane" Classes="panel" Grid.Row="3">
       <Grid RowDefinitions="40,*">
         <Border Classes="bar">
           <Grid ColumnDefinitions="Auto,*,Auto">
@@ -352,6 +374,7 @@
               <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
                        Tag="{Binding SelectedChannel}" KeyDown="ValueKey" x:Name="LaneValue"/>
               <Button x:Name="LaneSet" Content="{DynamicResource effects.set}" Tag="{Binding SelectedChannel}" Click="SetLane"/>
+              <Button x:Name="DeleteKeys" Content="−" Click="RemoveKeys" ToolTip.Tip="{DynamicResource mg.remove}"/>
               <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
               <Button Content="›" Click="NextKey" ToolTip.Tip="{DynamicResource effects.next_key}"/>
               <Button Content="{Binding ModeName}" IsEnabled="{Binding OnKey}" Click="CycleMode" ToolTip.Tip="{DynamicResource effects.cycle_linear_hold_and_b_zier}"/>
@@ -402,13 +425,57 @@
             <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
-        <local:CurveView Grid.Row="1" ClipToBounds="True" x:Name="Curves" IsVisible="{Binding Graph}"/>
+        <local:CurveView Grid.Row="1" ClipToBounds="True" x:Name="Curves" Focusable="True" IsVisible="{Binding Graph}">
+          <local:CurveView.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource mg.all}" Tag="all" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.copy}" Tag="copy" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.paste}" Tag="paste" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.ease}" Tag="ease" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.remove}" Tag="remove" Click="ContextAction"/>
+            </ContextMenu>
+          </local:CurveView.ContextMenu>
+        </local:CurveView>
         <ScrollViewer IsVisible="{Binding !Graph}" x:Name="TrackScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-          <local:Timeline ToolTip.Tip="{DynamicResource effects.drag_a_diamond_to_retime_keys_a_bar_edge_to_trim_or_shift_drag_the_bar_to_move_a_layer}" x:Name="Tracks" ClipToBounds="True"/>
+          <local:Timeline Focusable="True" ToolTip.Tip="{DynamicResource effects.drag_a_diamond_to_retime_keys_a_bar_edge_to_trim_or_shift_drag_the_bar_to_move_a_layer}" x:Name="Tracks" ClipToBounds="True">
+            <local:Timeline.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource mg.all}" Tag="all" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.copy}" Tag="copy" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.paste}" Tag="paste" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.ease}" Tag="ease" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource mg.remove}" Tag="remove" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.text}" Tag="Text" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.vector}" Tag="Vector" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.import_media}" Tag="Media" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.add_effect}" Tag="Effects"/>
+                <MenuItem Header="{DynamicResource effects.layer_properties_label}" Tag="Properties" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.toggle_visibility}" Tag="Visible" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.duplicate}" Tag="Duplicate" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.up}" Tag="Up" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.down}" Tag="Down" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.align_x}" Tag="CenterX" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource effects.align_y}" Tag="CenterY" Click="ContextAction"/>
+                <Separator/>
+                <MenuItem Header="{DynamicResource effects.delete_layer}" Tag="Delete" Click="ContextAction"/>
+              </ContextMenu>
+            </local:Timeline.ContextMenu>
+          </local:Timeline>
         </ScrollViewer>
       </Grid>
     </Border>
-    <Border Grid.Row="3" Classes="panel" Padding="14,0">
+    <Border Grid.Row="4" Classes="panel" Padding="14,0">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
           <Button Classes="flat" Content="{DynamicResource display.title}" Padding="6,0" MinHeight="20" FontSize="11">

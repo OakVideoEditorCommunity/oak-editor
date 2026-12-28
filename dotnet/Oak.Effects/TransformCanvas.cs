@@ -10,6 +10,25 @@ namespace OakEffects;
 
 public sealed partial class Editor
 {
+    JsonNode? measuredText;
+    int measuredFrame;
+    Rect ink;
+
+    internal Rect TextInk()
+    {
+        var text = Selected!["source"]!["text"]!;
+        int frame = text["animator"] == null ? -1 : Frame;
+        if (measuredText != text || measuredFrame != frame)
+        {
+            var (n,d) = Time(Frame/Fps);
+            var bounds = sampling!.TextBounds(Index,n,d);
+            ink = new Rect(bounds.X,bounds.Y,bounds.Width,bounds.Height);
+            measuredText = text;
+            measuredFrame = frame;
+        }
+        return ink;
+    }
+
     internal Matrix ParentMatrix()
     {
         if (Selected?["parent"] is not { } parent) return Matrix.Identity;
@@ -43,7 +62,7 @@ public sealed class TransformCanvas : Control
 {
     internal event Action? Changed;
     Editor Vm => (Editor)DataContext!;
-    sealed record Pose(int W,int H,Point Position,Point Anchor,double Sx,double Sy,double Angle,Matrix Parent)
+    sealed record Pose(int W,int H,Point Position,Point Anchor,double Sx,double Sy,double Angle,Matrix Parent,Point Offset)
     {
         public Point[] Points()
         {
@@ -51,7 +70,7 @@ public sealed class TransformCanvas : Control
             var handles = new EffectHandles("transform",W,H,new Dictionary<string,string>
             {
                 ["pos_in"]=Pair(Position.X-W/2d,Position.Y-H/2d),
-                ["anchor_in"]=Pair(Anchor.X-W/2d,Anchor.Y-H/2d),
+                ["anchor_in"]=Pair(Anchor.X-Offset.X-W/2d,Anchor.Y-Offset.Y-H/2d),
                 ["scale_in"]=Pair(Sx,Sy), ["uniform_scale_in"]="false",
                 ["rot_in"]=Angle.ToString("R",CultureInfo.InvariantCulture)
             },(W,H));
@@ -84,7 +103,7 @@ public sealed class TransformCanvas : Control
                 dy = Sy*factor;
             }
             // Keep the opposite corner (or opposite edge midpoint) fixed.
-            var shift = Rotate(new((Anchor.X-W*(1-x)/2d)*dx,(Anchor.Y-H*(1-y)/2d)*dy));
+            var shift = Rotate(new((Anchor.X-Offset.X-W*(1-x)/2d)*dx,(Anchor.Y-Offset.Y-H*(1-y)/2d)*dy));
             return this with { Position=Position+shift, Sx=Sx+dx, Sy=Sy+dy };
         }
         public Dictionary<string,double> Changes(Pose next)
@@ -119,9 +138,15 @@ public sealed class TransformCanvas : Control
             var c = vm.TransformRows.Single(c => c.Spec.Id == id);
             return c.Initial/c.Spec.Factor;
         }
-        return new(int.Parse(size[0]!.ToString()),int.Parse(size[1]!.ToString()),
+        var rect = new Rect(0,0,int.Parse(size[0]!.ToString()),int.Parse(size[1]!.ToString()));
+        if (vm.IsText)
+        {
+            try { rect = vm.TextInk(); }
+            catch (System.IO.InvalidDataException) { /* Older Quercus versions only expose the layout box. */ }
+        }
+        return new((int)rect.Width,(int)rect.Height,
             new(Value("x"),Value("y")),new(Value("anchor_x"),Value("anchor_y")),
-            Value("scale_x"),Value("scale_y"),Value("rotation"),parent);
+            Value("scale_x"),Value("scale_y"),Value("rotation"),parent,rect.Position);
     }
 
     bool Writable(Dictionary<string,double> values)
@@ -218,7 +243,7 @@ public sealed class TransformCanvas : Control
         if (index<0)
         {
             var local=pose.Rotate((pose.Parent*View).Invert().Transform(point)-pose.Position,-1);
-            if (!new Rect(0,0,pose.W,pose.H).Contains(pose.Anchor+new Point(local.X/pose.Sx,local.Y/pose.Sy))) return;
+            if (!new Rect(pose.Offset,new Size(pose.W,pose.H)).Contains(pose.Anchor+new Point(local.X/pose.Sx,local.Y/pose.Sy))) return;
             index=8;
         }
         Begin(index,point);

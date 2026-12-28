@@ -55,11 +55,13 @@ public sealed partial class CurveView : Control
     long version;
     int selection, channel;
     double start, low, high, span;
-    const double Left = 85, Top = 36;
-    double W => Math.Max(1, Bounds.Width - Left - 26);
+    internal TimeViewport Viewport { get; set; } = new();
+    internal bool Dragging => drag != null;
+    internal const double Left = 85, Top = 36;
+    internal double W => Math.Max(1, Bounds.Width - Left - 26);
     double H => Math.Max(1, Bounds.Height - Top - 28);
-    Point Map(double time, double v) => new(Left + time * W / span, Top + (high - v) * H / (high - low));
-    double TimeAt(Point p) => Math.Clamp((p.X - Left) / W, 0, 1) * span;
+    Point Map(double time, double v) => new(Left + Viewport.At(time/span)*W, Top + (high - v) * H / (high - low));
+    double TimeAt(Point p) => Math.Clamp(Viewport.Time((p.X-Left)/W), 0, 1) * span;
     double ValueAt(Point p) => high - (p.Y - Top) / H * (high - low);
     static readonly IBrush Accent = Brush.Parse("#94DBBB"), Muted = Brush.Parse("#ACAFB6"), Pink = Brush.Parse("#FF8597");
     static readonly Pen Grid = new(Brush.Parse("#34363B"));
@@ -115,14 +117,15 @@ public sealed partial class CurveView : Control
         for (int i = 0; i <= 4; i++)
         {
             double v = low + (high - low) * i / 4;
-            var p = Map(0, v);
+            var p = Map(Viewport.Start*span, v);
             dc.DrawLine(Grid, p, Map(span, v));
             Text($"{v * c.Spec.Factor:0.###}", 14, p.Y - 8, Muted);
         }
+        using var clip = dc.PushClip(new Rect(Left-6,0,W+32,Bounds.Height));
         int steps = Math.Clamp((int)(W / 100), 2, 12);
         for (int i = 0; i <= steps; i++)
         {
-            var t = span * i / steps;
+            var t = span * Viewport.Time((double)i/steps);
             var p = Map(t, high);
             dc.DrawLine(Grid, p, Map(t, low));
             Text($"{t:0.##}s", p.X - 10, 9, Muted);
@@ -184,9 +187,11 @@ public sealed partial class CurveView : Control
     Point cursor;
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (DataContext is not Editor vm || !vm.HasLayer || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (DataContext is not Editor vm || !vm.HasLayer)
             return;
+        Focus();
         vm.Playing = false;
+        vm.Marked.Clear();
         cursor = e.GetPosition(this);
         drag = hits.LastOrDefault(h => ((Vector)(h.P - cursor)).Length < 9);
         if (drag == null)
@@ -195,6 +200,13 @@ public sealed partial class CurveView : Control
                 vm.Frame = (int)Math.Round(TimeAt(cursor) * vm.Fps);
             return;
         }
+        if (vm.KeysOf(vm.ActiveId) is { } keys)
+        {
+            double local = Editor.Seconds(keys[drag.Index]!["time"]!);
+            vm.Marked.Add((vm.ActiveId,local));
+            vm.Frame = (int)Math.Round((start+local)*vm.Fps);
+        }
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { drag=null; return; }
         version = vm.Version;
         selection = vm.Selection;
         channel = vm.ChannelIndex;

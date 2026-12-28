@@ -31,12 +31,12 @@ public sealed partial class CurveView
             cached = default;
         }
     }
-    (long Version, int Selection, string Track, int Samples) cached;
+    (long Version, int Selection, string Track, int Samples, double Start, double Zoom) cached;
     readonly List<(double Time, double? Speed)> velocities = [];
     void DrawSpeed(DrawingContext dc, Editor vm, JsonArray keys, Action<string, double, double, IBrush> text)
     {
         int steps = Math.Clamp((int)W / 3, 64, 512);
-        var stamp = (vm.Version, vm.Selection, vm.ActiveId, steps);
+        var stamp = (vm.Version, vm.Selection, vm.ActiveId, steps, Viewport.Start, Viewport.Zoom);
         if (cached != stamp)
         {
             velocities.Clear();
@@ -46,7 +46,7 @@ public sealed partial class CurveView
             using var scene = Composition.Load(System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString()));
             for (int i = 0; i < steps; i++)
             {
-                double t = i * span / steps;
+                double t = Viewport.Time((double)i/steps)*span;
                 var (n, d) = Editor.Time(t);
                 var v = JsonNode.Parse(scene.Velocities(n, d))![0]![vm.ActiveId]?.GetValue<double>();
                 velocities.Add((t, v));
@@ -61,10 +61,11 @@ public sealed partial class CurveView
         for (int i = 0; i < 5; i++)
         {
             double v = low + (high - low) * i / 4;
-            var p = Map(0, v);
+            var p = Map(Viewport.Start*span, v);
             dc.DrawLine(Grid, p, Map(span, v));
             text($"{v * vm.SelectedChannel.Spec.Factor:0.##}/s", 4, p.Y - 8, Muted);
         }
+        using var clip = dc.PushClip(new Rect(Left-6,0,W+32,Bounds.Height));
         text(L.T("Drag a white handle to edit velocity"), Left, 6, Accent);
         Point? prev = null;
         var pen = new Pen(Accent, 2);

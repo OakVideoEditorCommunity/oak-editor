@@ -221,9 +221,24 @@ public sealed partial class Editor
         if (!IsText)
             return;
         var text = l["source"]!["text"]!;
+        var points = double.Parse(FontSizeText, CultureInfo.InvariantCulture);
+        bool reflow = text["text"]!.ToString() != Caption || (text["font"]?.ToString() ?? "") != (Family ?? "") ||
+            double.Parse(text["points"]!.ToString(), CultureInfo.InvariantCulture) != points;
         text["text"] = Caption;
         text["font"] = Family ?? "";
-        text["points"] = double.Parse(FontSizeText, CultureInfo.InvariantCulture);
+        text["points"] = points;
+        if (reflow && text["animator"] == null && text["spacing"]?.GetValue<double>() is null or 0 &&
+            text["leading"]?.GetValue<double>() is null or 1.2)
+        {
+            // Keep existing documents intact until the user actually changes typography.
+            using var layout = Composition.Load(Encoding.UTF8.GetBytes(new JsonObject
+            {
+                ["version"] = 1, ["root"] = ls.Parent!.DeepClone()
+            }.ToJsonString()));
+            var bounds = layout.TextBounds(Index,0,1);
+            int pad = (int)Math.Ceiling(points / 3);
+            text["size"] = new JsonArray(checked(bounds.LayoutWidth + pad),checked(bounds.LayoutHeight + pad));
+        }
         var rgba = Convert.FromHexString(Hex.Trim().TrimStart('#'));
         if (rgba.Length is not (3 or 4))
             throw new FormatException(L.T("Use #RRGGBB or #RRGGBBAA"));

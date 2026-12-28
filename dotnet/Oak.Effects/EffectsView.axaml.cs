@@ -67,6 +67,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
         DataContext = vm = editor;
         if (Design.IsDesignMode)
             return;
+        WireLayerSelection();
+        WireTimelineNavigation();
         Handles.Changed += () => { cacheEpoch++; Request(); };
         Paths.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateHandles(); };
         Handles.SizeChanged += (_, _) => { if (UsePlane) Request(); };
@@ -274,6 +276,21 @@ public sealed partial class EffectsView : UserControl, IDisposable
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        HandleEffectsKey(e);
+    }
+
+    internal void AttachFloating(Window window)
+    {
+        window.Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://oak-editor/"))
+        {
+            Source = new Uri("avares://oak-editor/Effects/EffectsStyles.axaml")
+        });
+        window.KeyDown += (_, e) => HandleEffectsKey(e);
+        window.AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
+    }
+
+    void HandleEffectsKey(KeyEventArgs e)
+    {
         if (e.Key == Key.S && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
             e.Handled = true;
@@ -332,9 +349,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Delete && vm.Marked.Count > 0)
+        if (e.Key is Key.Delete or Key.Back && vm.HasLayer)
         {
-            Change(() => vm.Batch("remove"));
+            var target = e.Source as Visual;
+            bool layerList = target == LayerList || target?.GetVisualAncestors().Contains(LayerList) == true;
+            if (layerList || target == Tracks && Tracks.LayerSelected && vm.Marked.Count == 0) DeleteLayer();
+            else if (vm.Marked.Count > 0 || vm.OnKey) RemoveKeys(this,e);
+            else if (target == Handles) DeleteLayer();
             e.Handled = true;
             return;
         }
@@ -351,12 +372,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     _ => 5
                 };
             Tracks.Reveal(vm);
-            e.Handled = true;
-            return;
-        }
-        if (e.Key == Key.Delete && vm.OnKey)
-        {
-            Keyframe(this, e);
             e.Handled = true;
             return;
         }
@@ -418,7 +433,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void Redo(object? s, RoutedEventArgs e) => HostHistory(true);
     void AddText(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Title(vm.NextId, vm.Width, vm.Height)));
     void AddVector(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Shape(vm.NextId, vm.Width, vm.Height)));
-    void Delete(object? s, RoutedEventArgs e) => Change(() => vm.Edit(ls => ls.RemoveAt(vm.Index)));
+    void Delete(object? s, RoutedEventArgs e) => DeleteLayer();
     void SliderReleased(object? sender, PointerReleasedEventArgs e)
     {
         var slider = (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Slider>().FirstOrDefault();
@@ -434,6 +449,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         vm.ChangeChannel(c, false);
     });
     void ApplyText(object? s, RoutedEventArgs e) => Change(vm.ApplyText);
+    internal void RemoveKeys(object? sender, RoutedEventArgs e) => Change(() => vm.Batch("remove"));
     void Keyframe(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel(vm.Channels.ElementAt(vm.ChannelIndex), true));
     void NextKey(object? s, RoutedEventArgs e) => vm.JumpKey(1);
     void PrevKey(object? s, RoutedEventArgs e) => vm.JumpKey(-1);

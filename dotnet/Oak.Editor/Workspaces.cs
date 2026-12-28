@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Input;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
@@ -167,10 +168,14 @@ internal sealed partial class Workspace
             catch {view.Dispose();throw;}
             view.Model.PropertyChanged += (_, e) =>
             {
+                if (e.PropertyName == nameof(Editor.HasLayer) && workspaceMenu != null)
+                    workspaceMenu.EffectCommands.IsEnabled = view.Model.HasLayer;
                 if (compositor.IsVisible && e.PropertyName == nameof(Editor.Status))
                     status.Text = view.Model.Status;
             };
             compositor.Content=effectsView=view;
+            InstallEffectsDock(view);
+            view.RevealInspector = () => effectsPanels[2].Select(0);
         }
         if(!fx) effectsView?.Deactivate();
         if (!fx && compositionChanged)
@@ -183,6 +188,8 @@ internal sealed partial class Workspace
         Delivery.IsVisible = id == "deliver";
         if (!Delivery.IsVisible) ExportSlot.Content = null;
         compositor.IsVisible=fx;
+        foreach (var panel in effectsPanels) panel.ShowFloating(fx);
+        SwitchMenus(id);
         if(fx)
         {
             effectsView!.ShowPage(false);
@@ -228,7 +235,10 @@ internal sealed partial class Workspace
             throw new Exception("Sequence properties");
         properties.Close();
         SelectPage("media");
+        if (!menu.Items.Contains(workspaceMenu!.MediaCommands)) throw new Exception("Media commands");
         SelectPage("effects");
+        if (!menu.Items.Contains(workspaceMenu.LayerCommands) || menu.Items.Contains(workspaceMenu.SequenceMenu))
+            throw new Exception("Composition commands");
         var tools=new Oak.Application.AutonomousTools(document,seq,false,true);
         var denied=new Oak.Application.AutonomousTools(document,seq,false,false);
         if(denied.OpenAITools().ToJsonString().Contains("composition_list"))throw new Exception("Grant bypass");
@@ -252,6 +262,18 @@ internal sealed partial class Workspace
         UpdateLayout();
         var handles = effectsView.Handles;
         double Property(string id) => model.TransformRows.Single(c => c.Spec.Id == id).Initial;
+        model.Caption = "大学生挑战使用openKylin的一周";
+        model.ApplyText();
+        var line = model.TextInk();
+        model.Caption = "Oak";
+        model.ApplyText();
+        var shortLine = model.TextInk();
+        model.Caption = "Oak\n字幕";
+        model.ApplyText();
+        var ink = model.TextInk();
+        if (line.Width <= shortLine.Width || ink.Height <= shortLine.Height || ink.Height >= model.Height/2)
+            throw new Exception($"Text ink extents: {line}, {shortLine}, {ink}");
+        Console.WriteLine($"TEXT_BOUNDS_OK {line} {shortLine} {ink}");
         var previous = document.EffectsSnapshot;
         handles.Begin(8,new(50,50));
         handles.MoveTo(new(95,85),false);
@@ -263,7 +285,7 @@ internal sealed partial class Workspace
         if (Property("x") <= 64 || Property("y") <= 45) throw new Exception("Transform move");
         effectsView.CenterHorizontal.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         effectsView.CenterVertical.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        if (Math.Abs(Property("x")-64) > .001 || Math.Abs(Property("y")-90) > .001) throw new Exception("Layer alignment");
+        if (Math.Abs(Property("x")+ink.Center.X-320) > .001 || Math.Abs(Property("y")+ink.Center.Y-180) > .001) throw new Exception("Layer alignment");
         foreach (int index in new[] { 4,9,10 })
         {
             var original = document.EffectsSnapshot;
@@ -276,6 +298,99 @@ internal sealed partial class Workspace
             if (document.EffectsSnapshot != original) throw new Exception("Handle undo");
         }
         Console.WriteLine("TRANSFORM_HANDLES_OK");
+        var keyed = document.EffectsSnapshot;
+        model.MarkLayerKey(0,false);
+        effectsView.Tracks.Focus();
+        SendKey(effectsView.Tracks,Avalonia.Input.Key.Delete,Avalonia.Input.KeyModifiers.None);
+        if (model.KeysOf("x") != null || model.KeysOf("y") != null) throw new Exception("Delete layer keys: "+model.Status);
+        document.Undo();
+        effectsView.Synchronize();
+        if (document.EffectsSnapshot != keyed) throw new Exception("Undo key deletion");
+        model.ChannelIndex=0;
+        effectsView.DeleteKeys.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (model.KeysOf("x") != null || model.KeysOf("y") == null) throw new Exception("Delete channel key");
+        document.Undo();
+        effectsView.Synchronize();
+        Console.WriteLine("KEY_DELETE_OK");
+        var baseline = document.EffectsSnapshot;
+        foreach (var panel in effectsPanels)
+        {
+            var window = panel.FloatPanel(0);
+            window.UpdateLayout();
+            if (panel.HasTabs || !window.IsVisible) throw new Exception("Float effects panel");
+            if (panel == effectsPanels[3])
+            {
+                model.MarkLayerKey(0,false);
+                SendKey(effectsView.Tracks,Avalonia.Input.Key.Delete,Avalonia.Input.KeyModifiers.None);
+                if (model.KeysOf("x") != null) throw new Exception("Floating key deletion");
+                document.Undo();
+                effectsView.Synchronize();
+            }
+            window.Close();
+            UpdateLayout();
+            if (!panel.HasTabs) throw new Exception("Redock effects panel");
+        }
+        effectsPanels[0].MovePanel(0,effectsPanels[2],0);
+        effectsPanels[0].ResetGroups();
+        if (effectsPanels.Any(panel => !panel.HasTabs)) throw new Exception("Reset effects dock");
+        Console.WriteLine("EFFECTS_DOCK_OK");
+        foreach (var target in new Control[] { effectsView.LayerList, effectsView.Tracks })
+        {
+            var remove = target.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Tag,"Delete"));
+            remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            if (model.Layers.Count != 1) throw new Exception("Layer context deletion");
+            document.Undo();
+            effectsView.Synchronize();
+        }
+        SendKey(effectsView.LayerList,Avalonia.Input.Key.Delete,Avalonia.Input.KeyModifiers.None);
+        if (model.Layers.Count != 1) throw new Exception("Layer keyboard deletion");
+        document.Undo();
+        effectsView.Synchronize();
+        if (document.EffectsSnapshot != baseline) throw new Exception("Undo layer deletion");
+        effectsView.RunCommand("Delete");
+        effectsView.RunCommand("Delete");
+        if (!model.Empty) throw new Exception("Cannot delete final layer: "+model.Status);
+        document.Undo();
+        document.Undo();
+        effectsView.Synchronize();
+        if (document.EffectsSnapshot != baseline) throw new Exception("Undo final layer");
+        Console.WriteLine("LAYER_DELETE_OK");
+        foreach (var effects in new[] { workspaceMenu.EffectCommands,
+            effectsView.LayerList.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Tag,"Effects")),
+            effectsView.Tracks.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Tag,"Effects")) })
+        {
+            var choices=effects.Items.OfType<MenuItem>().SelectMany(group => group.Items.OfType<MenuItem>()).ToArray();
+            if (choices.Length != model.Effects.Length) throw new Exception("Missing effect choices");
+            choices.Single(item => Equals(item.Tag,"Blur")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            if (model.Stack.Count != 1) throw new Exception("Menu effect: "+model.Status);
+            document.Undo();
+            effectsView.Synchronize();
+        }
+        Console.WriteLine("EFFECT_MENU_OK");
+        var scrollTracks = effectsView.Tracks;
+        scrollTracks.SetExpanded(model,true);
+        UpdateLayout();
+        using (var mouse = new Pointer(449,PointerType.Mouse,true))
+        {
+            var point = scrollTracks.TranslatePoint(new Point(Timeline.Left + scrollTracks.VisibleWidth/2,10),this)!.Value;
+            void Wheel(int steps, KeyModifiers keys) => scrollTracks.RaiseEvent(new PointerWheelEventArgs(
+                scrollTracks,mouse,this,point,0,new(),keys,new Vector(0,steps)));
+            var view = scrollTracks.Viewport;
+            Wheel(2,KeyModifiers.Alt);
+            if (view.Zoom <= 1 || Math.Abs(view.Time(.5)-.5) > .001) throw new Exception("Effects zoom anchor");
+            double start = view.Start;
+            Wheel(-1,KeyModifiers.None);
+            if (view.Start <= start) throw new Exception("Effects horizontal scroll");
+            double x = view.Start;
+            effectsView.TrackScroll.Offset = default;
+            Wheel(-1,KeyModifiers.Control);
+            if (Math.Abs(x-view.Start) > .001 || effectsView.TrackScroll.Offset.Y <= 0)
+                throw new Exception("Effects vertical scroll");
+            Wheel(-4,KeyModifiers.Alt);
+            if (view.Zoom != 1 || view.Start != 0) throw new Exception("Effects zoom reset");
+        }
+        scrollTracks.SetExpanded(model,false);
+        Console.WriteLine("EFFECTS_WHEEL_OK");
         model.Add(LayerFactory.Shape(model.NextId,model.Width,model.Height));
         if(Editor.ReadProject(Convert.FromBase64String(document.EffectsSnapshot)).Scenes[0].Document["root"]!["layers"]!.AsArray().Count!=3)
             throw new Exception("Effects UI edits not committed");

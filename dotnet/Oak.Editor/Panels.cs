@@ -127,6 +127,17 @@ internal sealed partial class Panels : DockPanel
     private Tab? active;
     private Workspace owner = null!;
     private Panels[] targets = [];
+    private OakEffects.EffectsView? effectsOwner;
+    internal bool HasTabs => items.Count > 0;
+    internal void ShowFloating(bool visible)
+    {
+        foreach (var tab in original)
+        {
+            if (tab.Floating is not { } window || tab.Closed) continue;
+            if (visible && !window.IsVisible) window.Show(owner);
+            if (!visible && window.IsVisible) window.Hide();
+        }
+    }
     private Action notify = () => { };
 
     /// <summary>Create a dock group with a scrollable tab strip.</summary>
@@ -205,11 +216,13 @@ internal sealed partial class Panels : DockPanel
     }
 
     /// <summary>Attach the group to its workspace.</summary>
-    internal void Configure(Workspace window, Panels[] groups, Action changed)
+    internal void Configure(Workspace window, Panels[] groups, Action changed, OakEffects.EffectsView? effects = null)
     {
         owner = window;
         targets = groups;
         notify = changed;
+        effectsOwner = effects;
+        if (effects != null) return;
         GotFocus += (_, _) => owner.activeGroup = this;
         AddHandler(PointerPressedEvent, (_, _) => owner.activeGroup = this,
             Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -240,7 +253,7 @@ internal sealed partial class Panels : DockPanel
         if (tab.Floating is { } floating) floating.Activate();
         else
         {
-            if (owner != null)
+            if (owner != null && effectsOwner == null)
             {
                 if (owner.enlarged != null && owner.enlarged != tab.Group) owner.TogglePanel();
                 owner.activeGroup = tab.Group;
@@ -447,8 +460,12 @@ internal sealed partial class Panels : DockPanel
         var body = window.Body;
         body.Children.Add(tab.Content);
         var enabled = window.Bind(IsEnabledProperty, owner.PanelAvailability);
-        owner.AttachShortcuts(window);
-        window.KeyDown += owner.HandleShortcut;
+        if (effectsOwner != null) effectsOwner.AttachFloating(window);
+        else
+        {
+            owner.AttachShortcuts(window);
+            window.KeyDown += owner.HandleShortcut;
+        }
         // Reattach only if this window still owns the tab.
         void Restore()
         {

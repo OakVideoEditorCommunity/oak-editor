@@ -1,0 +1,121 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Avalonia.Threading;
+
+namespace OakEffects;
+
+public sealed partial class EffectsView
+{
+    internal Action? RevealInspector;
+
+    internal void PopulateEffects(MenuItem menu)
+    {
+        string Category(string effect) => effect switch
+        {
+            "Gamma" or "Saturation" or "Invert" or "WhiteBalance" or "Grade" or "Clamp" or
+                "ThreeWayColor" or "ColorMatrix" or "ColorCorrect" => "Color correction",
+            "Blur" or "Sharpen" or "DirBlur" => "Blur and sharpen",
+            "ChromaKey" or "Despill" or "ColorDifferenceKey" or "Dilate" or "Erode" => "Keying and matte",
+            "Mirror" or "Flip" or "Swirl" or "Wave" or "Ripple" or "Tile" or "Crop" or "CornerPin" => "Distort and transform",
+            "Opacity" or "Merge" or "KeyMix" => "Blending and compositing",
+            _ => "Generate and stylize"
+        };
+        foreach (var group in vm.Effects.GroupBy(Category))
+        {
+            var category = new MenuItem { Header=L.T(group.Key) };
+            foreach (string name in group)
+            {
+                var option = new MenuItem { Header=L.T(name), Tag=name };
+                option.Click += (_,e) =>
+                {
+                    if (!vm.HasLayer) return;
+                    EffectChoice.SelectedIndex = vm.EffectIndex = Array.IndexOf(vm.Effects,name);
+                    AddEffect(option,e);
+                    RevealInspector?.Invoke();
+                    Dispatcher.UIThread.Post(() => EffectChoice.BringIntoView());
+                };
+                category.Items.Add(option);
+            }
+            menu.Items.Add(category);
+        }
+    }
+
+    void WireLayerSelection()
+    {
+        foreach (var context in new[] { LayerList.ContextMenu!, Tracks.ContextMenu! })
+        {
+            var effects = context.Items.OfType<MenuItem>().Single(item => Equals(item.Tag,"Effects"));
+            PopulateEffects(effects);
+            context.Opening += (_,_) =>
+            {
+                foreach (var item in context.Items.OfType<MenuItem>())
+                    item.IsEnabled = vm.HasLayer || item.Tag is "Text" or "Vector" or "Media";
+            };
+        }
+        LayerList.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.Source is not Visual v || (v as ListBoxItem ?? v.FindAncestorOfType<ListBoxItem>())?.DataContext is not LayerRow row) return;
+            vm.Selection = row.Index;
+            vm.Marked.Clear();
+            Tracks.InvalidateVisual();
+            LayerList.Focus();
+        }, RoutingStrategies.Tunnel, true);
+    }
+
+    void DeleteLayer()
+    {
+        if (!vm.HasLayer) return;
+        Change(() => vm.Edit(layers =>
+        {
+            int index = vm.Index;
+            var id = layers[index]!["id"]!.ToString();
+            foreach (var other in layers)
+                if (other!["parent"]?.ToString() == id) other.AsObject().Remove("parent");
+            // Do not silently retarget an adjacent track matte to the next layer.
+            if (index+1 < layers.Count) layers[index+1]!.AsObject().Remove("matte");
+            layers.RemoveAt(index);
+        }));
+    }
+
+    void ContextAction(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string command }) RunCommand(command);
+    }
+
+    internal void RunCommand(string command)
+    {
+        var args = new RoutedEventArgs();
+        switch (command)
+        {
+            case "New composition": case "Import": case "Settings":
+                ProjectAction(new MenuItem { Tag=command },args); return;
+            case "Text": AddText(this,args); return;
+            case "Vector": AddVector(this,args); return;
+            case "Media": AddMedia(this,args); return;
+            case "Audio": AddAudio(this,args); return;
+            case "Link": if (!vm.Inside) LinkTimeline(); return;
+            case "Export": Export(this,args); return;
+            case "Play": Play(this,args); return;
+        }
+        if (!vm.HasLayer) return;
+        switch (command)
+        {
+            case "Up": case "Down": case "Duplicate":
+                LayerAction(new MenuItem { Tag=command },args); break;
+            case "Delete": DeleteLayer(); break;
+            case "Properties": Properties(this,args); break;
+            case "Visible": Change(() => vm.Edit(ls =>
+                ls[vm.Index]!["enabled"] = !(vm.Selected!["enabled"]?.GetValue<bool>() ?? true))); break;
+            case "CenterX": Handles.Center(true); break;
+            case "CenterY": Handles.Center(false); break;
+            case "Key": Keyframe(this,args); break;
+            case "Previous": vm.JumpKey(-1); break;
+            case "Next": vm.JumpKey(1); break;
+            case "copy": case "paste": case "ease": case "all": case "remove":
+                MotionAction(new MenuItem { Tag=command },args); break;
+        }
+    }
+}

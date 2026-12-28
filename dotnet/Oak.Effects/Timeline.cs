@@ -10,12 +10,18 @@ namespace OakEffects;
 // markers share the same time-to-pixel mapping as hit testing.
 public sealed class Timeline : Control
 {
-    const double Left = 218, Ruler = 30, Row = 32;
+    internal const double Left = 218, Ruler = 30, Row = 32;
     static readonly IBrush Muted = Brush.Parse("#A1A8BC");
     static readonly IBrush CursorBrush = Brush.Parse("#F49BA7");
     static readonly Pen GridPen = new(Brush.Parse("#393939"));
     readonly Typeface font = new(FontFamily.Default);
-    double Span => Math.Max(1, Bounds.Width - Left - 18);
+    internal TimeViewport Viewport { get; } = new();
+    internal double VisibleWidth => Math.Max(1, Bounds.Width - Left - 18);
+    internal bool Dragging => IsPointerCaptured;
+    bool IsPointerCaptured;
+    double Span => VisibleWidth * Viewport.Zoom;
+    double At(double fraction) => Left + Viewport.At(fraction) * VisibleWidth;
+    double Fraction(double x) => Viewport.Time((x-Left)/VisibleWidth);
     record Lane(LayerRow Layer, ChannelSpec? Property);
     // Selecting a layer must not insert a stack of channels under the pointer.
     (int Scene, ulong Layer)? expanded;
@@ -58,24 +64,28 @@ public sealed class Timeline : Control
         dc.FillRectangle(Brush.Parse("#222222"), Bounds.WithX(0).WithY(0));
         void Text(string text, double x, double y, IBrush color) =>
             dc.DrawText(new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 12, color), new Point(x, y));
-        double At(double sec) => Left + Math.Clamp(sec / e.Duration, 0, 1) * Span;
+        double At(double sec) => this.At(Math.Clamp(sec / e.Duration, 0, 1));
+        var clip = new Rect(Left-6,0,Math.Max(0,Bounds.Width-Left+6),Bounds.Height);
         Text(L.T("Layer / property"), 18, 8, Muted);
-        int divisions = Math.Clamp((int)(Span / 90), 2, 12);
-        for (int i = 0; i <= divisions; i++)
+        using (dc.PushClip(clip))
         {
-            double t = i * e.Duration / divisions, x = At(t);
-            dc.DrawLine(GridPen, new(x, 20), new(x, Bounds.Height));
-            Text($"{t:0.##}s", x - (i == divisions ? 30 : 0), 4, Muted);
-            if (i < divisions)
-                for (int j = 1; j < 5; j++)
-                {
-                    var minor = x + Span * j / divisions / 5;
-                    dc.DrawLine(GridPen, new(minor, 23), new(minor, Ruler));
-                }
+            int divisions = Math.Clamp((int)(VisibleWidth / 90), 2, 12);
+            for (int i = 0; i <= divisions; i++)
+            {
+                double t = Viewport.Time((double)i / divisions) * e.Duration, x = At(t);
+                dc.DrawLine(GridPen, new(x, 20), new(x, Bounds.Height));
+                Text($"{t:0.##}s", x - (i == divisions ? 30 : 0), 4, Muted);
+                if (i < divisions)
+                    for (int j = 1; j < 5; j++)
+                    {
+                        var minor = x + VisibleWidth * j / divisions / 5;
+                        dc.DrawLine(GridPen, new(minor, 23), new(minor, Ruler));
+                    }
+            }
+            dc.DrawLine(new Pen(CursorBrush, 2), new(At(e.LoopStart / e.Fps), Ruler - 2), new(At(e.LoopEnd / e.Fps), Ruler - 2));
+            foreach (double t in e.Markers())
+                dc.DrawEllipse(Brushes.Gold, null, new(At(t), Ruler - 6), 4, 4);
         }
-        dc.DrawLine(new Pen(CursorBrush, 2), new(At(e.LoopStart / e.Fps), Ruler - 2), new(At(e.LoopEnd / e.Fps), Ruler - 2));
-        foreach (double t in e.Markers())
-            dc.DrawEllipse(Brushes.Gold, null, new(At(t), Ruler - 6), 4, 4);
         int line = 0;
         if (!e.HasLayer)
             Text(L.T("Add a layer to begin"), 20, 48, Muted);
@@ -98,6 +108,7 @@ public sealed class Timeline : Control
                 var keys = e.KeysOf(prop.Id);
                 if (keys == null)
                     continue;
+                using var propertyClip = dc.PushClip(clip);
                 double mid = y + Row / 2;
                 if (keys.Count > 1)
                     dc.DrawLine(new Pen(row.Color, 1.25), new(At(row.Start + Editor.Seconds(keys[0]!["time"]!)), mid), new(At(row.Start + Editor.Seconds(keys[^1]!["time"]!)), mid));
@@ -141,6 +152,7 @@ public sealed class Timeline : Control
             dc.FillRectangle(row.Color, new Rect(21, y + 10, 4, 12));
             using (dc.PushClip(new Rect(30, y, Left - 44, Row)))
                 Text(row.Name, 31, y + 8, Brushes.White);
+            using var rowClip = dc.PushClip(clip);
             double x = At(row.Start), w = Math.Max(0, At(row.End) - x);
             using (dc.PushOpacity(row.Index == e.Selection ? 0.82 : 0.45))
                 dc.DrawRectangle(row.Color, null, new Rect(x, y + 5, w, Row - 10), 4, 4);
@@ -149,9 +161,11 @@ public sealed class Timeline : Control
             foreach (var k in row.Keys.Where(k => k >= 0 && k <= e.Duration))
             {
                 using (dc.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(At(k), y + Row / 2)))
-                    dc.FillRectangle(Brushes.White, new Rect(-3, -3, 6, 6));
+                    dc.FillRectangle(row.Index == e.Selection && e.Marked.Any(m => Math.Abs(row.Start + m.Time - k) < 1e-8)
+                        ? Brushes.Cyan : Brushes.White, new Rect(-3, -3, 6, 6));
             }
         }
+        using var headClip = dc.PushClip(clip);
         if (drag == "Box")
             dc.DrawRectangle(Brush.Parse("#3073C6A3"), new Pen(Brushes.Cyan), new Rect(boxStart, boxEnd).Normalize());
         else if (drag != null)
@@ -168,8 +182,9 @@ public sealed class Timeline : Control
         if (DataContext is not Editor e)
             return;
         e.Playing = false;
-        e.Frame = (int)Math.Round(Math.Clamp((x - Left) / Span, 0, 1) * e.Duration * e.Fps);
+        e.Frame = (int)Math.Round(Math.Clamp(Fraction(x), 0, 1) * e.Duration * e.Fps);
     }
+    internal bool LayerSelected { get; private set; }
     string? drag; Point boxStart, boxEnd;
     double anchor, origin, delta;
     long version;
@@ -178,12 +193,16 @@ public sealed class Timeline : Control
     {
         if (DataContext is not Editor editor)
             return;
+        Focus();
+        bool context = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
         var p = e.GetPosition(this);
         int index = (int)Math.Floor((p.Y - Ruler) / Row);
         var lane = index < 0 ? null : Lanes(editor).ElementAtOrDefault(index);
         editor.Playing = false;
+        LayerSelected = lane is { Property: null };
         if (lane != null)
             editor.Selection = lane.Layer.Index;
+        if (LayerSelected && p.X < Left) editor.Marked.Clear();
         if (lane is { Property: null } && p.X < 28 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             SetExpanded(editor,!IsExpanded(editor));
@@ -196,7 +215,7 @@ public sealed class Timeline : Control
             editor.ChannelIndex = Array.IndexOf(Editor.Specs, spec);
             if (p.X < Left)
             {
-                if (p.X < 43)
+                if (!context && p.X < 43)
                     try
                     {
                         editor.ChangeChannel(editor.Channels.ElementAt(editor.ChannelIndex), true);
@@ -211,13 +230,14 @@ public sealed class Timeline : Control
         if (lane != null)
         {
             var row = lane.Layer;
-            double t = (p.X - Left) / Span * editor.Duration;
+            double t = Fraction(p.X) * editor.Duration;
             double distance = 6 * editor.Duration / Span;
             var times = property == null ? row.Keys : editor.KeysOf(property)?.Select(k => row.Start + Editor.Seconds(k!["time"]!)).ToArray() ?? [];
             double key = times.DefaultIfEmpty(double.PositiveInfinity).MinBy(k => Math.Abs(k - t));
             bool edge = Math.Abs((p.Y - Ruler) % Row - Row / 2) > 5;
             if (!edge && Math.Abs(key - t) <= distance)
             {
+                LayerSelected = false;
                 drag = "Key";
                 anchor = key;
                 if (property != null)
@@ -236,7 +256,7 @@ public sealed class Timeline : Control
                     editor.Marked.Add(mark);
                 }
                 else
-                    editor.Marked.Clear();
+                    editor.MarkLayerKey(key,(e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0);
                 InvalidateVisual();
             }
             else if (property != null)
@@ -277,9 +297,23 @@ public sealed class Timeline : Control
             origin = p.X;
             delta = 0;
         }
+        if (context)
+        {
+            if (drag == "Key") editor.Frame = (int)Math.Round(anchor*editor.Fps);
+            else { editor.Marked.Clear(); Seek(p.X); }
+            drag = null;
+            InvalidateVisual();
+            return;
+        }
+        if (LayerSelected) editor.Marked.Clear();
+        IsPointerCaptured = true;
         e.Pointer.Capture(this);
         if (drag == null)
+        {
+            editor.Marked.Clear();
             Seek(p.X);
+            InvalidateVisual();
+        }
     }
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -325,7 +359,7 @@ public sealed class Timeline : Control
                             foreach (var key in keys)
                             {
                                 double t = Editor.Seconds(key!["time"]!);
-                                if (rect.Contains(new Point(Left + Span * (lane.Layer.Start + t) / vm.Duration, y)))
+                                if (rect.Contains(new Point(At((lane.Layer.Start + t) / vm.Duration), y)))
                                     vm.Marked.Add((spec.Id, t));
                             }
                         }
@@ -347,6 +381,7 @@ public sealed class Timeline : Control
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        IsPointerCaptured = false;
         drag = null;
         InvalidateVisual();
     }
