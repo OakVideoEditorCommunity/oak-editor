@@ -144,8 +144,27 @@ jobs:
         with:
           toolchain: ${{ matrix.platform == 'windows' && 'stable-x86_64-pc-windows-msvc' || 'stable' }}
 
+      # The Intel runner already ships CMake and Ninja. Use its Python for
+      # Meson and the pre-rendered PNG instead of building Homebrew's SVG stack.
+      - name: Install Intel Mac build tools
+        if: matrix.rid == 'osx-x64'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+        run: |
+          command -v nasm >/dev/null || brew install nasm
+          command -v pkg-config >/dev/null || brew install pkgconf
+          python3 -m venv "$RUNNER_TEMP/meson"
+          "$RUNNER_TEMP/meson/bin/python" -m pip install meson==1.9.1
+          echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+          cmake --version
+          ninja --version
+          nasm -v
+          pkg-config --version
+
       - name: Install dependencies
-        if: matrix.platform != 'windows'
+        if: matrix.platform != 'windows' && matrix.rid != 'osx-x64'
         shell: bash
         run: tooling/install-deps.sh
 
