@@ -159,10 +159,26 @@ public sealed partial class EffectsView
             throw new InvalidOperationException(L.T("Incompatible media"));
         var layers = new List<JsonObject>();
         var bindings = new Dictionary<string,string>();
+        // Match a bound footage ID and layer kind within this composition only.
+        // Explicit duplication remains available even for an identical source.
+        var existing = new Dictionary<(ulong Id,bool Audio),int>();
+        for (int i = 0; i < vm.Layers.Count; i++)
+        {
+            if (vm.Layers[i]!["source"] is not JsonObject source) continue;
+            var asset = source?["media"] ?? source?["audio"];
+            if (asset?["name"] is { } name && sources.TryGetValue(name.GetValue<string>(),out var id))
+                existing[(id,source!["audio"] != null)] = vm.Layers.Count - 1 - i;
+        }
+        int? focus = null;
         ulong next = vm.NextId;
         foreach (var item in items)
         {
             bool audio = audioOnly || item.Width <= 0;
+            if (existing.TryGetValue((item.Id,audio),out int index))
+            {
+                focus ??= index;
+                continue;
+            }
             var key = Guid.NewGuid().ToString("N");
             var src = new JsonObject { ["name"] = key };
             if (!audio) src["size"] = new JsonArray(vm.Width,vm.Height);
@@ -173,7 +189,12 @@ public sealed partial class EffectsView
             bindings[key] = item.Path;
             sources[key] = item.Id;
         }
-        vm.AddSources(layers,bindings);
+        if (layers.Count > 0) vm.AddSources(layers,bindings);
+        else if (focus is int indexToSelect)
+        {
+            vm.Selection = indexToSelect;
+            vm.Status = L.T("Layer already exists. Use Ctrl+D to duplicate it.");
+        }
     });
 }
 

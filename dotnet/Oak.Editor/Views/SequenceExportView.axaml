@@ -25,7 +25,7 @@
                 <ComboBox Grid.Column="1" AutomationProperties.Name="{Binding PresetLabel}" Name="{x:Static v:DialogNames.ExportPreset}" Tag="export-preset" HorizontalAlignment="Stretch"/>
               </Grid>
               <Grid ColumnDefinitions="86,*" ColumnSpacing="8" x:Name="FormatRow">
-                <TextBlock Text="{Binding FormatLabel}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{Binding Muted}"/>
+                <TextBlock x:Name="ContainerLabel" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{Binding Muted}"/>
                 <ComboBox Grid.Column="1" AutomationProperties.Name="{Binding FormatLabel}" Name="{x:Static v:DialogNames.ExportFormat}" SelectedIndex="{Binding FormatIndex, Mode=TwoWay}" Tag="export-format" HorizontalAlignment="Stretch"/>
               </Grid>
               <Grid ColumnDefinitions="86,*" ColumnSpacing="8" x:Name="RangeRow">
@@ -37,6 +37,10 @@
           <Border x:Name="VideoSection" Background="{Binding SectionBrush}" Padding="14,12" CornerRadius="3">
             <StackPanel Spacing="7">
               <TextBlock Text="{Binding VideoTitle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+              <Grid ColumnDefinitions="86,*" ColumnSpacing="8">
+                <TextBlock Text="{Binding CodecLabel}" VerticalAlignment="Center" Foreground="{Binding Muted}"/>
+                <ComboBox Grid.Column="1" x:Name="VideoCodec" Tag="export-video-codec" AutomationProperties.Name="{Binding CodecLabel}" HorizontalAlignment="Stretch"/>
+              </Grid>
               <Grid ColumnDefinitions="86,*" ColumnSpacing="8" x:Name="SourceRow">
                 <TextBlock Text="{Binding SourceLabel}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{Binding Muted}"/>
                 <TextBlock Grid.Column="1" AutomationProperties.Name="{Binding SourceLabel}" x:Name="VideoSpecs" TextWrapping="Wrap"/>
@@ -57,6 +61,7 @@
             <StackPanel Spacing="7">
               <TextBlock Text="{Binding AudioTitle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
               <CheckBox x:Name="Audio" Content="{Binding Audio}" IsChecked="{Binding IncludeAudio, Mode=TwoWay}" Tag="export-audio"/>
+              <ComboBox x:Name="AudioCodec" Tag="export-audio-codec" AutomationProperties.Name="{Binding CodecLabel}" HorizontalAlignment="Stretch"/>
               <Grid ColumnDefinitions="86,*" ColumnSpacing="8" x:Name="CodecRow">
                 <TextBlock Text="{Binding CodecLabel}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{Binding Muted}"/>
                 <TextBlock Grid.Column="1" AutomationProperties.Name="{Binding CodecLabel}" x:Name="AudioSpecs" TextWrapping="Wrap"/>

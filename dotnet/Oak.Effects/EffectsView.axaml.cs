@@ -67,11 +67,24 @@ public sealed partial class EffectsView : UserControl, IDisposable
         DataContext = vm = editor;
         if (Design.IsDesignMode)
             return;
-        vm.TimelineChanged += () => { Curves.InvalidateVisual(); Tracks.InvalidateMeasure(); Tracks.InvalidateVisual(); Paths.Refresh(); };
+        Handles.Changed += () => { cacheEpoch++; Request(); };
+        Paths.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateHandles(); };
+        Handles.SizeChanged += (_, _) => { if (UsePlane) Request(); };
+        vm.TimelineChanged += () => { Handles.Refresh(); Curves.InvalidateVisual(); Tracks.InvalidateMeasure(); Tracks.InvalidateVisual(); Paths.Refresh(); };
         vm.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(Editor.ChannelIndex))
-                Dispatcher.UIThread.Post(() => Tracks.Reveal(vm));
+            if (args.PropertyName == nameof(Editor.Selection))
+            {
+                if (!Tracks.IsExpanded(vm)) Tracks.SetExpanded(vm,false);
+                Handles.Refresh();
+                Dispatcher.UIThread.Post(Request);
+            }
+            if (args.PropertyName == nameof(Editor.PlayIcon)) UpdateHandles();
+            if (args.PropertyName is nameof(Editor.ChannelIndex) or nameof(Editor.AnimatedOnly))
+            {
+                var layer = vm.Selected;
+                Dispatcher.UIThread.Post(() => { if (layer != null && layer == vm.Selected) Tracks.Reveal(vm); });
+            }
         };
         AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
         vm.Paused += () => { audio?.Dispose(); audio = null; timer.Stop(); };
@@ -87,8 +100,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     public void Dispose()
     {
+        closed = true;
         vm.Playing=false;
-            closed = true;
             timer.Stop();
 
             if (!busy)
@@ -121,7 +134,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #endif
                 int epoch = cacheEpoch;
                 uint budget = previewBudget;
-                string? json = version == loaded && epoch == loadedEpoch ? null : vm.Json;
+                string? json = version == loaded && epoch == loadedEpoch ? null : Handles.PreviewJson ?? vm.Json;
                 var files = json == null ? null : vm.Bindings;
                 try
                 {
@@ -160,6 +173,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     if (pixels != null)
                     {
                         int div = (int)divider;
+                        Handles.Paint(pixels,(vm.Width + div - 1) / div,(vm.Height + div - 1) / div,pq);
                         surface!.Show(pixels, new((vm.Width + div - 1) / div, (vm.Height + div - 1) / div), pq, SurfaceHost.Bounds.Size);
                         Viewer.IsVisible = false;
                     }
@@ -209,6 +223,15 @@ public sealed partial class EffectsView : UserControl, IDisposable
         Viewer.Source = bitmap;
         Viewer.InvalidateVisual();
     }
+
+    void ToggleHandles(object? sender, RoutedEventArgs args) => UpdateHandles();
+    void UpdateHandles()
+    {
+        Handles.IsVisible = HandleToggle.IsChecked == true && !Paths.IsVisible && !vm.Playing;
+        Handles.Refresh();
+        Request();
+    }
+    void CenterLayer(object? sender, RoutedEventArgs args) => Handles.Center(sender == CenterHorizontal);
 
     void ShowPaths(object? s, RoutedEventArgs e)
     {

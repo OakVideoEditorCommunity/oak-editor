@@ -65,10 +65,13 @@ public sealed unsafe partial class EditorSession
 
     public const string CompositionType = "org.oakvideoeditor.composition";
 
-    public ulong PlaceComposition(ulong sequence, long start, long end, string sceneId, string name)
+    public ulong PlaceComposition(ulong sequence, long start, long end, string sceneId, string name) =>
+        PlaceComposition(sequence, start, end, sceneId, name, null);
+
+    public ulong PlaceComposition(ulong sequence, long start, long end, string sceneId, string name, ulong? track)
     {
         if (!Guid.TryParseExact(sceneId, "N", out _)) throw new ArgumentException(nameof(sceneId));
-        return PlaceGenerated(sequence, null, start, end, CompositionType, null, false, sceneId: sceneId, sceneName: name);
+        return PlaceGenerated(sequence, track, start, end, CompositionType, null, false, sceneId: sceneId, sceneName: name);
     }
 
     /// <summary>Share timeline placement and initial field application across generated sources.</summary>

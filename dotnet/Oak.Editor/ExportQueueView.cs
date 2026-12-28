@@ -46,18 +46,13 @@ internal sealed partial class Workspace
             : Labels.Translate("ui.ExportDialogs.entire_sequence", "Entire sequence"));
         panel.Detail(Labels.Translate("ui.ExportQueueView.duration", "Duration"), Seconds(job.Duration));
         panel.Section(Labels.Translate("ui.ExportQueueView.output_settings", "Output settings"));
-        if (job.Preset is not (ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a))
+        var format = ExportFormat.For(job.Preset);
+        if (!format.AudioOnly)
         {
-            string video = job.Preset switch
-            {
-                ExportPreset.H264 => "H.264 · MP4",
-                ExportPreset.H264Mkv => "H.264 · Matroska",
-                ExportPreset.Hevc => "HEVC · MP4",
-                _ => "ProRes 422 · MOV"
-            };
+            string video = $"{format.VideoName(job.Preset)} · {format.Container}";
             panel.Detail(Labels.Translate("ui.AssistantSetup.video", "Video"), video);
             panel.Detail(Labels.Translate("ui.ExportQueueView.picture", "Picture"), job.VideoInfo);
-            if (job.Preset is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc)
+            if (ExportFormat.Quality(job.Preset))
             {
                 var quality = job.Quality ?? new VideoQuality(VideoQualityMode.Crf, 18);
                 panel.Detail(Labels.Translate("ui.ExportQueueView.quality", "Quality"), quality.Mode switch
@@ -71,14 +66,9 @@ internal sealed partial class Workspace
             panel.Detail(Labels.Translate("ui.ExportDialogs.captions", "Captions"), job.Captions
                 ? Labels.Translate("ui.ExportDialogs.burn_visible_captions", "Burn visible captions") : Labels.Translate("ui.AssistantPanel.off", "Off"));
         }
-        var audio = job.Preset switch
-        {
-            ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc or ExportPreset.M4a =>
-                $"AAC · {job.Settings.AacKbps} kb/s",
-            ExportPreset.Wave => "PCM · WAV",
-            ExportPreset.Flac => "FLAC",
-            _ => "PCM"
-        };
+        var codec = job.Settings.AudioCodec ?? format.AudioOptions[0];
+        var audio = codec + (ExportFormat.Lossy(codec) ? $" · {job.Settings.AacKbps} kb/s" : "") +
+            (format.AudioOnly ? $" · {format.Container}" : "");
         panel.Detail(Labels.Translate("ui.ExportDialogs.audio", "Audio"), job.Settings.IncludeAudio
             ? $"{audio} · 48 kHz · {Labels.Translate("ui.ChannelDialog.stereo", "Stereo")}" : Labels.Translate("ui.AssistantPanel.off", "Off"));
         panel.Section(Labels.Translate("ui.ExportQueueView.job_history", "Job history"));

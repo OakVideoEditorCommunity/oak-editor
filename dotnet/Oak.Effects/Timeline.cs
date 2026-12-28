@@ -17,21 +17,36 @@ public sealed class Timeline : Control
     readonly Typeface font = new(FontFamily.Default);
     double Span => Math.Max(1, Bounds.Width - Left - 18);
     record Lane(LayerRow Layer, ChannelSpec? Property);
-    static IEnumerable<Lane> Lanes(Editor e)
+    // Selecting a layer must not insert a stack of channels under the pointer.
+    (int Scene, ulong Layer)? expanded;
+    internal bool IsExpanded(Editor e) => expanded != null && e.HasLayer &&
+        expanded == (e.SceneIndex, e.Selected!["id"]!.GetValue<ulong>());
+
+    internal void SetExpanded(Editor e, bool show)
+    {
+        expanded = show && e.HasLayer ? (e.SceneIndex, e.Selected!["id"]!.GetValue<ulong>()) : null;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    internal int LaneCount(Editor e) => Lanes(e).Count();
+
+    IEnumerable<Lane> Lanes(Editor e)
     {
         foreach (var row in e.Rows)
         {
             yield return new(row, null);
-            if (row.Index == e.Selection)
+            if (row.Index == e.Selection && IsExpanded(e))
                 foreach (var spec in e.VisibleSpecs)
                     yield return new(row, spec);
         }
     }
     protected override Size MeasureOverride(Size available) =>
-        new(0, Ruler + Row * (DataContext is Editor e ? Lanes(e).Count() : 0));
+        new(0, Ruler + Row * (DataContext is Editor e ? LaneCount(e) : 0));
     string? property;
     public void Reveal(Editor e)
     {
+        if (!IsExpanded(e)) SetExpanded(e,true);
         var i = Lanes(e).ToList().FindIndex(l => l.Property?.Id == e.ActiveId);
         if (i >= 0)
             this.BringIntoView(new Rect(0, Ruler + i * Row, Left, Row));
@@ -112,7 +127,18 @@ public sealed class Timeline : Control
             if (row.Index == e.Selection)
                 dc.FillRectangle(Brush.Parse("#213E35"), new Rect(0, y, Bounds.Width, Row));
             dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
-            dc.FillRectangle(row.Color, new Rect(17, y + 10, 4, 12));
+            var arrow = new Pen(Muted, 1.6);
+            if (row.Index == e.Selection && IsExpanded(e))
+            {
+                dc.DrawLine(arrow, new(6,y+14), new(10,y+18));
+                dc.DrawLine(arrow, new(10,y+18), new(14,y+14));
+            }
+            else
+            {
+                dc.DrawLine(arrow, new(8,y+12), new(12,y+16));
+                dc.DrawLine(arrow, new(12,y+16), new(8,y+20));
+            }
+            dc.FillRectangle(row.Color, new Rect(21, y + 10, 4, 12));
             using (dc.PushClip(new Rect(30, y, Left - 44, Row)))
                 Text(row.Name, 31, y + 8, Brushes.White);
             double x = At(row.Start), w = Math.Max(0, At(row.End) - x);
@@ -158,6 +184,12 @@ public sealed class Timeline : Control
         editor.Playing = false;
         if (lane != null)
             editor.Selection = lane.Layer.Index;
+        if (lane is { Property: null } && p.X < 28 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            SetExpanded(editor,!IsExpanded(editor));
+            e.Handled = true;
+            return;
+        }
         property = lane?.Property?.Id;
         if (lane?.Property is { } spec)
         {

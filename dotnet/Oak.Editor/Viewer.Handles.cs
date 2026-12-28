@@ -122,40 +122,9 @@ internal sealed partial class Viewer
         var end = plane.TranslatePoint(new Point(plane.Width, plane.Height), surface);
         var logical = Math.Max(1, (end?.X ?? plane.Width) - (origin?.X ?? 0));
         int unit = Math.Clamp((int)Math.Round(width / logical), 1, 8);
-        // Clip the handle footprint against the raster before writing pixels.
-        void Box(int x, int y, int radius, float value)
-        {
-            for (int v = Math.Max(0, y - radius); v <= Math.Min(height - 1, y + radius); v++)
-            for (int u = Math.Max(0, x - radius); u <= Math.Min(width - 1, x + radius); u++)
-            {
-                int at = ((v + top) * frame.Width + u + left) * 4;
-                pixels[at] = pixels[at + 1] = pixels[at + 2] = value;
-                pixels[at + 3] = 1;
-            }
-        }
         var points = shape.Points.Select(p => new Point(p.X * (width - 1) / sequence.Width,
             p.Y * (height - 1) / sequence.Height)).ToArray();
-        // Bound work even for imported projects with extreme scales.
-        int perimeter = shape.Closed ? points.Length : Math.Min(8, points.Length);
-        int segments = shape.Closed ? perimeter : perimeter == 4 ? 4 : perimeter < 8 ? perimeter - 1 : 8;
-        for (int i = 0; i < segments; i++)
-        {
-            var a = points[i];
-            var delta = points[(i + 1) % perimeter] - a;
-            int steps = Math.Clamp((int)Math.Ceiling(double.Hypot(delta.X, delta.Y)), 1, 4 * Math.Max(width, height));
-            for (int j = 0; j < steps; j++)
-            {
-                var p = a + delta * ((double)j / steps);
-                if (p.X < 0 || p.Y < 0 || p.X >= width || p.Y >= height) continue;
-                Box((int)p.X, (int)p.Y, unit / 2, j / (5 * unit) % 2 == 0 ? white : 0);
-            }
-        }
-        foreach (var point in points)
-        {
-            if (point.X < 0 || point.Y < 0 || point.X >= width || point.Y >= height) continue;
-            Box((int)point.X, (int)point.Y, 6 * unit, 0);
-            Box((int)point.X, (int)point.Y, 5 * unit, white);
-        }
+        OakEffects.GuidePainter.Paint(pixels,frame.Width,left,top,width,height,white,unit,points,shape.Closed);
         Volatile.Write(ref image, new Picture(++tag, frame with { Pixels = pixels }));
         plane.RequestFrame();
     }

@@ -32,7 +32,7 @@ internal sealed partial class Workspace
         ExportPreset.H264Mkv => Labels.Translate("ui.Export.h_264_matroska_export", "H.264 Matroska export"),
         ExportPreset.Flac => Labels.Translate("ui.Export.flac_export", "FLAC export"),
         ExportPreset.M4a => Labels.Translate("ui.Export.m4a_export", "M4A export"),
-        _ => throw new ArgumentOutOfRangeException(nameof(preset))
+        _ => ExportFormat.For(preset).Container + " · " + (ExportFormat.For(preset).AudioOnly ? preset.ToString() : ExportFormat.For(preset).VideoName(preset))
     };
 
     /// <summary>Choose a file using the command defaults.</summary>

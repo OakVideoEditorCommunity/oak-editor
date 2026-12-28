@@ -41,11 +41,11 @@ public sealed partial class ProjectDocument
         return new JsonArray(n,d);
     }
 
-    public int CreateComposition(string name, int width, int height, double duration, double fps) =>
-        CreateComposition(name, width, height, duration, fps, null, null, 0);
+    public int CreateComposition(string name, int width, int height, double duration, double fps, ulong? folder = null) =>
+        CreateComposition(name, width, height, duration, fps, null, null, 0, folder);
 
     private int CreateComposition(string name, int width, int height, double duration, double fps,
-        JsonObject? layer, string? key, ulong footage)
+        JsonObject? layer, string? key, ulong footage, ulong? folder = null)
     {
         if (string.IsNullOrWhiteSpace(name) || !double.IsFinite(fps) || fps is < 1 or > 240 ||
             duration <= 0 || duration * fps > int.MaxValue) throw new ArgumentException("Invalid composition settings");
@@ -63,18 +63,23 @@ public sealed partial class ProjectDocument
         data["Selected"] = scenes.Count;
         data["Frame"] = 0;
         scenes.Add((JsonNode)new JsonObject { ["Id"]=Guid.NewGuid().ToString("N"), ["Name"]=name, ["Fps"]=fps, ["Document"]=doc });
+        if (folder is ulong parent)
+        {
+            if (!BinEntries.Any(e => e.Id == parent && e.Folder != null)) throw new ArgumentException("Missing folder");
+            (data["SceneFolders"] ??= new JsonObject())[scenes[^1]!["Id"]!.ToString()] = parent;
+        }
         EditEffects(expected,data.ToJsonString());
         return scenes.Count - 1;
     }
 
-    public void PlaceComposition(Sequence sequence, long start, string id)
+    public void PlaceComposition(Sequence sequence, long start, string id, ulong? track = null)
     {
         var scene = ReadEffects(EffectsSnapshot)["Scenes"]!.AsArray().Single(s => s!["Id"]?.GetValue<string>() == id)!;
         var duration = scene["Document"]!["root"]!["duration"]!;
         var seconds = new Rational(duration[0]!.GetValue<long>(), duration[1]!.GetValue<long>());
         var end = checked(start + FrameTime.Count(seconds, sequence.FrameRate));
         var name = scene["Name"]!.GetValue<string>();
-        Change(() => session.PlaceComposition(sequence.Id, start, end, id, name));
+        Change(() => session.PlaceComposition(sequence.Id, start, end, id, name, track));
     }
 
     public string? LinkedScene(EffectGraph graph)
@@ -108,7 +113,44 @@ public sealed partial class ProjectDocument
                 (uint)slot < slots.Length && ulong.TryParse(slots[slot], out var id))
                 resolved[name] = "oak:" + id;
         data["Media"] = resolved;
+        if (data.Remove("SceneFolders", out var folders) && folders is JsonObject links)
+        {
+            var parents = new JsonObject();
+            foreach (var (key, reference) in links)
+                if (reference is JsonValue slotValue && slotValue.TryGetValue<int>(out int index) &&
+                    (uint)index < slots.Length && ulong.TryParse(slots[index], out ulong parent))
+                    parents[key] = parent;
+            data["SceneFolders"] = parents;
+        }
         return data;
+    }
+
+    public void MoveCompositions(string[] keys, ulong? destination, bool duplicate = false)
+    {
+        if (destination.HasValue && !BinEntries.Any(e => e.Id == destination && e.Folder != null))
+            throw new ArgumentException("Missing folder");
+        var expected = EffectsSnapshot;
+        var data = ReadEffects(expected);
+        var parents = (data["SceneFolders"] ??= new JsonObject()).AsObject();
+        foreach (var key in keys)
+        {
+            var scenes = data["Scenes"]!.AsArray();
+            var source = scenes.FirstOrDefault(s => s!["Id"]?.ToString() == key)
+                ?? throw new InvalidOperationException("Missing composition");
+            string target = key;
+            if (duplicate)
+            {
+                if (scenes.Count >= 4096) throw new InvalidOperationException("Too many compositions");
+                var clone = source.DeepClone();
+                target = Guid.NewGuid().ToString("N");
+                clone["Id"] = target;
+                clone["Name"] = source["Name"]!.ToString() + " (2)";
+                scenes.Add(clone);
+            }
+            if (destination is ulong folder) parents[target] = folder;
+            else parents.Remove(target);
+        }
+        EditEffects(expected, data.ToJsonString());
     }
 
     public string EditEffects(string expected, string json)
@@ -126,6 +168,21 @@ public sealed partial class ProjectDocument
             slots.Add(id);
         }
         data["Media"] = map;
+        // Folder node IDs are remapped on database reload just like footage IDs.
+        var parents = data["SceneFolders"] ?? (expected.Length > 0 ? ReadEffects(expected)["SceneFolders"] : null);
+        if (parents is JsonObject)
+        {
+            var links = new JsonObject();
+            foreach (var scene in data["Scenes"]!.AsArray())
+                if (scene!["Id"]?.ToString() is string key && parents[key] is JsonValue node &&
+                    node.TryGetValue<ulong>(out var folder))
+                {
+                    links[key] = slots.Count;
+                    slots.Add(folder);
+                }
+            data.Remove("SceneFolders");
+            if (links.Count > 0) data["SceneFolders"] = links;
+        }
         string prefix = slots.Count == 0 ? "" : $"slots:{string.Join(',', slots)}:";
         var snapshot = prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(data.ToJsonString()));
         if (snapshot != expected) Change(() => session.SetEffectsSnapshot(snapshot));

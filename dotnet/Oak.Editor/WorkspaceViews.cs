@@ -84,7 +84,7 @@ public sealed partial record ExportModel(string Title,string Accept,string Cance
     public string VideoTitle => Labels.Translate("ui.AssistantSetup.video", "Video");
     public string Audio => Labels.Translate("ui.ExportDialogs.export_audio", "Export audio");
     public string CodecLabel => Labels.Translate("ui.ExportDialogs.codec", "Codec");
-    public string RateLabel => Labels.Translate("ui.ExportDialogs.aac_bit_rate", "AAC bit rate");
+    public string RateLabel => Labels.Translate("ui.ExportDialogs.target_bit_rate", "Target bit rate");
     public string AudioTitle => Labels.Translate("ui.ExportDialogs.audio", "Audio");
     public string Burn => Labels.Translate("ui.ExportDialogs.burn_visible_captions", "Burn visible captions");
     public string CaptionTitle => Labels.Translate("ui.ExportDialogs.captions", "Captions");

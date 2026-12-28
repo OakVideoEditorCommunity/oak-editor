@@ -18,6 +18,25 @@ internal sealed partial class Workspace
 
     private void UpdateMediaPreview()
     {
+        if (selectedScenes.Count == 1)
+        {
+            var key = selectedScenes.Single();
+            var scene = Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot)["Scenes"]!.AsArray()
+                .FirstOrDefault(s => s!["Id"]?.ToString() == key);
+            if (scene != null)
+            {
+                var root = scene["Document"]!["root"]!;
+                SourceSlot.IsVisible = SourceHint.IsVisible = false;
+                SourceMetadata.IsVisible = SendToEffects.IsEnabled = true;
+                SourceName.Text = scene["Name"]!.ToString();
+                SourcePath.Text = L.T("Composition");
+                ToolTip.SetTip(SourcePath, SourcePath.Text);
+                SourceDetails.Text = $"{root["size"]![0]} × {root["size"]![1]}   ·   {scene["Fps"]} fps   ·   {Editor.Seconds(root["duration"]!):0.###} s";
+                SendToEffects.Content = Local("在特效中打开", "Open in Effects");
+                return;
+            }
+        }
+        SendToEffects.Content = Local("添加到特效合成", "Add to Effects composition");
         var item = binSources.FirstOrDefault(f => f.Id == chosenMedia && mediaSelection.Contains(f.Id));
         bool valid = item.Id != 0 && mediaButtons.TryGetValue(item.Id, out var row) && row.IsEnabled;
         SourceHint.IsVisible = !valid;
@@ -72,6 +91,7 @@ internal sealed partial class Workspace
         SendToEffects.Content = Local("添加到特效合成", "Add to Effects composition");
         SendToEffects.Click += (_, _) => Try(() =>
         {
+            if (selectedScenes.Count == 1) { OpenComposition(selectedScenes.Single()); return; }
             var source = document.Sources.Single(f => f.Id == chosenMedia);
             SelectPage("effects");
             if (compositor.IsVisible) effectsView!.AttachSources([source], false, false);
@@ -229,6 +249,33 @@ internal sealed partial class Workspace
         SelectPage("effects");
         var model=effectsView!.Model;
         model.Add(LayerFactory.Title(model.NextId,model.Width,model.Height));
+        UpdateLayout();
+        var handles = effectsView.Handles;
+        double Property(string id) => model.TransformRows.Single(c => c.Spec.Id == id).Initial;
+        var previous = document.EffectsSnapshot;
+        handles.Begin(8,new(50,50));
+        handles.MoveTo(new(95,85),false);
+        if (handles.PreviewJson == null || previous != document.EffectsSnapshot) throw new Exception("Transform preview");
+        handles.Finish(false);
+        handles.Begin(8,new(50,50));
+        handles.MoveTo(new(95,85),false);
+        handles.Finish(true);
+        if (Property("x") <= 64 || Property("y") <= 45) throw new Exception("Transform move");
+        effectsView.CenterHorizontal.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        effectsView.CenterVertical.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (Math.Abs(Property("x")-64) > .001 || Math.Abs(Property("y")-90) > .001) throw new Exception("Layer alignment");
+        foreach (int index in new[] { 4,9,10 })
+        {
+            var original = document.EffectsSnapshot;
+            handles.Begin(index,new(180,110));
+            handles.MoveTo(new(210,150),true);
+            handles.Finish(true);
+            if (document.EffectsSnapshot == original) throw new Exception($"Handle {index}");
+            document.Undo();
+            effectsView.Synchronize();
+            if (document.EffectsSnapshot != original) throw new Exception("Handle undo");
+        }
+        Console.WriteLine("TRANSFORM_HANDLES_OK");
         model.Add(LayerFactory.Shape(model.NextId,model.Width,model.Height));
         if(Editor.ReadProject(Convert.FromBase64String(document.EffectsSnapshot)).Scenes[0].Document["root"]!["layers"]!.AsArray().Count!=3)
             throw new Exception("Effects UI edits not committed");
@@ -237,6 +284,28 @@ internal sealed partial class Workspace
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":45,"start":[1,1],"source":{"solid":{"size":[640,360],"rgba":[0,255,0,255]}}}""")!.AsObject());
         effectsView.LinkClip.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if (!shellBody.IsVisible) throw new Exception("Composition insertion: " + status.Text);
+        string sceneKey = model.SceneKey;
+        if (!sceneButtons.ContainsKey(sceneKey)) throw new Exception("Missing composition entry");
+        Change(() => document.NewFolder("Comps"));
+        ulong destinationFolder = document.BinEntries.Single(e => e.Folder == "Comps").Id;
+        Change(() => document.MoveCompositions([sceneKey],destinationFolder));
+        if (sceneButtons.ContainsKey(sceneKey)) throw new Exception("Composition still in root");
+        bins.SelectedItem = bins.Items.OfType<Folder>().Single(f => f.Id == destinationFolder);
+        if (!sceneButtons.ContainsKey(sceneKey)) throw new Exception("Missing composition in folder");
+        OpenComposition(sceneKey);
+        model.Add(LayerFactory.Title(model.NextId,model.Width,model.Height));
+        document.Undo();
+        effectsView.Synchronize();
+        SelectPage("edit");
+        using (var reopened = EditorSession.RestoreOve(session.CaptureOve()))
+        {
+            var data = Oak.Application.ProjectDocument.ReadEffects(reopened.EffectsSnapshot());
+            if (data["SceneFolders"]![sceneKey]!.GetValue<ulong>() != reopened.BinEntries().Single(e => e.Folder=="Comps").Id)
+                throw new Exception("Folder reference remap");
+        }
+        Change(() => document.MoveCompositions([sceneKey],null));
+        bins.SelectedIndex=0;
+        Console.WriteLine("COMPOSITION_BIN_OK");
         var linked = document.Tracks(seq.Id).SelectMany(t => t.Blocks).Single(b => b.IsClip);
         async Task CheckColor(EditorSession editor, ulong sequence, int channel, int seconds = 0)
         {
@@ -249,6 +318,28 @@ internal sealed partial class Workspace
         await CheckColor(session,seq.Id,1,1);
         if (!document.UsesScene(model.SceneKey) || linked.Name != "FX")
             throw new Exception("Missing composition reference or label");
+        if (Environment.GetEnvironmentVariable("OAK_CODEC_CHECK") is { } codecOutput)
+        {
+            int failures=0;
+            foreach (var format in ExportFormat.All)
+            foreach (var option in format.VideoOptions)
+            foreach (var encoding in format.AudioOptions)
+            {
+                var path = Path.Combine(codecOutput,$"{option.Preset}-{encoding}{format.Extension}");
+                try
+                {
+                    await session.ExportAsync(seq.Id,path,option.Preset,false,settings:new ExportSettings(Range:(new(0,1),new(1,5))) { AudioCodec=encoding });
+                    Console.WriteLine("ENCODED " + path);
+                }
+                catch (Exception ex) { failures++; Console.WriteLine("ENCODE_FAILED " + path + " " + ex.Message); }
+            }
+            if (failures != 0) throw new Exception($"{failures} codec combinations failed");
+        }
+        var targetTrack = document.Tracks(seq.Id).Single(t => t.Blocks.Any(b => b.Id == linked.Id));
+        Change(() => document.PlaceComposition(seq,90,sceneKey,targetTrack.Id));
+        if (document.Tracks(seq.Id).Single(t => t.Id == targetTrack.Id).Blocks.Count(b => b.IsClip) != 2)
+            throw new Exception("Composition did not land on the requested track");
+        Change(() => document.Undo());
         var linkTools = new Oak.Application.AutonomousTools(document,seq,false,true);
         linkTools.Call("composition_link_clip",new(){["scene"]=0,["start"]=90});
         await CheckColor(session,seq.Id,0,3);
@@ -297,6 +388,20 @@ internal sealed partial class Workspace
                 if (!compositor.IsVisible || model.Selected?["source"]?["media"] == null ||
                     model.Layers.Count != layersBefore + 1 || document.Sources.Single().Path != file)
                     throw new Exception("Direct composition import: " + status.Text);
+                var once = document.EffectsSnapshot;
+                for (int repeat = 0; repeat < 2; repeat++)
+                    effectsView.ImportMediaButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if (model.Layers.Count != layersBefore + 1 || document.EffectsSnapshot != once)
+                    throw new Exception("Repeated import created duplicate layers");
+                var tracks = effectsView.Tracks;
+                tracks.SetExpanded(model,true);
+                if (tracks.LaneCount(model) <= model.Layers.Count) throw new Exception("Missing property rows");
+                for (int i = model.Layers.Count - 1; i >= 0; --i)
+                {
+                    model.Selection = i;
+                    if (tracks.LaneCount(model) != model.Layers.Count)
+                        throw new Exception("Selecting a layer changed the collapsed timeline height");
+                }
                 effectsView.ImportAudioButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 if (model.Selected?["source"]?["audio"] == null || document.Sources.Count != 1)
                     throw new Exception("Audio import did not reuse footage: " + status.Text);

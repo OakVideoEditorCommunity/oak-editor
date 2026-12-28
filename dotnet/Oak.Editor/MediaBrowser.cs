@@ -50,12 +50,20 @@ internal sealed partial class Workspace
     private readonly List<(Footage Source, Image Image)> posters = [];
     private CancellationTokenSource? posterRequest;
 
+    private sealed record SceneDrag(ProjectDocument Document, string[] Keys);
+    private static readonly DataFormat<SceneDrag> SceneFormat = DataFormat.CreateInProcessFormat<SceneDrag>("oak-composition");
+    private readonly HashSet<string> selectedScenes = [];
+    private string[] SceneTargets(string key) => selectedScenes.Contains(key) ? selectedScenes.ToArray() : [key];
+    private (string Key, string Name, ulong? Parent)[] binScenes = [];
+    private readonly Dictionary<string, Button> sceneButtons = [];
+    private string? sceneSnapshot;
+
     private void NewCompositionDialog()
     {
         EnsureApplied();
         var dialog = new OakEffects.ProjectDialog(selected ?? DefaultFormat, (name, width, height, duration, fps) =>
         {
-            Change(() => document.CreateComposition(name, width, height, duration, fps));
+            Change(() => document.CreateComposition(name, width, height, duration, fps, (bins.SelectedItem as Folder)?.Id));
             SelectPage("effects");
         });
         _ = dialog.ShowDialog(this);
@@ -111,7 +119,10 @@ internal sealed partial class Workspace
             {
                 case Key.A: SelectAllMedia(true); break;
                 case Key.X:
-                case Key.C: Try(() => CopyBin(SelectedEntries(), e.Key == Key.X)); break;
+                case Key.C:
+                    if (selectedScenes.Count > 0) binClipboard = new(document!, [], Scenes:selectedScenes.ToArray(), Duplicate:e.Key == Key.C);
+                    else Try(() => CopyBin(SelectedEntries(), e.Key == Key.X));
+                    break;
                 case Key.V: Try(() => PasteBin((bins.SelectedItem as Folder)?.Id)); break;
                 default: return;
             }
@@ -129,16 +140,29 @@ internal sealed partial class Workspace
         if (!ReferenceEquals(drawnDocument, document))
         {
             binClipboard = null;
+            selectedScenes.Clear();
             folderSelection.Clear();
             chosenFolder = null;
         }
         var nextEntries = document.BinEntries;
+        var snapshot = document.EffectsSnapshot;
+        var scenes = binScenes;
+        if (snapshot != sceneSnapshot)
+        {
+            var data = snapshot.Length == 0 ? null : ProjectDocument.ReadEffects(snapshot);
+            scenes = data == null ? [] : data["Scenes"]!.AsArray().Where(s => s?["Id"] != null).Select(s =>
+            {
+                string key = s!["Id"]!.ToString();
+                return (key, s["Name"]!.ToString(), data["SceneFolders"]?[key]?.GetValue<ulong>());
+            }).ToArray();
+            sceneSnapshot = snapshot;
+        }
         // Timeline edits change the document revision without changing the bin.
         // Keep the live buttons, menus, scroll position and pending poster jobs.
         // Compare full values in display order because handlers capture records.
         if (ReferenceEquals(drawnDocument, document) && drawnSequence == selection &&
             binSequences.SequenceEqual(sequences) && binSources.SequenceEqual(sources) &&
-            entries.SequenceEqual(nextEntries))
+            entries.SequenceEqual(nextEntries) && scenes.SequenceEqual(binScenes))
         {
             browserProjectName.Text = document.ProjectName;
             // Restoring journal history clears selection outside the browser.
@@ -148,6 +172,7 @@ internal sealed partial class Workspace
                 UpdateProxyButtons();
             return;
         }
+        binScenes = scenes;
         binSequences = sequences;
         binSources = sources;
         entries = nextEntries;
@@ -175,6 +200,7 @@ internal sealed partial class Workspace
         StopBrowser();
         browserProjectName.Text = document?.ProjectName ?? "";
         mediaButtons.Clear();
+        sceneButtons.Clear();
         sequenceButtons.Clear();
         folderButtons.Clear();
         folderSymbols.Clear();
@@ -189,6 +215,7 @@ internal sealed partial class Workspace
         BoxSelection.Attach(surface, overlay, () => true, (area, modifiers, _) =>
         {
             mediaScroll.Focus();
+            selectedScenes.Clear();
             chosenFolder = chosenSequence = null;
             BoxSelection.Update(folderSelection, area is { } box ? BoxSelection.Hits(surface, folderButtons, box) : [], modifiers);
             BoxSelection.Update(mediaSelection, area is { } rect ? BoxSelection.Hits(surface, mediaButtons, rect) : [], modifiers);
@@ -212,6 +239,42 @@ internal sealed partial class Workspace
         DrawFolders(folder, query);
         folderSelection.IntersectWith(folderButtons.Keys);
         if (chosenFolder is ulong selectedFolder && !folderButtons.ContainsKey(selectedFolder)) chosenFolder = null;
+        var folders = entries.Where(e => e.Folder != null).Select(e => e.Id).ToHashSet();
+        foreach (var scene in binScenes)
+        {
+            var parent = scene.Parent is ulong id && folders.Contains(id) ? scene.Parent : null;
+            if (parent != folder || !scene.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            var label = OakEffects.L.T("Composition");
+            var modifiers = KeyModifiers.None;
+            void SelectScene()
+            {
+                var prior = selectedScenes.ToArray();
+                SelectAllMedia(false);
+                if (modifiers.HasFlag(KeyModifiers.Control)) selectedScenes.UnionWith(prior);
+                if (!selectedScenes.Add(scene.Key)) selectedScenes.Remove(scene.Key);
+                RefreshSelection();
+            }
+            var entry = MediaEntry(scene.Name, "FX", label, SelectScene, out _);
+            entry.AddHandler(PointerPressedEvent, (_, e) =>
+            {
+                modifiers = e.KeyModifiers;
+                if (e.GetCurrentPoint(entry).Properties.IsRightButtonPressed && !selectedScenes.Contains(scene.Key))
+                    SelectScene();
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            WireMediaActivation(entry, () => OpenComposition(scene.Key));
+            WireDrag(entry, () => DataTransferItem.Create(SceneFormat, new SceneDrag(document!,SceneTargets(scene.Key))),
+                DragDropEffects.Copy | DragDropEffects.Move);
+            ToolTip.SetTip(entry, $"{label} · {scene.Name}");
+            entry.ContextMenu = new ContextMenu { Items = {
+                Item(Labels.OpenMedia, () => OpenComposition(scene.Key)),
+                Item(Labels.Translate("menu.edit.cut", "Cut"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key))),
+                Item(Labels.Translate("menu.edit.copy", "Copy"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key), Duplicate:true)),
+                MoveEntryMenu(() => [], () => SceneTargets(scene.Key))
+            } };
+            sceneButtons.Add(scene.Key, entry);
+            rows.Children.Add(entry);
+        }
+        selectedScenes.IntersectWith(sceneButtons.Keys);
         foreach (var seq in binSequences.Where(s => Match(s.Id, s.Name)))
         {
             var entry = MediaEntry(seq.Name, "▤", $"{seq.Width} × {seq.Height}", () =>
@@ -468,6 +531,7 @@ internal sealed partial class Workspace
     /// <summary>Select all eligible entries in the browser.</summary>
     private void SelectAllMedia(bool all)
     {
+        selectedScenes.Clear();
         mediaSelection.Clear();
         chosenSequence = null;
         chosenFolder = null;
@@ -480,11 +544,13 @@ internal sealed partial class Workspace
     /// <summary>Repaint selection without rebuilding the media list.</summary>
     private void RefreshSelection()
     {
+        if (chosenSequence != null || mediaSelection.Count > 0 || folderSelection.Count > 0) selectedScenes.Clear();
+        foreach (var (key,button) in sceneButtons) ApplyMediaButtonStyle(button, selectedScenes.Contains(key));
         if (mediaSelection.Count == 0) chosenMedia = null;
         else if (!chosenMedia.HasValue || !mediaSelection.Contains(chosenMedia.Value)) chosenMedia = mediaSelection.First();
         if (MediaWorkspace.IsVisible) UpdateMediaPreview();
-        int totalSelected = folderSelection.Count + mediaSelection.Count;
-        mediaCount.Text = totalSelected > 0 ? $"  {totalSelected}/{folderButtons.Count + mediaButtons.Count}" : $"  {rows.Children.Count}";
+        int totalSelected = folderSelection.Count + mediaSelection.Count + selectedScenes.Count;
+        mediaCount.Text = totalSelected > 0 ? $"  {totalSelected}/{folderButtons.Count + mediaButtons.Count + sceneButtons.Count}" : $"  {rows.Children.Count}";
         foreach (var (id, button) in folderButtons)
         {
             bool active = folderSelection.Contains(id);
@@ -679,6 +745,16 @@ internal sealed partial class Workspace
             if (e.DataTransfer.Contains(DataFormat.File))
             {
                 ExternalFiles(e, drop, track, timeline.FrameAt(point.X), true);
+                return;
+            }
+            if (e.DataTransfer.TryGetValue(SceneFormat) is { } scene)
+            {
+                bool allowed = !picking && scene.Document == document && scene.Keys.Length == 1 &&
+                    track is { Locked: false, Media: TrackMedia.Video } && (e.DragEffects & DragDropEffects.Copy) != 0;
+                e.DragEffects = allowed ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+                if (drop && allowed) Try(() => Change(() =>
+                    document.PlaceComposition(selected.Value, timeline.FrameAt(point.X), scene.Keys[0], track!.Id)));
                 return;
             }
             if (e.DataTransfer.TryGetValue(SequenceFormat) is { } sequence)

@@ -1,33 +1,17 @@
 namespace Quercus;
 
-public enum ExportPreset { H264, Wave, ProRes, Hevc, H264Mkv, Flac, M4a }
+public enum ExportPreset { H264, Wave, ProRes, Hevc, H264Mkv, Flac, M4a, H264Mov, HevcMov, CineForm, HevcMkv, Vp9Mkv, Vp9WebM, Mp3, Ogg }
 
 public sealed unsafe partial class EditorSession
 {
     /// <summary>Choose a filename extension from the export container.</summary>
-    public static string ExportExtension(ExportPreset preset) => preset switch
-    {
-        ExportPreset.H264 or ExportPreset.Hevc => ".mp4",
-        ExportPreset.H264Mkv => ".mkv",
-        ExportPreset.Wave => ".wav",
-        ExportPreset.ProRes => ".mov",
-        ExportPreset.Flac => ".flac",
-        ExportPreset.M4a => ".m4a",
-        _ => throw new ArgumentOutOfRangeException(nameof(preset))
-    };
+    public static string ExportExtension(ExportPreset preset) => ExportFormat.For(preset).Extension;
 
-    /// <summary>Map a preset to the engine’s format and codec identifiers.</summary>
-    internal static (int Format, int VideoCodec, int AudioCodec) ExportCodecs(ExportPreset preset) => preset switch
+    internal static (int Format, int VideoCodec, int AudioCodec) ExportCodecs(ExportPreset preset)
     {
-        ExportPreset.H264 => (2, 1, 12),
-        ExportPreset.Wave => (7, 1, 13),
-        ExportPreset.ProRes => (4, 6, 13),
-        ExportPreset.Hevc => (2, 3, 12),
-        ExportPreset.H264Mkv => (1, 1, 12),
-        ExportPreset.Flac => (10, 1, 16),
-        ExportPreset.M4a => (14, 1, 12),
-        _ => throw new ArgumentOutOfRangeException(nameof(preset))
-    };
+        var f = ExportFormat.For(preset);
+        return (f.FormatId, f.VideoOptions.Single(v => v.Preset == preset).Codec, (int)f.AudioOptions[0]);
+    }
 
     private readonly ExportQueue exports = new();
 
@@ -39,11 +23,12 @@ public sealed unsafe partial class EditorSession
     {
         CheckAccess();
         cancel.ThrowIfCancellationRequested();
-        if (quality is not null && preset is not (ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc))
+        if (quality is not null && !ExportFormat.Quality(preset))
             throw new ArgumentException("Quality is only supported for H.264 and HEVC video exports", nameof(quality));
         string path = Path.GetFullPath(destination);
-        bool video = preset is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc or ExportPreset.ProRes;
-        bool proRes = preset == ExportPreset.ProRes;
+        var container = ExportFormat.For(preset);
+        bool video = !container.AudioOnly;
+        bool tenBit = preset is ExportPreset.ProRes or ExportPreset.CineForm;
         var codecs = ExportCodecs(preset);
         if (!Path.GetExtension(path).Equals(ExportExtension(preset), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Invalid export extension");
@@ -56,6 +41,9 @@ public sealed unsafe partial class EditorSession
         settings ??= new();
         if (!video && !settings.IncludeAudio || settings.AacKbps is not (128 or 192 or 256 or 320))
             throw new ArgumentOutOfRangeException(nameof(settings));
+        var codec = settings.AudioCodec ?? container.AudioOptions[0];
+        if (settings.IncludeAudio && !container.AudioOptions.Contains(codec))
+            throw new ArgumentException($"{container.Container} cannot contain {codec}");
         var duration = settings.Duration(length);
         int audioRate = settings.IncludeAudio ? settings.AacKbps * 1000 : 0;
         var qualitySettings = VideoQuality.Resolve(preset, quality, duration, audioRate);
@@ -67,8 +55,8 @@ public sealed unsafe partial class EditorSession
             video_time_base_den = checked((int)sequence.FrameRate.Numerator),
             // U10 asks the GPU pack pass for a 16-bit container. Quercus
             // chooses YUV422P10LE as the ProRes encoder input.
-            video_pixel_format = proRes ? 1 : 0, audio_enabled = settings.IncludeAudio ? (byte)1 : (byte)0, audio_codec = codecs.AudioCodec,
-            audio_sample_rate = 48000, audio_channel_layout = 3, audio_bit_rate = audioRate,
+            video_pixel_format = tenBit ? 1 : 0, audio_enabled = settings.IncludeAudio ? (byte)1 : (byte)0, audio_codec = (int)codec,
+            audio_sample_rate = 48000, audio_channel_layout = 3, audio_bit_rate = ExportFormat.Lossy(codec) ? audioRate : 0,
             export_length_num = checked((int)duration.Numerator), export_length_den = checked((int)duration.Denominator),
             video_bit_rate = qualitySettings.BitRate, video_rate_control = qualitySettings.RateControl,
             video_quality = qualitySettings.Quality

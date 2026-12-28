@@ -47,8 +47,18 @@ internal sealed partial class Workspace
             Labels.Translate("ui.ExportDialogs.compact_h_264", "Compact · H.264"),
             Labels.Translate("ui.ExportDialogs.master_prores_422", "Master · ProRes 422"),
             Labels.Translate("ui.ExportDialogs.audio_only_wav", "Audio only · WAV"));
-        var format = Options(dialog.Format, 0, "H.264 (MP4)", "ProRes 422 (MOV)", "WAV",
-            "HEVC (MP4)", "H.264 (Matroska)", "FLAC", "M4A (AAC)");
+        dialog.ContainerLabel.Text = Local("封装格式","Container");
+        var format = Options(dialog.Format, 0, ExportFormat.All.Select(f => f.Container).ToArray());
+        var videoCodec = Options(dialog.VideoCodec,0,"H.264","HEVC","ProRes 422","VP9","CineForm");
+        var audioCodec = Options(dialog.AudioCodec,0,"AAC","PCM","FLAC","MP3","Opus","Vorbis");
+        ExportFormat Container() => ExportFormat.All[format.SelectedIndex];
+        AudioEncoding AudioChoice() => Enum.Parse<AudioEncoding>((string)audioCodec.SelectedItem!);
+        void Defaults()
+        {
+            var f = Container();
+            if (!f.AudioOnly) videoCodec.SelectedItem = f.VideoOptions[0].Video;
+            audioCodec.SelectedItem = f.AudioOptions[0].ToString();
+        }
         var range = Options(dialog.Range, 0, Labels.Translate("ui.ExportDialogs.entire_sequence", "Entire sequence"), Labels.Translate("ui.ExportDialogs.in_to_out", "In to Out"));
         if (area.HasValue)
         {
@@ -90,9 +100,25 @@ internal sealed partial class Workspace
         cancel.Content = Local("返回剪辑", "Back to Edit");
 
         // Resolve the encoder preset associated with the format control.
-        ExportPreset ProfileForFormat() => Oak.Views.ExportModel.Profile(format.SelectedIndex);
+        ExportPreset ProfileForFormat()
+        {
+            var f = Container();
+            return f.VideoOptions.FirstOrDefault(v => v.Video == (string?)videoCodec.SelectedItem,f.VideoOptions[0]).Preset;
+        }
+        bool Compatible()
+        {
+            var f = Container();
+            var video = (string?)videoCodec.SelectedItem;
+            bool badVideo = !f.AudioOnly && !f.VideoOptions.Any(v => v.Video == video);
+            bool badAudio = (f.AudioOnly || audio.IsChecked == true) && !f.AudioOptions.Contains(AudioChoice());
+            if (!badVideo && !badAudio) return true;
+            string choices = string.Join(", ",badVideo ? f.VideoOptions.Select(v => v.Video) : f.AudioOptions.Select(v => v.ToString()));
+            string? codec = badVideo ? video : audioCodec.SelectedItem?.ToString();
+            error.Text = Local($"{f.Container} 不支持 {codec}，可选 {choices}。",$"{f.Container} does not support {codec}. Choose {choices}.");
+            return false;
+        }
         // Read the current encoding parameters.
-        ExportSettings Settings() => new(ProfileForFormat() is ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a || audio.IsChecked == true,
+        ExportSettings Settings() => new(Container().AudioOnly || audio.IsChecked == true,
             rates[aac.SelectedIndex], range.SelectedIndex == 1 ? area : null);
         // Format a preview position in sequence time.
         string Time(Rational time) => Timecode.Format(FrameTime.Count(time, seq.FrameRate), seq.FrameRate);
@@ -100,11 +126,16 @@ internal sealed partial class Workspace
         // Reflect the effective export settings in the summary.
         void UpdateSummary()
         {
+            bool valid = Compatible();
+            apply.IsEnabled = enqueue.IsEnabled = browse.IsEnabled = valid;
+            if (!valid) { summary.Text = error.Text; return; }
+            model.SelectedProfile = ProfileForFormat();
+            model.SelectedAudio = AudioChoice();
             var settings = Settings();
             var profile = ProfileForFormat();
-            bool audioOnly = profile is ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a;
-            bool qualityVideo = profile is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc;
-            bool aacAudio = profile is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc or ExportPreset.M4a;
+            bool audioOnly = Container().AudioOnly;
+            bool qualityVideo = ExportFormat.Quality(profile);
+            bool aacAudio = ExportFormat.Lossy(AudioChoice());
             if (length.Numerator <= 0 || length.Denominator <= 0)
             {
                 summary.Text = Labels.Translate("ui.ExportDialogs.empty_sequence", "Empty sequence.");
@@ -116,12 +147,7 @@ internal sealed partial class Workspace
             lines.Add($"{Labels.Duration}  {Time(settings.Duration(length))}");
             if (!audioOnly)
             {
-                string codec = profile switch
-                {
-                    ExportPreset.H264 or ExportPreset.H264Mkv => "H.264",
-                    ExportPreset.Hevc => "HEVC",
-                    _ => "ProRes 422"
-                };
+                string codec = Container().VideoName(profile);
                 string quality = qualityVideo ? qualityMode switch
                 {
                     0 => $"  ·  CRF {value.Text}",
@@ -147,9 +173,9 @@ internal sealed partial class Workspace
         {
             updating = true;
             var profile = ProfileForFormat();
-            bool audioOnly = profile is ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a;
-            bool qualityVideo = profile is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc;
-            bool aacAudio = profile is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc or ExportPreset.M4a;
+            bool audioOnly = Container().AudioOnly;
+            bool qualityVideo = ExportFormat.Quality(profile);
+            bool aacAudio = ExportFormat.Lossy(AudioChoice());
             string ext = EditorSession.ExportExtension(profile);
             destination.PlaceholderText = seq.Name + ext;
             if (previousExtension != null && previousExtension != ext && destination.Text is { Length: > 0 } path &&
@@ -162,7 +188,8 @@ internal sealed partial class Workspace
             captions.IsEnabled = audio.IsEnabled = !audioOnly;
             captions.IsChecked = !audioOnly && captionsWanted;
             audio.IsChecked = audioOnly || audioWanted;
-            string codec = aacAudio ? "AAC" : profile == ExportPreset.Flac ? "FLAC" : "PCM";
+            string codec = AudioChoice().ToString();
+            audioCodec.IsEnabled = audio.IsChecked == true;
             audioSpecs.Text = codec + Labels.Translate("ui.ExportDialogs.48_khz_stereo", "  ·  48 kHz  ·  Stereo");
             audioSpecs.IsEnabled = audio.IsChecked == true;
             aac.IsEnabled = rateRow.IsVisible = aacAudio && audio.IsChecked == true;
@@ -191,6 +218,7 @@ internal sealed partial class Workspace
             updating = true;
             int index = presets.SelectedIndex;
             format.SelectedIndex = index <= 2 ? 0 : index - 2;
+            Defaults();
             audioWanted = true;
             if (index <= 2)
             {
@@ -200,7 +228,16 @@ internal sealed partial class Workspace
             }
             Refresh();
         };
-        format.SelectionChanged += (_, _) => Customize();
+        format.SelectionChanged += (_, _) =>
+        {
+            if (updating || format.SelectedIndex < 0) return;
+            updating = true;
+            Defaults();
+            updating = false;
+            Customize();
+        };
+        videoCodec.SelectionChanged += (_, _) => Customize();
+        audioCodec.SelectionChanged += (_, _) => Customize();
         range.SelectionChanged += (_, _) => UpdateSummary();
         audio.IsCheckedChanged += (_, _) =>
         {
@@ -257,6 +294,7 @@ internal sealed partial class Workspace
         {
             try
             {
+                if (!Compatible()) return;
                 var (preset, burn, quality, settings, target) = model.Validate(length, area);
                 error.Text = null;
                 _ = StartSequenceExport(sequence, preset, burn, quality, settings, target, queueOnly);
@@ -275,7 +313,7 @@ internal sealed partial class Workspace
         ExportPreset.H264 or ExportPreset.Hevc or ExportPreset.H264Mkv => burnCaptions ? Operation.Video : Operation.CleanVideo,
         ExportPreset.ProRes => Operation.ProRes,
         ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a => Operation.Wave,
-        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
+        _ => ExportFormat.For(preset).AudioOnly ? Operation.Wave : burnCaptions ? Operation.Video : Operation.CleanVideo,
     };
 
     /// <summary>Wait for preview work to settle before handing off the sequence.</summary>

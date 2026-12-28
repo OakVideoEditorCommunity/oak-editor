@@ -5,7 +5,7 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
-    private sealed record BinTransfer(ProjectDocument Document, ulong[] Ids, EditorSession.BinCopy[]? Copies = null);
+    private sealed record BinTransfer(ProjectDocument Document, ulong[] Ids, EditorSession.BinCopy[]? Copies = null, string[]? Scenes = null, bool Duplicate = false);
     private BinTransfer? binClipboard;
     private static readonly DataFormat<BinTransfer> BinFormat = DataFormat.CreateInProcessFormat<BinTransfer>("oak-bin");
 
@@ -32,7 +32,12 @@ internal sealed partial class Workspace
     private void PasteBin(ulong? destination)
     {
         if (binClipboard is not { } data || data.Document != document) return;
-        if (data.Copies is { } copies)
+        if (data.Scenes is { } scenes)
+        {
+            Change(() => document.MoveCompositions(scenes, destination, data.Duplicate));
+            if (!data.Duplicate) binClipboard = null;
+        }
+        else if (data.Copies is { } copies)
             Change(() => document.PasteBin(copies, destination));
         else if (CanMoveBin(data.Ids, destination))
         {
@@ -65,6 +70,16 @@ internal sealed partial class Workspace
             {
                 var id = destination();
                 ExternalFiles(e, drop, destination: bins.Items.OfType<Folder>().Single(f => f.Id == id));
+                return;
+            }
+            if (e.DataTransfer.TryGetValue(SceneFormat) is { } scene)
+            {
+                var targetFolder = destination();
+                bool accept = !picking && scene.Document == document &&
+                    binScenes.Any(s => scene.Keys.Contains(s.Key) && s.Parent != targetFolder);
+                e.Handled = true;
+                e.DragEffects = accept ? DragDropEffects.Move : DragDropEffects.None;
+                if (drop && accept) Try(() => Change(() => document.MoveCompositions(scene.Keys,targetFolder)));
                 return;
             }
             var data = e.DataTransfer.TryGetValue(BinFormat)

@@ -198,7 +198,7 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Offer destinations for moving project entries.</summary>
-    private MenuItem MoveEntryMenu(Func<ulong[]> targets)
+    private MenuItem MoveEntryMenu(Func<ulong[]> targets, Func<string[]>? scenes = null)
     {
         var menu = new MenuItem { Header = Labels.Translate("ui.ProjectBin.move_to_folder", "Move to folder") };
         menu.SubmenuOpened += (_, _) =>
@@ -212,8 +212,12 @@ internal sealed partial class Workspace
             {
                 if (folder.Id is ulong id && excluded.Contains(id)) continue;
                 var move = Item(folder.Id == null ? Labels.Translate("ui.ProjectBin.project_root", "Project root") : folder.Name,
-                    () => Change(() => document.EditBin(ids, folder.Id)));
-                move.IsEnabled = entries.Any(e => ids.Contains(e.Id) && e.Parent != folder.Id);
+                    () => Change(() =>
+                    {
+                        if (scenes != null) document.MoveCompositions(scenes(), folder.Id);
+                        else document.EditBin(ids, folder.Id);
+                    }));
+                move.IsEnabled = scenes != null ? binScenes.Any(s => scenes().Contains(s.Key) && s.Parent != folder.Id) : entries.Any(e => ids.Contains(e.Id) && e.Parent != folder.Id);
                 menu.Items.Add(move);
             }
         };

@@ -158,6 +158,7 @@
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button Classes="flat" IsVisible="{Binding Inside}" Content="{DynamicResource motion.back}" Tag="back" Click="Structure"/>
               <TextBlock Classes="heading" Text="{Binding Breadcrumb}" MaxWidth="255" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <ToggleButton Classes="motion" x:Name="HandleToggle" Content="{DynamicResource effects.handles}" IsChecked="True" Click="ToggleHandles" ToolTip.Tip="{DynamicResource effects.handles_help}"/>
               <ToggleButton Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
             </StackPanel>
             <TextBlock Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
@@ -174,6 +175,7 @@
               <Button Content="{DynamicResource effects.import_media}" Click="AddMedia"/>
             </StackPanel>
           </StackPanel>
+          <local:TransformCanvas x:Name="Handles" ClipToBounds="True" Focusable="True"/>
           <local:PathCanvas x:Name="Paths" IsVisible="False" ClipToBounds="True"/>
           <Border IsVisible="{Binding HasError}" Background="#EE271F28" CornerRadius="8" Padding="16"
                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
@@ -278,7 +280,13 @@
                 </StackPanel>
                 <Button Content="{DynamicResource effects.relink_media}" Click="Relink" IsVisible="{Binding IsMedia}"/>
                 <Expander Header="{DynamicResource effects.transform_time}" IsExpanded="True" HorizontalAlignment="Stretch">
-                  <ItemsControl ItemsSource="{Binding TransformRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                      <Button x:Name="CenterHorizontal" Content="{DynamicResource effects.align_x}" Click="CenterLayer" HorizontalAlignment="Stretch"/>
+                      <Button Grid.Column="1" x:Name="CenterVertical" Content="{DynamicResource effects.align_y}" Click="CenterLayer" HorizontalAlignment="Stretch"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding TransformRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                  </StackPanel>
                 </Expander>
               </StackPanel>
               <WrapPanel x:Name="ColorTools" IsVisible="False">

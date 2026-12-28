@@ -5461,17 +5461,26 @@ internal sealed partial class Workspace
             var captions = Tagged<CheckBox>(dialog, "export-captions");
             var mode = Tagged<ComboBox>(dialog, "export-quality-mode");
             var quality = Tagged<TextBox>(dialog, "export-quality-value");
-            if (format.SelectedIndex != 0 || format.ItemCount != 7 ||
+            if (format.SelectedIndex != 0 || format.ItemCount != ExportFormat.All.Length ||
                 captions.IsChecked != true || !captions.IsEnabled ||
                 mode.SelectedIndex != 0 || mode.ItemCount != 4 || quality.Text != "18" ||
                 !dialog.GetVisualDescendants().OfType<TextBlock>()
                     .Any(text => text.Text == Local("CRF（0–51）", "CRF (0–51)")))
                 throw new Exception("Sequence export H264 CRF default");
-            foreach (int choice in new[] { 3, 4, 5, 6 })
+            dialog.VideoCodec.SelectedItem = "VP9";
+            if (dialog.Confirm.IsEnabled || !dialog.ErrorMessage.Text!.Contains("VP9"))
+                throw new Exception("MP4/VP9 accepted");
+            dialog.VideoCodec.SelectedItem = "HEVC";
+            dialog.AudioCodec.SelectedItem = "Opus";
+            if (dialog.Confirm.IsEnabled || !dialog.ErrorMessage.Text!.Contains("Opus"))
+                throw new Exception("MP4/Opus accepted");
+            dialog.AudioCodec.SelectedItem = "AAC";
+            if (!dialog.Confirm.IsEnabled) throw new Exception("HEVC/AAC rejected");
+            foreach (int choice in new[] { 3, 4, 5, 6, 7, 8 })
             {
                 format.SelectedIndex = choice;
                 dialog.UpdateLayout();
-                if (captions.IsEnabled != (choice < 5) || quality.IsEffectivelyVisible != (choice < 5))
+                if (captions.IsEnabled != (choice < 5) || quality.IsEffectivelyVisible != (choice == 3))
                     throw new Exception($"Export options for format {choice}");
             }
             format.SelectedIndex = 2;

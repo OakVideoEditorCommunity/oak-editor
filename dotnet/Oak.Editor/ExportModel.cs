@@ -23,23 +23,20 @@ public sealed partial record ExportModel
     public string? QualityText { get; set; } = "18";
     public string? Destination { get; set; }
 
-    internal static ExportPreset Profile(int index) => index switch
-    {
-        0 => ExportPreset.H264, 1 => ExportPreset.ProRes, 2 => ExportPreset.Wave,
-        3 => ExportPreset.Hevc, 4 => ExportPreset.H264Mkv, 5 => ExportPreset.Flac, 6 => ExportPreset.M4a,
-        _ => throw new InvalidOperationException(Labels.Translate("ui.ExportDialogs.select_an_export_format", "Select an export format."))
-    };
+    internal ExportPreset SelectedProfile { get; set; }
+    internal AudioEncoding SelectedAudio { get; set; } = AudioEncoding.AAC;
 
     internal (ExportPreset, bool, VideoQuality?, ExportSettings, string?) Validate(
         Rational length, (Rational Start, Rational End)? area)
     {
         if ((uint)RateIndex >= Rates.Length) throw new InvalidOperationException(Labels.Select);
-        var preset = Profile(FormatIndex);
-        var settings = new ExportSettings(preset is ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a || IncludeAudio,
-            Rates[RateIndex], RangeIndex == 1 ? area : null);
-        bool burn = preset is not (ExportPreset.Wave or ExportPreset.Flac or ExportPreset.M4a) && IncludeCaptions;
+        var preset = SelectedProfile;
+        var format = ExportFormat.For(preset);
+        var settings = new ExportSettings(format.AudioOnly || IncludeAudio,
+            Rates[RateIndex], RangeIndex == 1 ? area : null) { AudioCodec = SelectedAudio };
+        bool burn = !format.AudioOnly && IncludeCaptions;
         VideoQuality? quality = null;
-        if (preset is ExportPreset.H264 or ExportPreset.H264Mkv or ExportPreset.Hevc)
+        if (ExportFormat.Quality(preset))
         {
             int index = ModeIndex;
             if (index < 0 || index >= QualityModes.Length)

@@ -7,6 +7,16 @@ internal sealed partial class Workspace
 {
     private Button addTitle = null!;
 
+    private void OpenComposition(string key)
+    {
+        SelectPage("effects");
+        var model = effectsView!.Model;
+        var index = model.FindScene(key);
+        if (index < 0) throw new InvalidOperationException("Missing linked composition");
+        while (model.Inside) model.ExitComp();
+        model.SceneIndex = index;
+    }
+
     /// <summary>Open the editor for the targeted title.</summary>
     private bool OpenTitle(ulong clip)
     {
@@ -25,12 +35,8 @@ internal sealed partial class Workspace
                     try { local = document.KeyframeTime(seq.Id, clip, point, true); }
                     catch (ArgumentOutOfRangeException) { /* The playhead is outside this clip. */ }
                 }
-                SelectPage("effects");
+                OpenComposition(key);
                 var model = effectsView!.Model;
-                var index = model.FindScene(key);
-                if (index < 0) throw new InvalidOperationException("Missing linked composition");
-                while (model.Inside) model.ExitComp();
-                model.SceneIndex = index;
                 if (local is { Denominator: > 0 } time)
                     model.Frame = (int)Math.Clamp(Math.Floor(time.Numerator * model.Fps / time.Denominator), 0, model.Count - 1);
                 opened = true;
