@@ -84,9 +84,12 @@ public sealed partial class Editor
         ProjectPath = path;
         projectChanged = false;
         quality = data.Quality;
+        // Publish the new choices before selecting, so the two-way ComboBox
+        // binding cannot overwrite the restored index with its previous value.
+        Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(HasReport), nameof(ImportReport), nameof(Quality));
         SceneIndex = data.Selected;
         Frame = data.Frame;
-        Notify(nameof(SceneNames), nameof(SceneIndex), nameof(MultipleScenes), nameof(HasReport), nameof(ImportReport), nameof(Quality));
+        Notify(nameof(SceneIndex));
         Status = L.Format("{0} compositions · {1} linked media", scenes.Count, files.Count);
     }
     static IEnumerable<string> MediaKeys(JsonNode scene)

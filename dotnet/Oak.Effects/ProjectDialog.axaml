@@ -14,7 +14,7 @@
     <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="#FFAD9D"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Content="{DynamicResource effects.cancel}" Click="Cancel"/>
-      <Button Content="{DynamicResource effects.apply}" Classes="primary" Click="Apply"/>
+      <Button x:Name="ApplyComposition" Content="{DynamicResource effects.apply}" Classes="primary" Click="Apply"/>
     </StackPanel>
   </StackPanel>
 </Window>

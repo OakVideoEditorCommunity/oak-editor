@@ -16,7 +16,7 @@ internal sealed partial class TimelineView
     private readonly Dictionary<ulong, Button> clipButtons = [];
     private readonly HashSet<ulong> selectedClips = [];
     internal ulong? PrimaryClip { get; private set; }
-    internal Func<ContextMenu>? ClipMenu;
+    internal Func<ulong, ContextMenu>? ClipMenu;
     private sealed record Drag(IPointer Pointer, Point Origin, ulong Clip, ClipMove? Plan, long Anchor, long Tolerance, ClipTrim? Trim, string? Error, PrecisionTool? Tool, bool Head, CueGroup? Group = null);
     private Drag? drag;
     private bool moved;
@@ -166,7 +166,7 @@ internal sealed partial class TimelineView
     private void WireMove(ProjectDocument project, Button button, ulong id)
     {
         clipButtons[id] = button;
-        button.ContextMenu = ClipMenu?.Invoke();
+        button.ContextMenu = ClipMenu?.Invoke(id);
         button.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (current is not ulong seq || !e.GetCurrentPoint(button).Properties.IsRightButtonPressed) return;

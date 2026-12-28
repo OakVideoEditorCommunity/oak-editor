@@ -6,6 +6,17 @@ namespace OakEffects;
 public sealed partial class ProjectDialog : Window
 {
     readonly string command = "Settings";
+    readonly Action<string,int,int,double,double>? create;
+    internal ProjectDialog(Quercus.Sequence format, Action<string,int,int,double,double> create) : this()
+    {
+        this.create = create;
+        Title = L.T("New composition");
+        LabelBox.Text = L.T("Untitled");
+        W.Text = format.Width.ToString();
+        H.Text = format.Height.ToString();
+        Rate.Text = ((double)format.FrameRate.Numerator / format.FrameRate.Denominator).ToString(CultureInfo.InvariantCulture);
+        LengthBox.Text = "10";
+    }
     public ProjectDialog() => InitializeComponent();
     internal ProjectDialog(Editor vm, string operation) : this()
     {
@@ -28,8 +39,12 @@ public sealed partial class ProjectDialog : Window
     {
         try
         {
-            ((Editor)DataContext!).SetComposition(LabelBox.Text!, int.Parse(W.Text!), int.Parse(H.Text!),
-                double.Parse(LengthBox.Text!, CultureInfo.InvariantCulture), double.Parse(Rate.Text!, CultureInfo.InvariantCulture), command);
+            var width = int.Parse(W.Text!);
+            var height = int.Parse(H.Text!);
+            var seconds = double.Parse(LengthBox.Text!, CultureInfo.InvariantCulture);
+            var fps = double.Parse(Rate.Text!, CultureInfo.InvariantCulture);
+            if (create != null) create(LabelBox.Text!, width, height, seconds, fps);
+            else ((Editor)DataContext!).SetComposition(LabelBox.Text!, width, height, seconds, fps, command);
             Close();
         }
         catch (Exception ex) { Problem.Text = ex.Message; }

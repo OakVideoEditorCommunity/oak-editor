@@ -44,17 +44,13 @@ public sealed partial class AutonomousTools
                 items.Add((JsonNode)new JsonObject{["scene"]=i,["layers"]=Layers(scenes[i]!).Count,["fps"]=scenes[i]!["Fps"]!.DeepClone()});
             return new JsonObject{["scenes"]=items};
         });
-        Add("composition_create","Create an empty Oak Effects scene matching the sequence format.",
-            "\"name\":"+text+",\"seconds\":{\"type\":\"number\",\"minimum\":0.1,\"maximum\":86400}","\"name\",\"seconds\"",true,(a,scenes,data)=>{
-            if(scenes.Count>=4096)throw new InvalidOperationException("Too many scenes");
-            int ms=checked((int)Math.Round(Number(a["seconds"]!)*1000));
-            var root=new JsonObject{["size"]=new JsonArray(sequence.Width,sequence.Height),["duration"]=new JsonArray(ms,1000),["layers"]=new JsonArray()};
-            data["Selected"]=scenes.Count;
-            data["Frame"]=0;
-            scenes.Add((JsonNode)new JsonObject{["Id"]=Guid.NewGuid().ToString("N"),["Name"]=a["name"]!.DeepClone(),["Fps"]=(double)sequence.FrameRate.Numerator/sequence.FrameRate.Denominator,
-                ["Document"]=new JsonObject{["version"]=1,["root"]=root}});
-            return new JsonObject{["scene"]=scenes.Count-1};
-        });
+        Register("composition_create", "Create an empty Oak Effects scene matching the sequence format.",
+            """{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":2048},"seconds":{"type":"number","minimum":0.1,"maximum":86400}},"required":["name","seconds"],"additionalProperties":false}""",
+            true, args => new JsonObject { ["scene"] = document.CreateComposition(args["name"]!.GetValue<string>(),
+                sequence.Width, sequence.Height, Number(args["seconds"]!), (double)sequence.FrameRate.Numerator / sequence.FrameRate.Denominator) });
+        if (media) Register("composition_from_clip", "Create an editable composition from a footage clip, preserving its source clock and leaving the clip in place.",
+            """{"type":"object","properties":{"clip":{"type":"string"}},"required":["clip"],"additionalProperties":false}""",
+            true, args => new JsonObject { ["scene"] = document.CreateClipComposition(sequence,Id(args,"clip")) });
         Register("composition_link_clip", "Link a composition on a new video track at a sequence frame without rendering.",
             """{"type":"object","properties":{"scene":{"type":"integer","minimum":0,"maximum":4095},"start":{"type":"integer","minimum":0,"maximum":2147483647}},"required":["scene","start"],"additionalProperties":false}""",
             true, args =>

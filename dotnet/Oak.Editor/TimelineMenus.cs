@@ -77,8 +77,13 @@ internal sealed partial class Workspace
             Video(), Audio(), Caption(), Item(Labels.AddTextClip, () => TextDialog(null, "")),
             Item(GeneratorLabel(VideoGenerator.Adjustment), () => TextDialog(null, "", VideoGenerator.Adjustment)),
             Item(Labels.Translate("ui.CaptionCommands.paste", "Paste"), () => PasteSelection(false), "Ctrl+V"), new Separator(), SelectEarlier(), SelectLater() } };
-        timeline.ClipMenu = () =>
+        timeline.ClipMenu = target =>
         {
+            var compose = Item(OakEffects.L.T("Create composition from clip"), () =>
+            {
+                Change(() => document.CreateClipComposition(ActiveSequence, target));
+                SelectPage("effects");
+            });
             var transitions = new MenuItem { Header = Labels.Translate("transition.Add", Local("添加转场", "Add transition")) };
             var link = Item(Labels.Link, () => EditSelection(ClipAction.ToggleLinks));
             var keyframes = new MenuItem { Header = QuickKeyLabel };
@@ -96,7 +101,7 @@ internal sealed partial class Workspace
                 Item(Labels.Translate("timeline.context.sync_source_time", "Sync by source time"), () => _ = SynchronizeSelection(SyncMethod.SourceTime)),
                 Item(Labels.Translate("timeline.context.sync_waveform", "Sync by waveform"), () => _ = SynchronizeSelection(SyncMethod.Waveform), "Ctrl+Shift+W"),
                 Item(Labels.Translate("timeline.context.sync_waveform_speed", "Sync by waveform and speed"), () => _ = SynchronizeSelection(SyncMethod.WaveformAndSpeed)),
-                keyframes, restoreCameraAudio, SelectEarlier(), SelectLater(),
+                keyframes, restoreCameraAudio, compose, SelectEarlier(), SelectLater(),
                 Item(Labels.DeleteClips, () => timeline.DeleteSelection()),
                 Item(Labels.Translate("ui.TimelineMenus.ripple_delete", "Ripple delete"), () => timeline.DeleteSelection(true), "Shift+Delete")
             } };
@@ -104,6 +109,8 @@ internal sealed partial class Workspace
             menu.Opening += (_, _) =>
             {
                 timeline.RefreshLinkMenu();
+                compose.IsVisible = document.Tracks(ActiveSequence.Id).SelectMany(t => t.Blocks)
+                    .Any(b => b.Id == target && b.IsClip && b.FootageId is { } id && document.Sources.Any(s => s.Id == id));
                 transitions.IsVisible = timeline.PrimaryClip is { } clipId && document.Tracks(ActiveSequence.Id)
                     .Any(t => t.Media == TrackMedia.Video && !t.Locked && t.Blocks.Any(b => b.Id == clipId));
                 if (transitions.IsVisible && transitions.Items.Count == 0) PopulateTransitionMenu(transitions);

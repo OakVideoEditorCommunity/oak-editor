@@ -6,6 +6,67 @@ namespace Oak.Application;
 
 public sealed partial class ProjectDocument
 {
+    public int CreateClipComposition(Sequence seq, ulong clip)
+    {
+        var track = Tracks(seq.Id).Single(t => t.Blocks.Any(b => b.Id == clip && b.IsClip));
+        var block = track.Blocks.Single(b => b.Id == clip);
+        var item = Sources.Single(f => f.Id == block.FootageId);
+        static double Seconds(Rational t) => (double)t.Numerator / t.Denominator;
+        var duration = Seconds(block.End) - Seconds(block.Start);
+        var clock = new EditorSession.EffectClock(Seconds(block.Start), Seconds(block.MediaIn), duration, block.Speed, block.Reversed);
+        bool video = track.Media == TrackMedia.Video && item.Width > 0;
+        var key = Guid.NewGuid().ToString("N");
+        var source = new JsonObject { ["name"] = key };
+        if (video) source["size"] = new JsonArray(seq.Width, seq.Height);
+        var layer = new JsonObject
+        {
+            ["id"] = 1, ["name"] = block.Name,
+            ["source"] = new JsonObject { [video ? "media" : "audio"] = source }
+        };
+        if (item.HasAudio) layer["audio"] = new JsonObject();
+        if (!block.Reversed && block.Speed == 1)
+            layer["source_in"] = new JsonArray(block.MediaIn.Numerator, block.MediaIn.Denominator);
+        else
+        {
+            JsonObject Point(double t) => new() { ["time"] = Stamp(t), ["value"] = clock.At(clock.Start + t) };
+            layer["curves"] = new JsonObject { ["source_time"] = new JsonArray(Point(0), Point(duration)) };
+        }
+        var name = string.IsNullOrWhiteSpace(block.Name) ? Path.GetFileNameWithoutExtension(item.Path) : block.Name;
+        return CreateComposition(name, seq.Width, seq.Height, duration, Seconds(seq.FrameRate), layer, key, item.Id);
+    }
+
+    private static JsonArray Stamp(double t)
+    {
+        var (n,d) = FrameTime.CompositionTime(t);
+        return new JsonArray(n,d);
+    }
+
+    public int CreateComposition(string name, int width, int height, double duration, double fps) =>
+        CreateComposition(name, width, height, duration, fps, null, null, 0);
+
+    private int CreateComposition(string name, int width, int height, double duration, double fps,
+        JsonObject? layer, string? key, ulong footage)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !double.IsFinite(fps) || fps is < 1 or > 240 ||
+            duration <= 0 || duration * fps > int.MaxValue) throw new ArgumentException("Invalid composition settings");
+        var expected = EffectsSnapshot;
+        var data = expected.Length == 0
+            ? new JsonObject { ["Version"]=1, ["Scenes"]=new JsonArray(), ["Quality"]=0, ["Media"]=new JsonObject(), ["Report"]="" }
+            : ReadEffects(expected);
+        var scenes = data["Scenes"]!.AsArray();
+        if (scenes.Count >= 4096) throw new InvalidOperationException("Too many compositions");
+        var root = new JsonObject { ["size"]=new JsonArray(width,height), ["duration"]=Stamp(duration),
+            ["layers"]=layer == null ? new JsonArray() : new JsonArray(layer) };
+        var doc = new JsonObject { ["version"]=1, ["root"]=root };
+        using var check = Composition.Load(Encoding.UTF8.GetBytes(doc.ToJsonString()));
+        if (key != null) data["Media"]![key] = "oak:" + footage;
+        data["Selected"] = scenes.Count;
+        data["Frame"] = 0;
+        scenes.Add((JsonNode)new JsonObject { ["Id"]=Guid.NewGuid().ToString("N"), ["Name"]=name, ["Fps"]=fps, ["Document"]=doc });
+        EditEffects(expected,data.ToJsonString());
+        return scenes.Count - 1;
+    }
+
     public void PlaceComposition(Sequence sequence, long start, string id)
     {
         var scene = ReadEffects(EffectsSnapshot)["Scenes"]!.AsArray().Single(s => s!["Id"]?.GetValue<string>() == id)!;

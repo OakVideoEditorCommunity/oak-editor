@@ -491,3 +491,4 @@
 
 "effects.link_clip": "链接到时间线"
 "effects.linked_scene": "请先移除时间线上引用此合成的片段，再删除合成"
+"effects.from_clip": "从片段创建合成"

@@ -10,6 +10,8 @@ public sealed record TimelineBlock(ulong Id, string Name, Rational Start, Ration
     public TransitionInfo? Transition { get; init; }
     public bool IsAdjustment { get; init; }
     public ulong? FootageId { get; init; }
+    public double Speed { get; init; } = 1;
+    public bool Reversed { get; init; }
     public Rational MediaIn { get; init; }
     public bool Enabled { get; init; }
     public VideoSource? Video { get; init; }
@@ -127,6 +129,8 @@ public sealed unsafe partial class EditorSession
                         IsAdjustment = type == 8,
                         Transition = type == 7 ? ReadTransition(block) : null,
                         Audio = audio, Video = video,
+                        Speed = Native.block_speed(project, block),
+                        Reversed = Native.block_reversed(project, block) != 0,
                         MediaIn = Native.block_media_in(project, block),
                         Enabled = Native.block_enabled(project, block) != 0,
                         FootageId = Native.node_id_is_valid(footage) != 0 ? footage : null

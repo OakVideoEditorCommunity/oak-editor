@@ -491,3 +491,4 @@
 
 "effects.link_clip": "Link to timeline"
 "effects.linked_scene": "Remove linked timeline clips before deleting this composition"
+"effects.from_clip": "Create composition from clip"

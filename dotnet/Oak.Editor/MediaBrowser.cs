@@ -50,6 +50,17 @@ internal sealed partial class Workspace
     private readonly List<(Footage Source, Image Image)> posters = [];
     private CancellationTokenSource? posterRequest;
 
+    private void NewCompositionDialog()
+    {
+        EnsureApplied();
+        var dialog = new OakEffects.ProjectDialog(selected ?? DefaultFormat, (name, width, height, duration, fps) =>
+        {
+            Change(() => document.CreateComposition(name, width, height, duration, fps));
+            SelectPage("effects");
+        });
+        _ = dialog.ShowDialog(this);
+    }
+
     /// <summary>Assemble project browsing controls and the media list.</summary>
     private Control BuildBrowser()
     {
@@ -69,6 +80,7 @@ internal sealed partial class Workspace
         Control[] actions = [
             ActionButton(Labels.Import, () => Pick(Operation.Import), "Ctrl+I"),
             ActionButton(Labels.Create, NewSequenceDialog),
+            ActionButton(OakEffects.L.T("New composition…"), NewCompositionDialog),
             ActionButton(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), NewBinFolder),
             ActionButton(Labels.ExportProject, () => Pick(Operation.Save), "Ctrl+Shift+S"), listMode, gridMode ];
         for (int i=0;i<actions.Length;i++) panel.Actions.Children.Insert(i,actions[i]);
@@ -81,6 +93,7 @@ internal sealed partial class Workspace
         cancelQueue.Click += (_, _) => proxyCancel?.Cancel();
         mediaScroll.ContextMenu = new ContextMenu { Items = {
             Item(Labels.Create, NewSequenceDialog),
+            Item(OakEffects.L.T("New composition…"), NewCompositionDialog),
             Item(Labels.Translate("ui.MediaBrowser.new_folder", "New folder"), NewBinFolder),
             Item(Labels.Import, () => Pick(Operation.Import)),
             Item(Labels.ImportSequences, () => Pick(Operation.ImportSequences)),

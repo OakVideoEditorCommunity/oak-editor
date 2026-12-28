@@ -343,6 +343,76 @@ internal sealed partial class Workspace
         finally {folder.Delete(true);}
         using var restored=EditorSession.RestoreOve(session.CaptureOve());
         if(ResolvedSnapshot(restored)!=ResolvedSnapshot(session))throw new Exception("Snapshot mismatch");
+        if (Environment.GetEnvironmentVariable("OAK_LINKED_MEDIA") is { } tone)
+        {
+            var original = document.Sources.Single(f => f.Path == tone);
+            Change(() => document.Append(seq.Id, original, 90, 105, 4));
+            var source = document.Tracks(seq.Id).Where(t => t.Media == TrackMedia.Video)
+                .SelectMany(t => t.Blocks).Single(b => b.FootageId == original.Id);
+            var menu = timeline.ClipMenu!(source.Id);
+            var command = menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, OakEffects.L.T("Create composition from clip")));
+            command.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            if (!compositor.IsVisible || model.Count != 15 || model.Assets().All(a => a.Path != tone))
+                throw new Exception($"Composition from trimmed clip: {status.Text}, scene {model.SceneIndex}, frames {model.Count}");
+            var key = model.SceneKey;
+            Change(() => document.PlaceComposition(seq, 120, key));
+            SelectPage("edit");
+            var comp = document.Tracks(seq.Id).Where(t => t.Media == TrackMedia.Video)
+                .SelectMany(t => t.Blocks).Single(b => b.IsClip && b.Start.Numerator == 4 * b.Start.Denominator);
+            static void AssertSound(float[] actual, float[] reference, int step)
+            {
+                if (actual.Max(Math.Abs) < 0.01) throw new Exception("Silent composition audio");
+                for (int i = 0; i < actual.Length; i++)
+                    if (Math.Abs(actual[i] - reference[i/2*2*step + i%2]) > 0.0001)
+                        throw new Exception($"Composition audio drift at {i}: {actual[i]} vs {reference[i/2*2*step + i%2]}");
+            }
+            var expected = await session.MixAsync(original.Id, 6400, 8192);
+            AssertSound(await session.MixAsync(seq.Id,192000,4096),expected,1);
+            Change(() => document.ClipCommand(seq.Id, [comp.Id], EditOperation.SetClipsSpeed, speed:2));
+            AssertSound(await session.MixAsync(seq.Id,192000,4096),expected,2);
+            using var reopenedAudio = EditorSession.RestoreOve(session.CaptureOve());
+            AssertSound(await reopenedAudio.MixAsync(reopenedAudio.VideoSequences().Single().Id,192000,4096),expected,2);
+            var trim = document.PlanTrim(seq.Id, comp.Id, true);
+            Change(() => document.Trim(trim,121));
+            var local = document.KeyframeTime(seq.Id,comp.Id,new(121,30),true);
+            var first = (long)Math.Round(local.Numerator * 48000.0 / local.Denominator);
+            if (first != 3200) throw new Exception("Video source clock did not advance with speed: " + first);
+            AssertSound(await session.MixAsync(seq.Id,193600,2048),await session.MixAsync(original.Id,6400+first,4096),2);
+            var exported = Path.Combine(Path.GetTempPath(), $"oak-mix-{Guid.NewGuid():N}.mp4");
+            try
+            {
+                await session.ExportAsync(seq.Id,exported,ExportPreset.H264,false);
+                using var check = EditorSession.Create();
+                var output = check.Import(exported);
+                if ((await check.MixAsync(output,195200,4096)).Max(Math.Abs) < .01)
+                    throw new Exception("Missing composition audio in exported AAC");
+            }
+            finally { File.Delete(exported); }
+            var track = document.Tracks(seq.Id).First(t => t.Media == TrackMedia.Audio);
+            Change(() => document.SetTrack(track.Id, TrackSwitch.Solo, true));
+            if ((await session.MixAsync(seq.Id,195200,1024)).Any(sample => sample != 0))
+                throw new Exception("Composition audible despite another track being soloed");
+            Change(() => document.SetTrack(track.Id, TrackSwitch.Solo, false));
+            Change(() => document.ClipCommand(seq.Id, [source.Id], EditOperation.SetClipsSpeed, speed:2));
+            Change(() => document.CreateClipComposition(seq, source.Id));
+            SelectPage("effects");
+            using var player = Editor.Player(model.Json,model.Bindings,0);
+            var doubled = new float[8192];
+            player.Audio(0,doubled);
+            AssertSound(doubled,expected,2);
+            Console.WriteLine("COMPOSITION_AUDIO_OK");
+        }
+        foreach (var page in new[] { "media", "edit" })
+        {
+            SelectPage(page);
+            var create = mediaScroll.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header,OakEffects.L.T("New composition…")));
+            create.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            var form = OwnedWindows.OfType<ProjectDialog>().Single();
+            form.LabelBox.Text = page;
+            form.ApplyComposition.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (!compositor.IsVisible || model.DocumentName != page || model.HasLayer)
+                throw new Exception("New empty composition from " + page + ": " + form.Problem.Text);
+        }
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();
