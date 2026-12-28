@@ -896,6 +896,23 @@ internal sealed partial class Workspace
         Console.WriteLine("FLOW_GRAPH_OK");
         model.SetComposition("Picker",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        UpdateLayout();
+        var solidPicker = (ParameterColorPicker)effectsView.SolidPicker.Content!;
+        async Task SetSolid(string hex)
+        {
+            solidPicker.SwatchButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var popup = solidPicker.Children.OfType<Avalonia.Controls.Primitives.Popup>().Single();
+            var input = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(popup.Child!).OfType<TextBox>().Single();
+            input.Text = hex;
+            await Task.Delay(35);
+            SendKey(input, Key.Enter, KeyModifiers.None);
+            if (model.SolidHex != hex) throw new Exception("Solid color commit " + model.SolidHex);
+        }
+        await SetSolid("#00FF0080");
+        var solidFrame = FrameAtZero(model.Json);
+        if (solidFrame[1] <= solidFrame[0] || Math.Abs(solidFrame[3]-128)>1) throw new Exception("Solid color render");
+        await SetSolid("#FF0000FF");
+        Console.WriteLine("SOLID_PICKER_OK");
         effectsView.ApplyLibraryEffect("Transform");
         var shift = model.Stack.Single().Inputs.Single(i=>i.Key=="x");
         shift.Value="160";

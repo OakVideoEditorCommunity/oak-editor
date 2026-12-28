@@ -53,6 +53,32 @@ public sealed partial class EffectsView
 
     void SetupTitleColors()
     {
+        var solid = new ParameterColorPicker(default) { EyedropperEnabled = true };
+        SolidPicker.Content = solid;
+        void RefreshSolid()
+        {
+            if (vm.IsSolid && InspectorColorMath.TryParseHex(vm.SolidHex, out var color)) solid.Value = color;
+        }
+        void ApplySolid(RgbaColor color)
+        {
+            if (!vm.IsSolid) return;
+            var hex = InspectorColorMath.FormatHex(color, true);
+            if (hex == vm.SolidHex) return;
+            var bytes = Convert.FromHexString(hex[1..]);
+            Change(() => vm.Edit(layers => layers[vm.Index]!["source"]!["solid"]!["rgba"] =
+                new JsonArray((int)bytes[0], (int)bytes[1], (int)bytes[2], (int)bytes[3])));
+            RefreshSolid();
+        }
+        solid.ColorCommitted += ApplySolid;
+        solid.EyedropperRequested += () => PickCompositionColor(c =>
+        {
+            if (c.HasValue) ApplySolid(c.Value);
+        });
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Editor.SolidHex)) RefreshSolid();
+        };
+        RefreshSolid();
         Bind(FillPicker, () => vm.Hex, value => vm.Hex = value);
         Bind(BackgroundPicker, () => vm.Typography.Background, value => vm.Typography.Background = value);
         Bind(StrokePicker, () => vm.Typography.StrokeColor, value => vm.Typography.StrokeColor = value);

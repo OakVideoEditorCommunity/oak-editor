@@ -262,6 +262,11 @@
                   <TextBox Text="{Binding LayerName,Mode=TwoWay}" PlaceholderText="{DynamicResource effects.layer_name}"/>
                   <Button Grid.Column="1" Content="{DynamicResource effects.rename}" Click="ApplyText"/>
                 </Grid>
+                <Grid IsVisible="{Binding IsSolid}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                  <TextBlock Classes="quiet" Text="{DynamicResource effects.color_rgba}" VerticalAlignment="Center"/>
+                  <ContentControl Grid.Column="1" x:Name="SolidPicker"/>
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding SolidHex}"/>
+                </Grid>
                 <Button IsVisible="{Binding IsComp}" Classes="primary" Content="{DynamicResource motion.enter}" Tag="enter" Click="Structure" HorizontalAlignment="Stretch"/>
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                   <TextBlock Text="{DynamicResource effects.transform_parent}" Classes="quiet" VerticalAlignment="Center"/>

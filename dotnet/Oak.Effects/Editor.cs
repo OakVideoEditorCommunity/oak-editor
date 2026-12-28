@@ -181,6 +181,10 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     public bool HasLayer => Selected != null;
     public bool Empty => !HasLayer;
     public bool IsVector => Selected?["source"] is JsonObject s && s["vector"] != null;
+    public bool IsSolid => Selected?["source"] is JsonObject s && s["solid"] is JsonObject;
+    public string SolidHex => IsSolid && Selected!["source"]!["solid"]!["rgba"] is JsonArray rgba
+        ? "#" + string.Concat(rgba.Select(v => v!.GetValue<int>().ToString("X2", CultureInfo.InvariantCulture)))
+        : "#000000FF";
     public bool IsText => Selected?["source"] is JsonObject s && s["text"] != null;
     public bool IsMedia => MediaKey != null;
     public string? MediaKey => Selected?["source"] is JsonObject s ? (s["media"] ?? s["audio"])?["name"]?.ToString() : null;
@@ -288,7 +292,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             return new EffectRow(i, EffectName(Effects.FirstOrDefault(name => name.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? id),
                 e["enabled"]?.GetValue<bool>() ?? true, inputs);
         }).ToArray() ?? [];
-        Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsMedia), nameof(LayerName), nameof(Caption),
+        Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption),
                nameof(Stack));
     }
     public string Json => Inside ? new JsonObject { ["version"] = 1, ["root"] = Root.DeepClone() }.ToJsonString() : doc.ToJsonString();
