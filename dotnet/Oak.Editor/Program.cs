@@ -181,6 +181,11 @@ internal sealed class App : Avalonia.Application
             result = backend.Configure(AppBuilder.Configure<App>())
                 .StartWithClassicDesktopLifetime(args);
         }
+        catch (Exception error) when (backend.DisplayUnavailable(error))
+        {
+            Console.Error.WriteLine("Oak requires a Wayland display. Sign in to a Wayland session and start Oak again.");
+            result = 1;
+        }
         finally
         {
             bool clientsStopped = false;

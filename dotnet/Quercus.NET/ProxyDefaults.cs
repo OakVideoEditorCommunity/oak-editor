@@ -2,6 +2,8 @@ namespace Quercus;
 
 public sealed unsafe partial class EditorSession
 {
+    private static volatile bool proxyPreviewEnabled;
+
     /// <summary>Process-wide preview switch. Per-footage enable flags and
     /// the original media used for export remain unchanged.</summary>
     public static void UseProxyMedia(bool enable)
@@ -10,6 +12,7 @@ public sealed unsafe partial class EditorSession
         fixed (byte* name = key)
             if (Native.core_config_set_bool(null, 0, name, (nuint)key.Length, enable ? 1 : 0) == 0)
                 throw new InvalidOperationException("Cannot apply proxy preference");
+        proxyPreviewEnabled = enable;
     }
 
     /// <summary>

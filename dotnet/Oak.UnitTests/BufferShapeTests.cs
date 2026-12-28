@@ -4,6 +4,19 @@ using Xunit;
 public class BufferShapeTests
 {
     [Fact]
+    public void ProxyExpandsInPlaceWithoutOverwritingUnreadRows()
+    {
+        var pixels = new float[5 * 3 * 4];
+        for (int i = 0; i < 16; ++i) pixels[i] = i;
+        BufferShape.ExpandProxy(pixels, 2, 2, 5, 3);
+        for (int y = 0; y < 3; ++y)
+            for (int x = 0; x < 5; ++x)
+                for (int c = 0; c < 4; ++c)
+                    Assert.Equal((y * 2 / 3 * 2 + x * 2 / 5) * 4 + c, pixels[(y * 5 + x) * 4 + c]);
+        Assert.Throws<ArgumentException>(() => BufferShape.ExpandProxy(pixels, 8, 8, 5, 3));
+    }
+
+    [Fact]
     public void AcceptsPackedAudioVideoAndPaddedDecoderRows()
     {
         BufferShape.Audio(new() { sample_rate = 48000, channel_count = 2, channel_layout = 3, sample_count = 200 }, 100);

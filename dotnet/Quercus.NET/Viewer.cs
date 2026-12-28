@@ -155,6 +155,7 @@ public sealed unsafe partial class EditorSession
         if (destination != null && destination.LongLength != (long)width * height * 4)
             throw new ArgumentException("Invalid playback buffer");
         share &= OperatingSystem.IsLinux();
+        bool allowProxy = proxyPreviewEnabled && track == null && !thumbnail;
         var working = "acescg"u8.ToArray();
         var gamut = ColorSetting("outputgamut"u8, "srgb"u8);
         var transfer = ColorSetting("outputtransfer"u8, "srgb"u8);
@@ -227,8 +228,15 @@ public sealed unsafe partial class EditorSession
                             float[]? pixels = null;
                             if (external == null)
                             {
-                                nuint bytes = BufferShape.Camera(shape, width, height);
-                                if (!pq && bgra?.Length == count / 4 && EngineLifetime.SupportsPackedPreview)
+                                // Quercus can forward a single proxy at its decoded size.
+                                // Validate that smaller descriptor before copying into the
+                                // requested raster. Never read a full canvas from a proxy.
+                                bool expand = allowProxy && shape.width > 0 && shape.height > 0 &&
+                                    shape.width < width && shape.height < height &&
+                                    Math.Abs((long)shape.width * height - (long)shape.height * width) <= Math.Max(width, height);
+                                nuint bytes = expand ? BufferShape.Camera(shape, shape.width, shape.height)
+                                    : BufferShape.Camera(shape, width, height);
+                                if (!expand && !pq && bgra?.Length == count / 4 && EngineLifetime.SupportsPackedPreview)
                                 {
                                     fixed (int* data = bgra)
                                         if (Native.video_buffer_copy_sdr_bgra(frame, (byte*)data, (nuint)count) == (nuint)count)
@@ -241,6 +249,7 @@ public sealed unsafe partial class EditorSession
                                 fixed (float* data = pixels)
                                     if (Native.video_buffer_copy_bytes(frame, (byte*)data, bytes) != bytes)
                                         throw new InvalidDataException("Cannot copy video frame");
+                                if (expand) BufferShape.ExpandProxy(pixels, shape.width, shape.height, width, height);
                             }
                             cancel.ThrowIfCancellationRequested();
                             if (thumbnail && pq)

@@ -937,7 +937,7 @@ internal sealed partial class Workspace
         }
         if (!sourceViewer.Presented || !sequenceViewer.Presented)
             throw new Exception("Missing KWin feedback");
-        bool withAudio = Environment.GetEnvironmentVariable("OAK_TEST_OUTPUT") == "private";
+        bool withAudio = document.Sources.Single().HasAudio;
         string? expectedSignal = App.SdrPreview || withAudio ? "SDR" :
             Environment.GetEnvironmentVariable("OAK_EXPECT_HDR10") == "1" ? "HDR10" : null;
         if (expectedSignal != null &&
@@ -1069,7 +1069,7 @@ internal sealed partial class Workspace
         left.Select(0);
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         if (rows.IsEffectivelyVisible || !sourceViewer.IsEffectivelyVisible) throw new Exception("Source tab");
-        if (Environment.GetEnvironmentVariable("OAK_TEST_OUTPUT") == "private")
+        if (withAudio)
             await VerifyPlayback(Path.ChangeExtension(media, ".wav"));
         else
         {
@@ -1165,7 +1165,7 @@ internal sealed partial class Workspace
         if (title.Text != "关窗前" || EditHistory.Position != position ||
             !document.Sequences.Any(seq => seq.Name == "序列 A"))
             throw new Exception("Text history crossed sequences");
-        if (Environment.GetEnvironmentVariable("OAK_TEST_OUTPUT") == "private")
+        if (withAudio)
         {
             await Task.Delay(350);
             sourceViewer.Seek(0);
@@ -1248,9 +1248,11 @@ internal sealed partial class Workspace
             throw new Exception("Playback split fixture failed to create frame lag");
         SendKey(target, Key.K);
         var cuts = document.Tracks(selected!.Value.Id).Single(t => t.Media == TrackMedia.Video && t.Index == 0);
-        if (transport.Active != null || timeline.BlockCount != 3 || sequenceViewer.Position != 12 ||
+        var soundCuts = document.Tracks(selected.Value.Id).Single(t => t.Media == TrackMedia.Audio && t.Index == 0);
+        if (transport.Active != null || timeline.BlockCount != 4 || sequenceViewer.Position != 12 ||
+            soundCuts.Blocks.Count != 2 || FrameTime.Count(soundCuts.Blocks[1].Start, selected.Value.FrameRate) != 12 ||
             cuts.Blocks.Count != 2 || FrameTime.Count(cuts.Blocks[1].Start, selected.Value.FrameRate) != 12)
-            throw new Exception($"Playback cut {status.Text}");
+            throw new Exception($"Playback cut {status.Text} video={cuts.Blocks.Count} audio={soundCuts.Blocks.Count} position={sequenceViewer.Position} blocks={timeline.BlockCount}");
         undo.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         // Resume with just 10 ms of tone left. No full meter window can complete.
         var held = new System.Diagnostics.Stopwatch();
@@ -3659,8 +3661,10 @@ internal sealed partial class Workspace
         UpdateLayout();
         if (!timeline.EmptyDrop.IsEffectivelyVisible || timeline.MatchSource.IsChecked != true)
             throw new Exception("Empty timeline is not ready for a matching drop");
+        SelectMedia(sources[0], KeyModifiers.None);
+        SelectMedia(sources[1], KeyModifiers.Control);
         var dragData = new DataTransfer();
-        dragData.Add(DataTransferItem.Create(MediaFormat, new MediaDrag(this, document, sources)));
+        dragData.Add(DataTransferItem.Create(MediaFormat, MediaPayload(sources[0], KeyModifiers.None)));
         foreach (var routed in new[] { DragDrop.DragOverEvent, DragDrop.DropEvent })
         {
             var drag = new DragEventArgs(routed, dragData, timeline.EmptyDrop, default, KeyModifiers.None)
@@ -3671,6 +3675,14 @@ internal sealed partial class Workspace
         if (selected is not { } drop || drop.Id == prior.Id || drop.Width != sources[0].Width ||
             !drop.FrameRate.Equals(sources[0].Rate) || document.Length(drop.Id).Numerator == 0)
             throw new Exception("Missing matched sequence: " + status.Text);
+        int Pictures() => document.Tracks(ActiveSequence.Id).Where(t => t.Media == TrackMedia.Video)
+            .SelectMany(t => t.Blocks).Count(b => b.IsClip);
+        if (Pictures() != 2) throw new Exception("Drag lost a selected video");
+        Change(document.Undo);
+        CloseSequence();
+        SelectAllMedia(true);
+        AppendSelectedMedia();
+        if (Pictures() != 2) throw new Exception("Append lost a selected video");
         Change(document.Undo);
         if (ActiveSequence != prior || document.Sequences.Count != 1 || binSources.Count != 2)
             throw new Exception("Drop damaged original sequence");
@@ -3889,20 +3901,23 @@ internal sealed partial class Workspace
             throw new Exception("Rapid shortcut lost while rebuilding grid");
         SendKey(cutAngle, Key.D2, KeyModifiers.None);
         await cameraWork;
-        if (displayedCamera?.Current != 1 || timeline.BlockCount != 1)
+        // A switch keeps the host intact. A cut splits both picture and
+        // follow-video audio when the input fixtures include sound.
+        int hostBlocks = sources.All(item => item.HasAudio) ? 2 : 1;
+        if (displayedCamera?.Current != 1 || timeline.BlockCount != hostBlocks)
             throw new Exception($"Camera shortcut failed {status.Text}");
         sequenceViewer.Seek(1);
         await cameraWork;
         cutAngle.IsChecked = false;
         SendKey(cutAngle, Key.D1, KeyModifiers.None);
         await cameraWork;
-        if (timeline.BlockCount != 2) throw new Exception("Number shortcut did not cut");
+        if (timeline.BlockCount != 2 * hostBlocks) throw new Exception("Number shortcut did not cut");
         SendKey(cutAngle, Key.Z);
         await cameraWork;
         cutAngle.IsChecked = true;
         SendKey(cutAngle, Key.D1, KeyModifiers.Control);
         await cameraWork;
-        if (displayedCamera?.Current != 0 || timeline.BlockCount != 1)
+        if (displayedCamera?.Current != 0 || timeline.BlockCount != hostBlocks)
             throw new Exception("Ctrl+angle must switch without a cut");
         SendKey(cutAngle, Key.Z);
         await cameraWork;
@@ -3916,13 +3931,13 @@ internal sealed partial class Workspace
             screen.RaiseEvent(new PointerPressedEventArgs(screen, pointer, this, point, 0,
                 new(button, kind), KeyModifiers.None, 1));
         Click(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed);
-        if (timeline.BlockCount != 1) throw new Exception("Right click cut");
+        if (timeline.BlockCount != hostBlocks) throw new Exception("Right click cut");
         Click(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
         await cameraWork;
-        if (displayedCamera?.Current != 0 || timeline.BlockCount != 2) throw new Exception("Cut on switch failed");
+        if (displayedCamera?.Current != 0 || timeline.BlockCount != 2 * hostBlocks) throw new Exception("Cut on switch failed");
         SendKey(cutAngle, Key.Z);
         await cameraWork;
-        if (displayedCamera?.Current != 1 || timeline.BlockCount != 1) throw new Exception("Camera cut undo");
+        if (displayedCamera?.Current != 1 || timeline.BlockCount != hostBlocks) throw new Exception("Camera cut undo");
         sequenceViewer.Seek(0);
         sequenceViewer.Seek(1);
         left.Select(0);
@@ -3931,7 +3946,7 @@ internal sealed partial class Workspace
         split.Focus();
         SendKey(split, Key.A);
         SendKey(split, Key.D1, KeyModifiers.Control);
-        if (document.CameraAt(ActiveSequence.Id, SequenceTime(ActiveSequence, 1))?.Current != 0 || timeline.BlockCount != 1)
+        if (document.CameraAt(ActiveSequence.Id, SequenceTime(ActiveSequence, 1))?.Current != 0 || timeline.BlockCount != hostBlocks)
             throw new Exception($"Selected multicam no-cut switch {status.Text}");
         SendKey(split, Key.Z);
         left.Select(2);
@@ -4187,7 +4202,10 @@ internal sealed partial class Workspace
     {
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
         VerifyMenuLanguage();
-        Begin(RecoveryJournal.Recover(recovery, RecoveryJournal.Find(recovery).Single()));
+        var journals = RecoveryJournal.Find(recovery).ToArray();
+        if (journals.Length != 1)
+            throw new Exception("Run the media smoke case first in the same isolated profile to create one recovery journal.");
+        Begin(RecoveryJournal.Recover(recovery, journals[0]));
         if (!document.Sequences.Any(seq => seq.Name == "关窗前") || EditHistory.CanUndo)
             throw new Exception("Last edit not restored or history leaked");
     }
@@ -5913,6 +5931,7 @@ internal sealed partial class Workspace
         height.Text = "2160";
         Create();
         FileAction(Operation.Import, Environment.GetEnvironmentVariable("OAK_UHD")!);
+        ShowSource(document.Sources.Single());
         AppendMedia(document.Sources.Single());
         await Task.WhenAll(sourceViewer.Pending, sequenceViewer.Pending);
         await sourceViewer.VerifyRaster(1920, 1080);
@@ -5928,6 +5947,10 @@ internal sealed partial class Workspace
             (await document.RenderAsync(ActiveSequence.Id, new(0, 1), 1280, 720, default)).Pixels;
         var original = await Read();
         await EncodeProxy(id);
+        if (document.Proxy(id) is not { State: ProxyState.Ready } generated ||
+            generated.Enabled != preferences.EnableGenerated)
+            throw new Exception("Incorrect generated proxy state " + status.Text);
+        if (!generated.Enabled) document.EnableProxy(id, true);
         if (document.Proxy(id) is not { State: ProxyState.Ready, Enabled: true })
             throw new Exception("Missing test proxy " + status.Text);
         ApplyPreviewDefaults(preferences with { UseProxyMedia = true });

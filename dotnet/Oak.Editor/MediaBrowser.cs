@@ -245,7 +245,12 @@ internal sealed partial class Workspace
                 if (e.GetCurrentPoint(entry).Properties.IsRightButtonPressed && !mediaSelection.Contains(item.Id))
                     ChooseMedia(item);
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-            entry.KeyDown += (_, e) => modifiers = e.KeyModifiers;
+            entry.KeyDown += (_, e) =>
+            {
+                // Modifier changes while the pointer is down must not turn a
+                // Ctrl-click into an exclusive selection before the drag.
+                if (e.Key is Key.Space or Key.Enter) modifiers = e.KeyModifiers;
+            };
             entry.ContextMenu = new ContextMenu { Items = {
                 Item(Labels.OpenMedia, () => ShowSource(item)),
                 Item(Labels.Translate("ui.MediaBrowser.append_selection", "Append selection"), AppendSelectedMedia),
@@ -258,11 +263,7 @@ internal sealed partial class Workspace
                 Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestMediaRemoval(item.Id))
             } };
             if (item.HasAudio) entry.ContextMenu.Items.Add(Item(Labels.Translate("ui.MediaBrowser.audio_channels", "Audio channels…"), () => EditChannels(item)));
-            WireDrag(entry, () =>
-            {
-                if (!mediaSelection.Contains(item.Id)) SelectMedia(item, modifiers);
-                return DataTransferItem.Create(MediaFormat, new MediaDrag(this, document!, SelectedSources(), new(document!, BinTargets(item.Id))));
-            }, DragDropEffects.Copy | DragDropEffects.Move);
+            WireDrag(entry, () => DataTransferItem.Create(MediaFormat, MediaPayload(item, modifiers)), DragDropEffects.Copy | DragDropEffects.Move);
             WireMediaActivation(entry, () => ShowSource(item));
             ToolTip.SetTip(entry, item.Path);
             mediaButtons.Add(item.Id, entry);
@@ -285,7 +286,8 @@ internal sealed partial class Workspace
         Point origin = default;
         entry.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            pending = e.ClickCount == 2 && e.GetCurrentPoint(entry).Properties.IsLeftButtonPressed
+            pending = e.ClickCount == 2 && e.KeyModifiers == KeyModifiers.None &&
+                e.GetCurrentPoint(entry).Properties.IsLeftButtonPressed
                 ? e.Pointer : null;
             origin = e.GetPosition(entry);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -391,6 +393,12 @@ internal sealed partial class Workspace
     private sealed record MediaDrag(Workspace Owner, ProjectDocument Document, Footage[] Sources, BinTransfer? Transfer = null);
     private static readonly DataFormat<MediaDrag> MediaFormat = DataFormat.CreateInProcessFormat<MediaDrag>("oak-media");
 
+    private MediaDrag MediaPayload(Footage item, KeyModifiers modifiers)
+    {
+        if (!mediaSelection.Contains(item.Id)) SelectMedia(item, modifiers);
+        return new MediaDrag(this, document!, SelectedSources(), new(document!, BinTargets(item.Id)));
+    }
+
     private Footage[] SelectedSources() => binSources.Where(f => mediaSelection.Contains(f.Id)).ToArray();
 
     private static bool CanDropMedia(TimelineTrack? track, IReadOnlyList<Footage> sources) =>
@@ -494,7 +502,7 @@ internal sealed partial class Workspace
         mediaActions.Children.Add(ActionButton(Labels.OpenMedia, () => ShowSource(item)));
         var append = ActionButton(mediaSelection.Count > 1 ? $"{Labels.Append} ({mediaSelection.Count})" :
             item.HasAudio ? item.Width > 0 ? Labels.AppendLinked : Labels.AppendAudio : Labels.Append, AppendSelectedMedia);
-        append.IsEnabled = selected != null;
+        append.IsEnabled = !picking;
         mediaActions.Children.Add(append);
         if (item.Width > 0 && !item.IsStill) mediaActions.Children.Add(ProxyButton(item.Id));
         if (proxySource == item.Id) cancelQueue.IsVisible = false;
@@ -529,6 +537,8 @@ internal sealed partial class Workspace
     private void AppendSelectedMedia()
     {
         var items = SelectedSources();
+        if (items.Length == 0) return;
+        if (selected == null) { CreateOnDrop(items, []); return; }
         if (items.Length == 1) { AppendMedia(items[0]); return; }
         var seq = ActiveSequence;
         var first = document.Tracks(seq.Id).First(t => t.Index == 0 &&

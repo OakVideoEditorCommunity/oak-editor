@@ -37,6 +37,16 @@ public sealed class ShortcutFile
         return file;
     }
 
+    // The old unversioned profile accidentally assigned Cut's key to New Project.
+    // Limit migration to that pair so an explicit unbind or import still works.
+    public void RestoreLegacyCut()
+    {
+        if (HasHeader || this["cut"] != "" ||
+            !string.Equals(this["newproj"], "ctrl-x", StringComparison.OrdinalIgnoreCase)) return;
+        Set("newproj", null);
+        Set("cut", null);
+    }
+
     public static ShortcutFile Read(string path, Func<string, string, bool>? valid = null)
     {
         using var stream = File.OpenRead(path);

@@ -11,6 +11,8 @@ internal sealed class WindowBackend
     private readonly WaylandPlatformOptions options = new();
     public AppBuilder Configure(AppBuilder builder) => builder.With(options).UseWayland().UseSkia().UseHarfBuzz();
     internal static void CheckSdr() { }
+    public bool DisplayUnavailable(Exception error) =>
+        error is AvaloniaWaylandException && error.Message.Contains("Unable to connect to Wayland display", StringComparison.Ordinal);
     public void Stop() => options.ShutdownWorker();
 }
 

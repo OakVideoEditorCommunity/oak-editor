@@ -474,6 +474,14 @@ public sealed partial class Assistant : IDisposable
             if (!started && message["content"]?.GetValue<string>() is { Length: > 0 } plain) Append(plain);
             if (message["tool_calls"] is not JsonArray { Count: > 0 } calls)
                 return started ? transcript.ToString() : throw new JsonException("Missing answer");
+            // Normalize non-streaming JSON responses before replaying them in history.
+            foreach (var node in calls)
+            {
+                if (node is not JsonObject call || call["function"] is not JsonObject fn)
+                    throw new JsonException("Missing tool function");
+                call["type"] ??= "function";
+                if (fn["arguments"] is JsonObject obj) fn["arguments"] = obj.ToJsonString();
+            }
             var reply = new JsonObject { ["role"] = "assistant", ["tool_calls"] = calls.DeepClone() };
             if (message["content"] is JsonValue content) reply["content"] = content.DeepClone();
             messages.Add((JsonNode)reply);

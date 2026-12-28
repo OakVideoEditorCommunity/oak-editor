@@ -9,6 +9,7 @@ using Quercus;
 
 internal sealed class WindowBackend
 {
+    public bool DisplayUnavailable(Exception error) => false;
     public static bool SdrOnly => true;
     public AppBuilder Configure(AppBuilder builder)
     {

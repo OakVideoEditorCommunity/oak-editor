@@ -28,7 +28,7 @@ public sealed partial class Assistant
         public JsonObject ToJson() => new()
         {
             ["id"] = Id.ToString(),
-            ["type"] = Type.ToString(),
+            ["type"] = Type.Length == 0 ? "function" : Type.ToString(),
             ["function"] = new JsonObject
             {
                 ["name"] = Name.ToString(),
@@ -220,20 +220,29 @@ public sealed partial class Assistant
                 if (node is not JsonArray fragments) throw new JsonException("Invalid tool call");
                 foreach (var fragment in fragments)
                 {
-                    if (fragment is not JsonObject call ||
-                        call["index"] is not JsonValue indexNode ||
-                        !indexNode.TryGetValue(out int index) || index < 0)
-                        throw new JsonException("Invalid tool call");
+                    if (fragment is not JsonObject call) throw new JsonException("Invalid tool call fragment");
+                    // Some compatible servers omit the index for a single function.
+                    // Never merge ambiguous parallel calls into a single edit.
+                    int index = 0;
+                    if (call["index"] is null)
+                    {
+                        if (fragments.Count != 1 || calls.Count > 1 || (calls.Count == 1 && !calls.ContainsKey(0)))
+                            throw new JsonException("Ambiguous tool call index");
+                    }
+                    else if (call["index"] is not JsonValue indexNode ||
+                        !indexNode.TryGetValue(out index) || index < 0)
+                        throw new JsonException("Invalid tool call index");
                     Charge(1);
                     if (!calls.TryGetValue(index, out var current))
                         calls.Add(index, current = new StreamedToolCall());
-                    if (StreamString(call["id"], "Invalid tool call") is { } id) { Charge(id.Length); current.Id.Append(id); }
-                    if (StreamString(call["type"], "Invalid tool call") is { } type) { Charge(type.Length); current.Type.Append(type); }
+                    if (StreamString(call["id"], "Invalid tool call") is { } id) { Charge(id.Length); if (!current.Id.Equals(id.AsSpan())) current.Id.Append(id); }
+                    if (StreamString(call["type"], "Invalid tool call") is { } type) { Charge(type.Length); if (!current.Type.Equals(type.AsSpan())) current.Type.Append(type); }
                     if (call["function"] is not { } functionNode) continue;
                     if (functionNode is not JsonObject function) throw new JsonException("Invalid tool call");
                     if (StreamString(function["name"], "Invalid tool call") is { } name)
-                        { Charge(name.Length); current.Name.Append(name); }
-                    if (StreamString(function["arguments"], "Invalid tool call") is { } arguments)
+                        { Charge(name.Length); if (!current.Name.Equals(name.AsSpan())) current.Name.Append(name); }
+                    if ((function["arguments"] is JsonObject obj ? obj.ToJsonString() :
+                        StreamString(function["arguments"], "Invalid tool arguments")) is { } arguments)
                         { Charge(arguments.Length); current.Arguments.Append(arguments); }
                 }
             }
