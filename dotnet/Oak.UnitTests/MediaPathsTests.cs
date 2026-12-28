@@ -52,4 +52,38 @@ public sealed class MediaPathsTests
         ]));
         Assert.Equal("", MediaPaths.CommonRoot([]));
     }
+
+    [Fact]
+    public void RelocationModeMatchesStorageLifecycle()
+    {
+        string saved = Rooted("project.ove");
+        Assert.Equal(MediaRelocationMode.PathMapping, MediaPaths.RelocationMode(hasWriterLease: true, remoteLibrary: true, savedPath: null));
+        Assert.Equal(MediaRelocationMode.PathMapping, MediaPaths.RelocationMode(hasWriterLease: true, remoteLibrary: true, savedPath: saved));
+        Assert.Equal(MediaRelocationMode.LibraryCommit, MediaPaths.RelocationMode(hasWriterLease: true, remoteLibrary: false, savedPath: null));
+        Assert.Equal(MediaRelocationMode.SaveCopy, MediaPaths.RelocationMode(hasWriterLease: false, remoteLibrary: false, savedPath: saved));
+        Assert.Equal(MediaRelocationMode.SaveCopy, MediaPaths.RelocationMode(hasWriterLease: false, remoteLibrary: true, savedPath: saved));
+        Assert.Equal(MediaRelocationMode.WorkingCopyOnly, MediaPaths.RelocationMode(hasWriterLease: false, remoteLibrary: false, savedPath: null));
+        Assert.Equal(MediaRelocationMode.WorkingCopyOnly, MediaPaths.RelocationMode(hasWriterLease: false, remoteLibrary: false, savedPath: "   "));
+        Assert.Equal(MediaRelocationMode.WorkingCopyOnly, MediaPaths.RelocationMode(hasWriterLease: false, remoteLibrary: true, savedPath: null));
+    }
+
+    [Fact]
+    public void MappingValidationRejectsNonAbsolutePaths()
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        string file = Path.Combine(directory, "mappings.json");
+        string? previous = Environment.GetEnvironmentVariable("OAK_PATH_MAPPINGS");
+        try
+        {
+            Environment.SetEnvironmentVariable("OAK_PATH_MAPPINGS", file);
+            Assert.Throws<ArgumentException>(() => MediaPaths.Add(new MediaPathMapping("relative/media", Rooted("local"))));
+            Assert.Throws<ArgumentException>(() => MediaPaths.Add(new MediaPathMapping(Rooted("media"), "relative/local")));
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OAK_PATH_MAPPINGS", previous);
+            Directory.Delete(directory, true);
+        }
+    }
 }

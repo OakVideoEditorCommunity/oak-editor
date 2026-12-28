@@ -14,6 +14,14 @@ public sealed record MediaPathMapping(string Source, string Target)
     }
 }
 
+public enum MediaRelocationMode
+{
+    PathMapping,
+    LibraryCommit,
+    SaveCopy,
+    WorkingCopyOnly
+}
+
 public static class MediaPaths
 {
     private static string MappingFile => Environment.GetEnvironmentVariable("OAK_PATH_MAPPINGS") ??
@@ -66,6 +74,11 @@ public static class MediaPaths
         if (!path.StartsWith(directory, Comparison)) return null!;
         return Path.Combine(target, path[directory.Length..]);
     }
+
+    public static MediaRelocationMode RelocationMode(bool hasWriterLease, bool remoteLibrary, string? savedPath) =>
+        hasWriterLease
+            ? (remoteLibrary ? MediaRelocationMode.PathMapping : MediaRelocationMode.LibraryCommit)
+            : (!string.IsNullOrWhiteSpace(savedPath) ? MediaRelocationMode.SaveCopy : MediaRelocationMode.WorkingCopyOnly);
 
     public static string CommonRoot(IEnumerable<string> paths)
     {
