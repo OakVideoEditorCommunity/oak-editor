@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Quercus;
 
 internal sealed partial class Workspace
@@ -65,6 +66,31 @@ internal sealed partial class Workspace
     private readonly Queue<ulong> proxyQueue = new();
     private readonly HashSet<ulong> pendingProxies = [];
 
+    private string LinkProxyLabel => Local("链接已有代理…", "Link existing proxy…");
+
+    private async Task ChooseProxy(ulong id)
+    {
+        var current = document;
+        try
+        {
+            using var file = (await StorageProvider.OpenFilePickerAsync(new()
+                { Title=LinkProxyLabel, AllowMultiple=false })).FirstOrDefault();
+            if (file?.TryGetLocalPath() is not string path || current != document || windowClosed) return;
+            SetProxyFile(id,path);
+        }
+        catch (Exception ex) { status.Text = ex.Message; }
+    }
+
+    private void SetProxyFile(ulong id,string? path)
+    {
+        EnsureApplied();
+        if (pendingProxies.Contains(id)) throw new InvalidOperationException(Labels.CancelProxy);
+        document.LinkProxy(id,path);
+        UpdateProxyButtons();
+        ReloadProxy(id);
+        status.Text = path == null ? Local("已解除代理链接", "Proxy unlinked") : Labels.ProxyReady;
+    }
+
     private MenuItem ProxyMenu(Func<ulong[]> targets)
     {
         var menu = new MenuItem { Header = Labels.Translate("avalonia.ProxyMedia", "Proxy media") };
@@ -89,6 +115,13 @@ internal sealed partial class Workspace
                 menu.Items.Add(item);
             }
             Add(Labels.GenerateProxy, missing.Count, () => _ = QueueProxies(missing));
+            if (ids.Length == 1 && !pendingProxies.Contains(ids[0]))
+            {
+                var id = ids[0];
+                menu.Items.Add(Item(LinkProxyLabel, () => _ = ChooseProxy(id)));
+                if (document.Proxy(id).Path.Length > 0)
+                    menu.Items.Add(Item(Local("解除代理链接", "Unlink proxy"), () => SetProxyFile(id,null)));
+            }
             if (proxyCancel != null) Add(Labels.CancelProxy, pendingProxies.Count, () => proxyCancel?.Cancel());
             foreach (bool enable in new[] { true, false })
                 Add(enable ? Labels.EnableProxy : Labels.DisableProxy, ready.Values.Count(s => s.Enabled != enable),
@@ -108,10 +141,13 @@ internal sealed partial class Workspace
                 menu.Items.Add(folders);
             }
             var delete = Labels.Translate("timeline.context.delete_proxy", "Delete proxy");
-            Add(delete, ready.Count, () =>
+            var cached = ready.Where(pair => Path.GetFileName(Path.GetDirectoryName(pair.Value.Path)) == "proxy" &&
+                Guid.TryParseExact(new FileInfo(pair.Value.Path).Directory?.Parent?.Name,"N",out Guid _))
+                .Select(pair => pair.Key).ToArray();
+            Add(delete, cached.Length, () =>
             {
                 EnsureApplied();
-                try { document.DeleteProxies(ready.Keys.ToArray(), document.CacheDirectory(() => preferences.CacheDirectory)); }
+                try { document.DeleteProxies(cached, document.CacheDirectory(() => preferences.CacheDirectory)); }
                 finally { UpdateProxyButtons(); ReloadProxy(sourceViewer.Id ?? 0); }
             });
         };

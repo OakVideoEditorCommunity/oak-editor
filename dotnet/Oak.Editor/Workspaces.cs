@@ -678,6 +678,28 @@ internal sealed partial class Workspace
             JobQueue.ImportResult.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             if (!MediaWorkspace.IsVisible || !document.Sources.Any(f => f.Id == chosenMedia && f.Path == mp4))
                 throw new Exception("Rendered composition not selected in the bin: " + status.Text);
+            foreach (string surface in new[] { "media","edit" })
+            {
+                SelectPage(surface);
+                if (surface=="edit") left.Select(1);
+                UpdateLayout();
+                SelectAllMedia(true);
+                int expected = document.ProxyTargets(SelectedEntries()).Count(id =>
+                    document.Proxy(id) is { CanGenerate:true, State:not ProxyState.Ready } && !pendingProxies.Contains(id));
+                if (expected == 0 || selectedScenes.Count == 0 || selectedSequences.Count == 0)
+                    throw new Exception("Mixed proxy fixture");
+                foreach (var button in sceneButtons.Values.Concat(sequenceButtons.Values).Concat(mediaButtons.Values))
+                {
+                    var menu = button.ContextMenu!.Items.OfType<MenuItem>()
+                        .Single(m => Equals(m.Header,Labels.Translate("avalonia.ProxyMedia","Proxy media")));
+                    menu.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.SubmenuOpenedEvent));
+                    if (menu.Items[0] is not MenuItem { IsEnabled:true } generate ||
+                        !Equals(generate.Header,expected>1 ? $"{Labels.GenerateProxy} ({expected})" : Labels.GenerateProxy))
+                        throw new Exception("Mixed proxy selection");
+                }
+                SelectAllMedia(false);
+            }
+            Console.WriteLine("MIXED_PROXY_OK");
             SelectPage("edit");
             if (browserView.Parent != binHome || sourceViewer.Parent != sourceHome)
                 throw new Exception("Edit docks not restored");

@@ -33,6 +33,14 @@ public sealed unsafe partial class EditorSession
         return new((ProxyState)status.state, status.enabled != 0, status.can_generate != 0, path);
     }
 
+    /// <summary>Use an existing video for preview, or detach without deleting any files.</summary>
+    public void LinkProxy(ulong footage, string? path)
+    {
+        if (path != null) ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        RunEdit(EditOperation.LinkProxy, new() { a = footage, enabled = path == null ? (byte)0 : (byte)1 },
+            path == null ? "" : Path.GetFullPath(path));
+    }
+
     // The command removes both files, so only accept Oak-created cache entries.
     // A project can carry arbitrary paths, including paths to original media.
     public void DeleteProxies(ulong[] footage, string cache)

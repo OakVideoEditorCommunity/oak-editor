@@ -1790,6 +1790,19 @@ internal sealed partial class Workspace
             string media = Environment.GetEnvironmentVariable("OAK_LINKED_MEDIA")!;
             File.Copy(media, Path.Combine(root.FullName, "first.mkv"));
             File.Copy(media, Path.Combine(root.CreateSubdirectory("nested").FullName, "second.mkv"));
+            using (var linked = EditorSession.Create())
+            {
+                var original = linked.Import(media);
+                string external = Path.Combine(root.FullName,"first.mkv");
+                linked.LinkProxy(original,external);
+                if (linked.Proxy(original) is not { Enabled:true, State:ProxyState.Ready }) throw new Exception("Link proxy");
+                using var copy = EditorSession.RestoreOve(linked.CaptureOve());
+                var item = copy.MediaItems().Single().Id;
+                if (copy.Proxy(item).Path != external) throw new Exception("Restore proxy");
+                copy.LinkProxy(item,null);
+                if (copy.Proxy(item).Path.Length != 0 || !File.Exists(external)) throw new Exception("Detach proxy");
+                Console.WriteLine("LINK_PROXY_OK");
+            }
             preferences = preferences with { AutoProxy = true, EnableGenerated = true };
             var cancelled = ImportFiles([root.FullName], tree: true);
             OwnedWindows.Single(w => w.Title == Labels.Import).Close();

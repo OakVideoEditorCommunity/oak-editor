@@ -85,6 +85,7 @@ public enum EditOperation : uint
     SetMulticamEnabled = 71,
     SetAudioRouting = 80,
     AlignMulticamAudio = 81,
+    LinkProxy = 82,
 }
 
 [StructLayout(LayoutKind.Sequential)]

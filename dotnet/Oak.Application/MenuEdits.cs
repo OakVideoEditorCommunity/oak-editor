@@ -24,6 +24,8 @@ public sealed partial class ProjectDocument
         return Sources.Where(s => ids.Contains(s.Id) && s.Width > 0 && !s.IsStill).Select(s => s.Id).ToArray();
     }
 
+    public void LinkProxy(ulong id, string? path) => Change(() => session.LinkProxy(id, path));
+
     public void DeleteProxies(ulong[] ids, string cache) =>
         Change(() => session.DeleteProxies(ids, cache));
 

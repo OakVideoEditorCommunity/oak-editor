@@ -135,6 +135,7 @@ internal sealed partial class Workspace
             Item(Labels.Import, () => Pick(Operation.Import)),
             Item(Labels.ImportSequences, () => Pick(Operation.ImportSequences)),
             Item(Labels.Translate("menu.edit.paste", "Paste"), () => PasteBin((bins.SelectedItem as Folder)?.Id)),
+            ProxyMenu(SelectedEntries),
             Item(Labels.SelectAll, () => SelectAllMedia(true)),
             Item(Labels.SelectNone, () => SelectAllMedia(false)),
             Item(Labels.CreateCameras, CreateCameras),
@@ -300,6 +301,7 @@ internal sealed partial class Workspace
             ToolTip.SetTip(entry, $"{label} · {scene.Name}");
             entry.ContextMenu = new ContextMenu { Items = {
                 Item(Labels.OpenMedia, () => OpenComposition(scene.Key)),
+                ProxyMenu(() => selectedScenes.Contains(scene.Key) ? SelectedEntries() : []),
                 Item(Local("重命名合成", "Rename composition"), () => RenameScene(scene.Key, scene.Name)),
                 Item(Local("删除合成", "Delete composition"), () => RemoveScenes(SceneTargets(scene.Key))),
                 Item(Labels.Translate("menu.edit.cut", "Cut"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key))),
@@ -333,6 +335,7 @@ internal sealed partial class Workspace
             entry.ContextMenu = new ContextMenu { Items = {
                 Item(Labels.Translate("ui.AssistantSessions.rename", "Rename"), () => RenameSequence(seq)),
                 Item(Labels.Properties, () => EditSequenceProperties(seq)),
+                ProxyMenu(() => selectedSequences.Contains(seq.Id) ? SelectedEntries() : []),
                 MoveEntryMenu(() => [seq.Id]),
                 Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries([seq.Id]))
             } };

@@ -86,7 +86,7 @@ public sealed unsafe partial class EditorSession
                 parameters.input_id = (nint)data;
                 parameters.input_id_len = (nuint)bytes.Length;
             }
-            else if (op is EditOperation.ImportFootage or EditOperation.EffectInsert or EditOperation.CreateNode)
+            else if (op is EditOperation.LinkProxy or EditOperation.ImportFootage or EditOperation.EffectInsert or EditOperation.CreateNode)
             {
                 parameters.path = (nint)data;
                 parameters.path_len = (nuint)bytes.Length;
