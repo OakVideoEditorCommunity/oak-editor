@@ -1008,6 +1008,40 @@ internal sealed partial class Workspace
             if (Math.Abs(model.TransformRows.Single(c=>c.Spec.Id==id).Initial-75)>.001) throw new Exception($"Slider {id} {model.Status}");
         }
         Console.WriteLine("TRANSFORM_SLIDERS_OK");
+        model.SetComposition("Masks",640,360,2,30,"New composition");
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        effectsView.MaskSides.Value = 6;
+        effectsView.PolygonMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        model.Frame = 24;
+        model.MaskAction("key");
+        model.Frame = 12;
+        UpdateLayout();
+        var pathEditor = effectsView.Paths;
+        pathEditor.Refresh();
+        Point MaskPoint(double x,double y)
+        {
+            double scale = Math.Min(pathEditor.Bounds.Width/640,pathEditor.Bounds.Height/360);
+            return new Point(pathEditor.Bounds.Width/2+x*scale,pathEditor.Bounds.Height/2+y*scale);
+        }
+        var edge = MaskPoint(-45*Math.Sin(Math.PI/3),-67.5);
+        if (!pathEditor.InsertMaskPoint(edge)) throw new Exception($"Mask closing edge {pathEditor.Bounds} {model.Status}");
+        var maskKeys = model.Selected!["masks"]![0]!["keys"]!.AsArray();
+        if (maskKeys.Count!=2 || maskKeys.Any(k=>k!["vertices"]!.AsArray().Count!=7))
+            throw new Exception("Polygon mask key topology");
+        if (!pathEditor.Begin(edge,KeyModifiers.None)) throw new Exception("Inserted vertex not selectable");
+        pathEditor.Move(edge+new Point(0,15));
+        pathEditor.Commit();
+        if (model.Selected!["masks"]![0]!["keys"]!.AsArray().Count != 3) throw new Exception("Inserted vertex animation");
+        model.MaskAction("remove");
+        effectsView.OvalMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        pathEditor.Refresh();
+        if (!pathEditor.InsertMaskPoint(MaskPoint(160/Math.Sqrt(2),-90/Math.Sqrt(2))))
+            throw new Exception("Ellipse insertion");
+        var mid = model.Selected!["masks"]![0]!["keys"]![0]!["vertices"]![1]!;
+        if (Math.Abs(mid[0]!.GetValue<double>()-320-160/Math.Sqrt(2))>.01 || mid[2]!.GetValue<double>()==0 ||
+            mid[4]!.GetValue<double>()==0 || !FrameAtZero(model.Json).Any(b=>b!=0))
+            throw new Exception("Ellipse subdivision");
+        Console.WriteLine("MASK_VERTICES_OK");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

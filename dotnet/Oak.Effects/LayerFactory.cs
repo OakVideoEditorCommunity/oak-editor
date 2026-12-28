@@ -21,6 +21,13 @@ internal static class LayerFactory
     internal static JsonObject Object(JsonObject node)=>node;
     private static object Point(int t, double v) => LayerFactory.Fields(("time", new[] { t, 1 }), ("value", v));
     public static JsonObject Title(ulong id, int width = 1280, int height = 720) => Object(LayerFactory.Fields(("id", id), ("name", L.T("Title")), ("source", LayerFactory.Fields(("text", LayerFactory.Fields(("size", new[] { Math.Max(1, width * 4 / 5), Math.Max(1, height / 2) }), ("text", L.T("Title")), ("points", Math.Clamp(height / 12, 1, 512)), ("rgba", new[] { 255, 245, 222, 255 }))))), ("curves", LayerFactory.Fields(("x", new[] { Point(0, width / 10) }), ("y", new[] { Point(0, height / 8) })))));
+    internal static double[][] Polygon(double x, double y, double radius, int sides) =>
+        Enumerable.Range(0,sides).Select(i =>
+        {
+            double a = i * Math.Tau / sides;
+            return new double[] { x + radius*Math.Sin(a), y - radius*Math.Cos(a), 0, 0, 0, 0 };
+        }).ToArray();
+
     public static JsonObject Shape(ulong id, int width = 1280, int height = 720,
         string kind = "Diamond", int sides = 5, IReadOnlyList<Avalonia.Point>? drawing = null)
     {
@@ -35,11 +42,7 @@ internal static class LayerFactory
             "Circle" => [V(x,y-r,-k,0,k,0), V(x+r,y,0,-k,0,k), V(x,y+r,k,0,-k,0), V(x-r,y,0,k,0,-k)],
             "Straight line" => [V(x-1.5*r,y), V(x+1.5*r,y)],
             "Freehand" when drawing is { Count: >= 2 and <= 4096 } => drawing.Select(p => V(p.X,p.Y)).ToArray(),
-            "Polygon" or "Diamond" => Enumerable.Range(0,sides).Select(i =>
-            {
-                double a = i * Math.Tau / sides;
-                return V(x + r * Math.Sin(a), y - r * Math.Cos(a));
-            }).ToArray(),
+            "Polygon" or "Diamond" => Polygon(x,y,r,sides),
             _ => throw new ArgumentException(nameof(kind))
         };
         bool closed = kind is not ("Straight line" or "Freehand");

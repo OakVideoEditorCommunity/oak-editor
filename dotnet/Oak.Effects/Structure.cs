@@ -203,7 +203,11 @@ public sealed partial class EffectsView
                 break;
             case "rect":
             case "oval":
-                vm.AddMask(((Control)sender!).Tag?.ToString() == "oval");
+            case "polygon":
+                var tool = ((Control)sender!).Tag?.ToString();
+                vm.AddMask(tool == "oval", tool == "polygon" ? (int)(MaskSides.Value ?? 5) : 0);
+                Paths.Motion = false;
+                vm.Playing = false;
                 vm.MaskIndex = vm.MaskNames.Length - 1;
                 PathToggle.IsChecked = Paths.IsVisible = true;
                 Paths.Refresh();

@@ -563,3 +563,5 @@
 "vector.polygon": "多边形"
 "vector.sides": "边数"
 "vector.drag": "拖动绘制 · Esc 取消"
+"vector.mask": "多边形蒙版"
+"vector.insert": "路径模式下，双击或 Ctrl+单击蒙版边缘添加控制点。"

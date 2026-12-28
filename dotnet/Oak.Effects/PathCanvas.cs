@@ -209,6 +209,13 @@ public sealed partial class PathCanvas : Control
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (!Motion && (e.ClickCount == 2 || e.KeyModifiers.HasFlag(KeyModifiers.Control)) &&
+            InsertMaskPoint(e.GetPosition(this)))
+        {
+            e.Handled = true;
+            return;
+        }
         if (Begin(e.GetPosition(this), e.KeyModifiers))
             e.Pointer.Capture(this);
     }

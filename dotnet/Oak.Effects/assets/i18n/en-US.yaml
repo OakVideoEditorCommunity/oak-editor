@@ -563,3 +563,5 @@
 "vector.polygon": "Polygon"
 "vector.sides": "Sides"
 "vector.drag": "Drag to draw · Esc to cancel"
+"vector.mask": "Polygon mask"
+"vector.insert": "Paths · Double-click or Ctrl+click a mask edge to insert a vertex."

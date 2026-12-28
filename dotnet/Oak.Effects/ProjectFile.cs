@@ -231,7 +231,7 @@ public sealed partial class Editor
         item["name"] = LayerName + " copy";
         Edit(ls => ls.Insert(Index + 1, item));
     }
-    public void AddMask(bool ellipse = false) => Edit(ls =>
+    public void AddMask(bool ellipse = false, int polygonSides = 0) => Edit(ls =>
     {
         var l = ls[Index]!;
         var size = (l["source"] as JsonObject)?.First().Value?["size"];
@@ -239,7 +239,9 @@ public sealed partial class Editor
         var masks = (l["masks"] ??= new JsonArray()).AsArray();
         double[] V(double a, double b) => [a, b, 0, 0, 0, 0];
         double a = x * 0.5522847498, b = y * 0.5522847498;
-        double[][] vertices = ellipse
+        double[][] vertices = polygonSides > 0
+            ? LayerFactory.Polygon(2*x,2*y,Math.Min(x,y),Math.Clamp(polygonSides,3,128))
+            : ellipse
             ? [[2 * x, y, -a, 0, a, 0], [3 * x, 2 * y, 0, -b, 0, b], [2 * x, 3 * y, a, 0, -a, 0], [x, 2 * y, 0, b, 0, -b]]
             : [V(x, y), V(3 * x, y), V(3 * x, 3 * y), V(x, 3 * y)];
         masks.Add((JsonNode)LayerFactory.Object(LayerFactory.Fields(("keys", new[] { LayerFactory.Fields(("time", new[] { 0, 1 }), ("vertices", vertices)) }))));
