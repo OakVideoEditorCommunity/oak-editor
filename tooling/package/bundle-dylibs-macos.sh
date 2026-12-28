@@ -80,7 +80,13 @@ done
 
 # Re-sign: install_name_tool invalidates the seal. Per-file signing
 # instead of `codesign --deep` (deprecated and unreliable with dylibs).
-find "$FW_DIR" "$MACOS_DIR" -type f -exec codesign --force --sign - {} \;
+# Sign nested code first. Signing the app seals its main executable last.
+# A find -exec predicate would silently ignore an individual codesign failure.
+for file in "$FW_DIR"/*.dylib "$MACOS_DIR"/*.dylib "$MACOS_DIR/quercus-worker"; do
+	[ -f "$file" ] || continue
+	codesign --force --sign - "$file"
+done
 codesign --force --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 
 echo "bundled $prev dylibs into $FW_DIR"
