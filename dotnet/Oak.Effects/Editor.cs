@@ -186,7 +186,18 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     public string? MediaKey => Selected?["source"] is JsonObject s ? (s["media"] ?? s["audio"])?["name"]?.ToString() : null;
     public string LayerName { get; set; } = "";
     public string Caption { get; set; } = "";
-    public string[] Effects { get; } = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix"];
+    internal static readonly string[] Builtins = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix"];
+    internal Dictionary<string,EffectType> Plugins { get; private set; } = [];
+    public string[] Effects { get; private set; } = Builtins;
+    internal void LoadPlugins()
+    {
+        if (!EditorSession.OpenFxEnabled || Plugins.Count != 0) return;
+        Plugins = EditorSession.VideoEffects().Where(e => e.OpenFx).ToDictionary(e => e.Id);
+        Effects = [..Builtins,..Plugins.Keys];
+        Notify(nameof(EffectNames));
+    }
+    internal string EffectName(string name) => Plugins.TryGetValue(name,out var plugin) ? plugin.Name : L.T(name);
+
     public int EffectIndex
     {
         get; set;
@@ -272,8 +283,9 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         {
             var inputs = e!["params"]?.AsObject()
                 .Select(pair => new EffectInput(i, pair.Key, pair.Value!.ToString())).ToArray() ?? [];
-            var id = e["type_id"]!.ToString().Split('.').Last();
-            return new EffectRow(i, L.T(Effects.FirstOrDefault(name => name.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? id),
+            var type = e["type_id"]!.ToString();
+            var id = type.StartsWith("org.olivevideoeditor.Olive.",StringComparison.Ordinal) ? type.Split('.').Last() : type;
+            return new EffectRow(i, EffectName(Effects.FirstOrDefault(name => name.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? id),
                 e["enabled"]?.GetValue<bool>() ?? true, inputs);
         }).ToArray() ?? [];
         Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsMedia), nameof(LayerName), nameof(Caption),

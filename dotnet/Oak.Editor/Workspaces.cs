@@ -317,7 +317,7 @@ internal sealed partial class Workspace
         {
             var window = panel.FloatPanel(0);
             window.UpdateLayout();
-            if (panel.HasTabs || !window.IsVisible) throw new Exception("Float effects panel");
+            if ((panel != effectsPanels[2] && panel.HasTabs) || !window.IsVisible) throw new Exception("Float effects panel");
             if (panel == effectsPanels[3])
             {
                 model.MarkLayerKey(0,false);
@@ -360,7 +360,7 @@ internal sealed partial class Workspace
             effectsView.Tracks.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Tag,"Effects")) })
         {
             var choices=effects.Items.OfType<MenuItem>().SelectMany(group => group.Items.OfType<MenuItem>()).ToArray();
-            if (choices.Length != model.Effects.Length) throw new Exception("Missing effect choices");
+            if (choices.Length < Editor.Builtins.Length) throw new Exception("Missing effect choices");
             choices.Single(item => Equals(item.Tag,"Blur")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
             if (model.Stack.Count != 1) throw new Exception("Menu effect: "+model.Status);
             document.Undo();

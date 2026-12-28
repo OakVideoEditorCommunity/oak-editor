@@ -22,5 +22,5 @@ internal static class L
 }
 public sealed partial class Editor
 {
-    public string[] EffectNames => Effects.Select(L.T).ToArray();
+    public string[] EffectNames => Effects.Select(EffectName).ToArray();
 }

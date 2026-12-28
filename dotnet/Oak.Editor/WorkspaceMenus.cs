@@ -42,6 +42,11 @@ internal sealed partial class Workspace
             int index=i;
             layout.EffectsWindows.Items.Add(Item(L.T(PanelTitles[i]),() => effectsPanels[index].FocusPanel(0)));
         }
+        layout.EffectsWindows.Items.Add(Item(L.T("Effects"),() =>
+        {
+            effectsPanels[2].Select(1);
+            effectsBrowser!.Search.Focus();
+        }));
         layout.EffectsWindows.Items.Add(new Separator());
         layout.EffectsWindows.Items.Add(Item(Local("重置面板布局","Reset panel layout"),() => effectsPanels[0].ResetGroups()));
         SwitchMenus(menuPage);

@@ -11,7 +11,7 @@ public sealed partial class EffectsView
 {
     internal Action? RevealInspector;
 
-    internal void PopulateEffects(MenuItem menu)
+    internal LibraryEffect[] Catalog()
     {
         string Category(string effect) => effect switch
         {
@@ -23,23 +23,48 @@ public sealed partial class EffectsView
             "Opacity" or "Merge" or "KeyMix" => "Blending and compositing",
             _ => "Generate and stylize"
         };
-        foreach (var group in vm.Effects.GroupBy(Category))
+        return vm.Effects.Select(name =>
         {
-            var category = new MenuItem { Header=L.T(group.Key) };
-            foreach (string name in group)
+            if (vm.Plugins.TryGetValue(name,out var plugin))
             {
-                var option = new MenuItem { Header=L.T(name), Tag=name };
-                option.Click += (_,e) =>
-                {
-                    if (!vm.HasLayer) return;
-                    EffectChoice.SelectedIndex = vm.EffectIndex = Array.IndexOf(vm.Effects,name);
-                    AddEffect(option,e);
-                    RevealInspector?.Invoke();
-                    Dispatcher.UIThread.Post(() => EffectChoice.BringIntoView());
-                };
-                category.Items.Add(option);
+                string group = string.IsNullOrWhiteSpace(plugin.OpenFxGroup) ? "OpenFX" : "OpenFX / " + plugin.OpenFxGroup;
+                return new LibraryEffect(name,plugin.Name,group,true);
             }
-            menu.Items.Add(category);
+            return new LibraryEffect(name,L.T(name),L.T(Category(name)),false);
+        }).ToArray();
+    }
+
+    internal void ApplyLibraryEffect(string name)
+    {
+        if (!vm.HasLayer) { vm.Status=L.T("Add a layer to begin"); return; }
+        EffectChoice.SelectedIndex = vm.EffectIndex = Array.IndexOf(vm.Effects,name);
+        AddEffect(this,new RoutedEventArgs());
+        RevealInspector?.Invoke();
+        Dispatcher.UIThread.Post(() => EffectChoice.BringIntoView());
+    }
+
+    internal void PopulateEffects(MenuItem menu)
+    {
+        menu.Items.Clear();
+        var categories = new Dictionary<string,MenuItem>();
+        foreach (var effect in Catalog())
+        {
+            var parent = menu;
+            string path = "";
+            foreach (string component in effect.Group.Split('/',StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                path += "/" + component;
+                if (!categories.TryGetValue(path,out var category))
+                {
+                    category = new MenuItem { Header=component };
+                    categories.Add(path,category);
+                    parent.Items.Add(category);
+                }
+                parent = category;
+            }
+            var option = new MenuItem { Header=effect.Label,Tag=effect.Id };
+            option.Click += (_,_) => ApplyLibraryEffect(effect.Id);
+            parent.Items.Add(option);
         }
     }
 

@@ -442,7 +442,8 @@ internal sealed partial class Workspace : Oak.Views.Shell
                 EnsureApplied();
                 sequenceViewer.EndOverlay();
                 transport.Stop();
-                if (EditorSession.OpenFxEnabled && document.PreviewPending)
+                if (effectsView?.Model.Playing == true) effectsView.Model.Playing = false;
+                if ((EditorSession.OpenFxEnabled && document.PreviewPending) || effectsView?.PreviewPending == true)
                 {
                     e.Cancel = true;
                     CloseAfterPreview();
@@ -473,7 +474,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
     private async Task DrainPreview()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        while (!windowClosed && document.PreviewPending)
+        while (!windowClosed && (document.PreviewPending || effectsView?.PreviewPending == true))
         {
             OpenFxRender.Active?.Cancel();
             await Task.Delay(40, timeout.Token);

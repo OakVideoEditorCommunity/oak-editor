@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:OakEffects" x:Class="OakEffects.EffectBrowser">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="8" RowSpacing="6">
+    <TextBox x:Name="Search" PlaceholderText="{DynamicResource effects.search_library}" />
+    <ComboBox x:Name="Filter" Grid.Row="1" HorizontalAlignment="Stretch"/>
+    <TextBlock Grid.Row="2" Classes="quiet" TextWrapping="Wrap" x:Name="Hint"/>
+    <ScrollViewer Grid.Row="3">
+      <ItemsControl x:Name="Groups">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:EffectGroup">
+            <Expander HorizontalAlignment="Stretch" IsExpanded="{Binding Expanded, Mode=OneWay}" Header="{Binding Label}">
+              <ItemsControl ItemsSource="{Binding Entries}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:LibraryEffect">
+                    <Button Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Tag="{Binding Id}" Click="Apply" ToolTip.Tip="{Binding Id}">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Expander>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

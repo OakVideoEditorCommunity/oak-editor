@@ -3150,6 +3150,35 @@ internal sealed partial class Workspace
                 throw new Exception($"Plugin cancel and save {status.Text}");
         }
         finally { chooseFile = ChooseFile; File.Delete(copy); }
+        SelectPage("effects");
+        var browser = effectsBrowser!;
+        effectsPanels[2].Select(1);
+        browser.Filter.SelectedIndex=2;
+        browser.Search.Text="org.quercus.test-plugin";
+        browser.RefreshResults();
+        UpdateLayout();
+        var filters = browser.Groups.Items.OfType<OakEffects.EffectGroup>().SelectMany(g => g.Entries).ToArray();
+        var fxType=filters.Single(entry => entry.Id=="org.quercus.test-plugin");
+        if (!fxType.Group.Contains("测试") || filters.Any(entry => !entry.OpenFx)) throw new Exception("OpenFX composition filter");
+        var model = effectsView!.Model;
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[64,32],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        browser.Selected!(fxType.Id);
+        if (model.Stack.Count != 1) throw new Exception("OpenFX insert: "+model.Status);
+        var param=model.Stack[0].Inputs.Single(p => p.Key=="animatedGain");
+        byte[] SampleFx()
+        {
+            using var player=OakEffects.Editor.Player(model.Json,model.Bindings,0);
+            var pixels=new byte[player.FrameBytes];
+            player.Render(0,1,pixels);
+            return pixels;
+        }
+        var firstFrame=SampleFx();
+        param.Value="0.25";
+        model.SetInput(param);
+        if (firstFrame.SequenceEqual(SampleFx())) throw new Exception("Unchanged OpenFX frame");
+        for (int i = 0; i < 400 && effectsView.PreviewPending; i++) await Task.Delay(25);
+        if (effectsView.PreviewPending || model.HasError) throw new Exception("OpenFX preview: " + model.Error);
+        Console.WriteLine($"COMPOSITION_OFX_OK {model.Plugins.Count}");
         Console.WriteLine("OPENFX_UI_OK");
     }
 

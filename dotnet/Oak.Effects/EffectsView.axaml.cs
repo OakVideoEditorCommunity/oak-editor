@@ -51,6 +51,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     WriteableBitmap? bitmap;
     byte[] previewBuffer = [];
     bool busy, pending, closed;
+    internal bool PreviewPending => busy;
 
     public EffectsView() : this(new Editor())
     {
@@ -67,6 +68,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         DataContext = vm = editor;
         if (Design.IsDesignMode)
             return;
+        vm.LoadPlugins();
         WireLayerSelection();
         WireTimelineNavigation();
         Handles.Changed += () => { cacheEpoch++; Request(); };
@@ -229,7 +231,9 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void ToggleHandles(object? sender, RoutedEventArgs args) => UpdateHandles();
     void UpdateHandles()
     {
-        Handles.IsVisible = HandleToggle.IsChecked == true && !Paths.IsVisible && !vm.Playing;
+        var visible = HandleToggle.IsChecked == true && !Paths.IsVisible && !vm.Playing;
+        if (Handles.IsVisible == visible) return;
+        Handles.IsVisible = visible;
         Handles.Refresh();
         Request();
     }
@@ -281,10 +285,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
 
     internal void AttachFloating(Window window)
     {
-        window.Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://oak-editor/"))
-        {
-            Source = new Uri("avares://oak-editor/Effects/EffectsStyles.axaml")
-        });
         window.KeyDown += (_, e) => HandleEffectsKey(e);
         window.AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
     }
@@ -492,6 +492,17 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     internal static JsonObject NewEffect(string name, Editor? editor = null)
     {
+        if (editor?.Plugins.ContainsKey(name) == true)
+        {
+            var parameters = new JsonObject();
+            var types = new JsonObject();
+            foreach (var (id,kind,value) in EditorSession.CompositionParameters(name))
+            {
+                parameters[id] = value;
+                if (kind != "float") types[id] = kind;
+            }
+            return new JsonObject { ["type_id"]=name, ["params"]=parameters, ["param_types"]=types };
+        }
         name = name.ToLowerInvariant();
         object values = name switch
         {

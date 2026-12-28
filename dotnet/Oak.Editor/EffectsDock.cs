@@ -3,11 +3,14 @@ using OakEffects;
 
 internal sealed partial class Workspace
 {
+    private EffectBrowser? effectsBrowser;
     private Panels[] effectsPanels = [];
     private static readonly string[] PanelTitles = ["Layers", "Composition", "Inspector", "Timeline"];
 
     private void InstallEffectsDock(EffectsView view)
     {
+        effectsBrowser = new EffectBrowser { Selected=view.ApplyLibraryEffect };
+        effectsBrowser.SetCatalog(view.Catalog());
         Control[] children = [view.LayersPane,view.PreviewPane,view.InspectorPane,view.TimelinePane];
         effectsPanels = new Panels[children.Length];
         for (int i=0; i<children.Length; i++)
@@ -17,7 +20,10 @@ internal sealed partial class Workspace
             pane.DataContext = view.Model;
             var grid = i == 3 ? view.DockRoot : view.DockTop;
             grid.Children.Remove(pane);
-            var group = effectsPanels[i] = new Panels((L.T(PanelTitles[i]),pane));
+            var content = new DockContent { Content=pane, DataContext=view.Model };
+            var group = effectsPanels[i] = i == 2
+                ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }))
+                : new Panels((L.T(PanelTitles[i]),content));
             if (i == 3) Grid.SetRow(group,3);
             else Grid.SetColumn(group,i*2);
             grid.Children.Add(group);

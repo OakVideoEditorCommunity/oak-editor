@@ -1,0 +1,6 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OakEffects.DockContent">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/>
+  </UserControl.Styles>
+</UserControl>

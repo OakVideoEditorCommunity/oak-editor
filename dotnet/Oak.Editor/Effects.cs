@@ -359,6 +359,14 @@ internal sealed partial class Workspace
                     StartPluginTimer();
                     pluginDuration = document.PublishOpenFxProject(selected?.Id);
                     BuildEffectItems();
+                    if (effectsView is { } fx)
+                    {
+                        fx.Model.LoadPlugins();
+                        effectsBrowser!.SetCatalog(fx.Catalog());
+                        fx.PopulateEffects(workspaceMenu!.EffectCommands);
+                        foreach (var menu in new[] { fx.LayerList.ContextMenu!, fx.Tracks.ContextMenu! })
+                            fx.PopulateEffects(menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "Effects")));
+                    }
                 }));
             _ = dialog.ShowDialog(this);
         });
