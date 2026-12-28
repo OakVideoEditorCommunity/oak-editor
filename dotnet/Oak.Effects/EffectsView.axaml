@@ -64,6 +64,7 @@
         <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="Medium" Foreground="#D0D0D4"
                    VerticalAlignment="Center" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="LinkClip" Content="{DynamicResource effects.link_clip}" Click="LinkComposition" IsEnabled="{Binding !Inside}"/>
           <Button Content="{DynamicResource mg.queue}" Click="ShowQueue"/>
           <Button Classes="primary" Content="{DynamicResource effects.export_mp4}" Click="Export"/>
         </StackPanel>

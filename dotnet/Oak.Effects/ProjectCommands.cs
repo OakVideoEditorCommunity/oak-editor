@@ -29,6 +29,8 @@ public sealed partial class EffectsView
                     }
                     return;
                 case "Remove":
+                    if (host.UsesScene(vm.SceneKey))
+                        throw new InvalidOperationException(L.T("Remove linked timeline clips before deleting this composition"));
                     vm.RemoveComposition();
                     return;
                 case "Save as":

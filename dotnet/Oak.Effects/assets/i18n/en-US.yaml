@@ -488,3 +488,6 @@
 "ws.range": "Work area and markers"
 "host.select": "Select footage on the Media page first"
 "host.kind": "Incompatible media"
+
+"effects.link_clip": "Link to timeline"
+"effects.linked_scene": "Remove linked timeline clips before deleting this composition"

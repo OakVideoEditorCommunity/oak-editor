@@ -63,9 +63,17 @@ public sealed unsafe partial class EditorSession
     public ulong PlaceGenerator(ulong sequence, ulong? track, long start, long end, VideoGenerator generator, bool overwrite = false) =>
         PlaceGenerated(sequence, track, start, end, GeneratorType(generator), generator, overwrite);
 
+    public const string CompositionType = "org.oakvideoeditor.composition";
+
+    public ulong PlaceComposition(ulong sequence, long start, long end, string sceneId, string name)
+    {
+        if (!Guid.TryParseExact(sceneId, "N", out _)) throw new ArgumentException(nameof(sceneId));
+        return PlaceGenerated(sequence, null, start, end, CompositionType, null, false, sceneId: sceneId, sceneName: name);
+    }
+
     /// <summary>Share timeline placement and initial field application across generated sources.</summary>
     private ulong PlaceGenerated(ulong sequence, ulong? track, long start, long end, string value,
-        VideoGenerator? generator, bool overwrite, IReadOnlyDictionary<string, string>? parameters = null)
+        VideoGenerator? generator, bool overwrite, IReadOnlyDictionary<string, string>? parameters = null, string? sceneId = null, string? sceneName = null)
     {
         CheckAccess();
         var rate = VideoSequences().Single(s => s.Id == sequence).FrameRate;
@@ -81,7 +89,7 @@ public sealed unsafe partial class EditorSession
         }
         SelectSequence(sequence);
         ReadOnlySpan<byte> label = generator == VideoGenerator.Adjustment ? "Add adjustment layer"u8 :
-            generator == null ? "Create text clip"u8 : "Create generator clip"u8;
+            sceneId != null ? "Link composition"u8 : generator == null ? "Create text clip"u8 : "Create generator clip"u8;
         fixed (byte* p = label)
             if (Native.undo_group_begin(p, (nuint)label.Length) == 0)
                 throw new InvalidOperationException("An undo group is already open");
@@ -100,9 +108,16 @@ public sealed unsafe partial class EditorSession
                 // CreateNode participates in the group, so undo removes the
                 // source node as well as its edge, clip and optional new track.
                 ulong node;
-                if (generator != null)
+                if (generator != null || sceneId != null)
                 {
                     node = RunEdit(EditOperation.CreateNode, new() { a = sequence }, value).primary;
+                    if (sceneId != null)
+                    {
+                        var key = "scene_id"u8;
+                        fixed (byte* p = key)
+                            RunEdit(EditOperation.SetNodeTextValue, new() { a = node, element = -1,
+                                input_id = (nint)p, input_id_len = (nuint)key.Length }, sceneId);
+                    }
                     // Use a transparent solid as an editable placeholder. Unlike a
                     // timeline gap it can be trimmed, moved and given effects.
                     if (generator == VideoGenerator.Empty)
@@ -122,8 +137,10 @@ public sealed unsafe partial class EditorSession
                         RunEdit(EditOperation.SetNodeTextValue, new() { a = node, element = -1,
                             input_id = (nint)p, input_id_len = (nuint)key.Length }, value);
                 }
-                clip = RunEdit(generator == null ? EditOperation.PlaceTextClip : EditOperation.PlaceGeneratorClip,
+                clip = RunEdit(generator == null && sceneId == null ? EditOperation.PlaceTextClip : EditOperation.PlaceGeneratorClip,
                     new() { a = node, in_ts = start, out_ts = end, track_index = (nuint)index }, "").primary;
+                if (!string.IsNullOrWhiteSpace(sceneName))
+                    ClipCommand(sequence, [clip], EditOperation.RenameBlocks, sceneName, 1, 0);
                 if (parameters is { Count: > 0 })
                 {
                     var graph = Graph(sequence, clip);

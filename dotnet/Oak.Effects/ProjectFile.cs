@@ -5,7 +5,7 @@ using Quercus;
 
 namespace OakEffects;
 
-public record SceneFile(string Name, double Fps, JsonObject Document);
+public record SceneFile(string Name, double Fps, JsonObject Document, string? Id = null);
 public record ProjectFile(int Version, SceneFile[] Scenes, int Selected, int Frame, int Quality,
     Dictionary<string, string> Media, string Report);
 public record MediaEntry(string Key, string Path, bool Linked);
@@ -18,12 +18,17 @@ public sealed partial class Editor
     {
         get; private set;
     }
+    readonly List<string> sceneIds = [];
+    internal string SceneKey => sceneIds[sceneIndex];
+    internal int FindScene(string key) => sceneIds.IndexOf(key);
+    internal void EnsureSaved() => projectChanged = true;
+    static string NewSceneId() => Guid.NewGuid().ToString("N");
     void Snapshot() => scenes[sceneIndex] = (DocumentName, doc, Fps);
     public string SerializeProject(Dictionary<string,string>? bindings = null)
     {
         Snapshot();
         var used = bindings ?? Assets().ToDictionary(a => a.Key, a => a.Path);
-        return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select(s => new SceneFile(s.Name, s.Fps, s.Doc)).ToArray(),
+        return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select((s, i) => new SceneFile(s.Name, s.Fps, s.Doc, sceneIds[i])).ToArray(),
             SceneIndex, Frame, Quality, used, ImportReport), EffectsJson.Default.ProjectFile);
     }
     public void SavedProject(string? path)
@@ -56,6 +61,14 @@ public sealed partial class Editor
         hints.Clear();
         baselines.Clear();
         dirty.Clear();
+        sceneIds.Clear();
+        foreach (var scene in data.Scenes)
+        {
+            var key = scene.Id ?? NewSceneId();
+            if (!Guid.TryParseExact(key, "N", out _) || sceneIds.Contains(key))
+                throw new InvalidDataException("Invalid composition identifier");
+            sceneIds.Add(key);
+        }
         scenes.Clear();
         foreach (var scene in data.Scenes)
             scenes.Add((scene.Name, scene.Document.DeepClone().AsObject(), scene.Fps));
@@ -130,6 +143,7 @@ public sealed partial class Editor
         else
         {
             Snapshot();
+            sceneIds.Add(NewSceneId());
             scenes.Add((name, next, rate));
             SceneIndex = scenes.Count - 1;
         }
@@ -172,6 +186,7 @@ public sealed partial class Editor
             ImportReport = (ImportReport + "\n\n" + other.Report).Trim();
         int first = scenes.Count;
         scenes.AddRange(added);
+        sceneIds.AddRange(added.Select(_ => NewSceneId()));
         projectChanged = true;
         SceneIndex = first;
         Notify(nameof(SceneNames), nameof(SceneIndex), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
@@ -183,6 +198,7 @@ public sealed partial class Editor
             throw new InvalidOperationException("A project needs at least one composition");
         int index = sceneIndex;
         scenes.RemoveAt(index);
+        sceneIds.RemoveAt(index);
         baselines.Clear();
         dirty.Clear();
         sceneIndex = -1;

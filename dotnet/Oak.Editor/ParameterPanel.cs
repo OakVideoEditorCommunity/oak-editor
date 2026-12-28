@@ -48,6 +48,7 @@ internal sealed partial class Workspace
     private void AddParameters(EffectGraph view, GraphNode node, StackPanel? group = null)
     {
         group ??= effectStack;
+        if (node.Type == EditorSession.CompositionType) return;
         var fields = document.InspectorParameters(view, node.Id)
             .Where(field => node.Type != BuiltIn + "mask" || field.Id != "points_in" || field.Element >= 0)
             .Where(field => field.Id != "plain_text_in" || node.Type != "org.olivevideoeditor.Olive.text3")

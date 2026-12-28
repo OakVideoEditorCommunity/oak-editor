@@ -16,6 +16,26 @@ internal sealed partial class Workspace
         Try(() =>
         {
             var view = document.Graph(seq.Id, clip);
+            if (document.LinkedScene(view) is { } key)
+            {
+                var point = new Rational(checked(sequenceViewer.Position * seq.FrameRate.Denominator), seq.FrameRate.Numerator);
+                Rational? local = null;
+                if (!view.Locked)
+                {
+                    try { local = document.KeyframeTime(seq.Id, clip, point, true); }
+                    catch (ArgumentOutOfRangeException) { /* The playhead is outside this clip. */ }
+                }
+                SelectPage("effects");
+                var model = effectsView!.Model;
+                var index = model.FindScene(key);
+                if (index < 0) throw new InvalidOperationException("Missing linked composition");
+                while (model.Inside) model.ExitComp();
+                model.SceneIndex = index;
+                if (local is { Denominator: > 0 } time)
+                    model.Frame = (int)Math.Clamp(Math.Floor(time.Numerator * model.Fps / time.Denominator), 0, model.Count - 1);
+                opened = true;
+                return;
+            }
             if (!view.Locked && document.Title(view) is { } title)
             {
                 TextDialog(view, title.Text);

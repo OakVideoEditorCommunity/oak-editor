@@ -62,6 +62,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     {
         DocumentName = L.T("Untitled");
         scenes.Add((DocumentName, doc, Fps));
+        sceneIds.Add(NewSceneId());
         Reload();
     }
     public void Dispose()
@@ -325,6 +326,8 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         files.Clear();
         scenes.Clear();
         scenes.AddRange(list);
+        sceneIds.Clear();
+        sceneIds.AddRange(scenes.Select(_ => NewSceneId()));
         sceneIndex = -1;
         SceneIndex = 0;
         Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex));

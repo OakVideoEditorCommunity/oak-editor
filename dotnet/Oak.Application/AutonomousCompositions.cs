@@ -51,10 +51,26 @@ public sealed partial class AutonomousTools
             var root=new JsonObject{["size"]=new JsonArray(sequence.Width,sequence.Height),["duration"]=new JsonArray(ms,1000),["layers"]=new JsonArray()};
             data["Selected"]=scenes.Count;
             data["Frame"]=0;
-            scenes.Add((JsonNode)new JsonObject{["Name"]=a["name"]!.DeepClone(),["Fps"]=(double)sequence.FrameRate.Numerator/sequence.FrameRate.Denominator,
+            scenes.Add((JsonNode)new JsonObject{["Id"]=Guid.NewGuid().ToString("N"),["Name"]=a["name"]!.DeepClone(),["Fps"]=(double)sequence.FrameRate.Numerator/sequence.FrameRate.Denominator,
                 ["Document"]=new JsonObject{["version"]=1,["root"]=root}});
             return new JsonObject{["scene"]=scenes.Count-1};
         });
+        Register("composition_link_clip", "Link a composition on a new video track at a sequence frame without rendering.",
+            """{"type":"object","properties":{"scene":{"type":"integer","minimum":0,"maximum":4095},"start":{"type":"integer","minimum":0,"maximum":2147483647}},"required":["scene","start"],"additionalProperties":false}""",
+            true, args =>
+            {
+                var snapshot = document.EffectsSnapshot;
+                var project = Read(snapshot);
+                var item = project["Scenes"]![(int)Number(args["scene"]!)]!;
+                if (item["Id"] == null)
+                {
+                    item["Id"] = Guid.NewGuid().ToString("N");
+                    document.EditEffects(snapshot, project.ToJsonString());
+                }
+                var start = checked((long)Number(args["start"]!));
+                document.PlaceComposition(sequence, start, item["Id"]!.GetValue<string>());
+                return new JsonObject { ["start"] = start };
+            });
         Add("composition_layers","List layer IDs and source kinds. No file paths or content.","\"scene\":"+scene,"\"scene\"",false,(a,scenes,_)=>{
             var items=new JsonArray();
             foreach(var l in Layers(scenes[(int)Number(a["scene"]!)]!))

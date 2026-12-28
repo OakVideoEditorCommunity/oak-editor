@@ -23,6 +23,18 @@ public sealed partial class EffectsView
     Window Owner => (Window)TopLevel.GetTopLevel(this)!;
     internal Action<bool> HostSave = null!, HostHistory = null!;
     internal Action HostChanged = null!;
+    internal Action LinkTimeline = null!;
+    void LinkComposition(object? sender, RoutedEventArgs e) => LinkTimeline();
+    internal void PersistScene()
+    {
+        if (vm.Inside) throw new InvalidOperationException("Select a top-level composition");
+        if (string.IsNullOrEmpty(baseline) || !ProjectDocument.ReadEffects(baseline)["Scenes"]!.AsArray()
+            .Any(s => s!["Id"]?.GetValue<string>() == vm.SceneKey))
+        {
+            vm.EnsureSaved();
+            Commit();
+        }
+    }
     internal Action QueueWindow = null!;
     internal Func<string, CompositionExport, Task> Submit = null!;
     internal Func<ulong?> SelectedFootage = null!;

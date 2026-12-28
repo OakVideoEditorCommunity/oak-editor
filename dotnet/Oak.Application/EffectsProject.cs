@@ -1,3 +1,4 @@
+using Quercus;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -5,6 +6,26 @@ namespace Oak.Application;
 
 public sealed partial class ProjectDocument
 {
+    public void PlaceComposition(Sequence sequence, long start, string id)
+    {
+        var scene = ReadEffects(EffectsSnapshot)["Scenes"]!.AsArray().Single(s => s!["Id"]?.GetValue<string>() == id)!;
+        var duration = scene["Document"]!["root"]!["duration"]!;
+        var seconds = new Rational(duration[0]!.GetValue<long>(), duration[1]!.GetValue<long>());
+        var end = checked(start + FrameTime.Count(seconds, sequence.FrameRate));
+        var name = scene["Name"]!.GetValue<string>();
+        Change(() => session.PlaceComposition(sequence.Id, start, end, id, name));
+    }
+
+    public string? LinkedScene(EffectGraph graph)
+    {
+        var source = graph.Nodes.FirstOrDefault(n => n.Type == EditorSession.CompositionType && graph.Chain.Contains(n.Id));
+        return source == null ? null : Parameters(graph, source.Id).Single(p => p.Id == "scene_id").Value;
+    }
+
+    public bool UsesScene(string id) => Sequences.Any(seq => Tracks(seq.Id)
+        .Where(t => t.Media == TrackMedia.Video).SelectMany(t => t.Blocks)
+        .Any(b => b.IsClip && LinkedScene(Graph(seq.Id, b.Id)) == id));
+
     public string EffectsSnapshot => session.EffectsSnapshot();
 
     // Only the reference table needs translation when the graph loader

@@ -96,6 +96,26 @@ internal sealed partial class Workspace
         }
     }
 
+    bool compositionChanged;
+
+    private void LinkTimeline()
+    {
+        var view = effectsView!;
+        view.PersistScene();
+        var model = view.Model;
+        if (selected == null)
+        {
+            var format = new Sequence(0, model.DocumentName, model.Width, model.Height, model.FrameRate);
+            Change(() => selection = document.Create(format));
+        }
+        var seq = selected ?? throw new InvalidOperationException(Labels.Select);
+        long start = sequenceViewer.Position;
+        Change(() => document.PlaceComposition(seq, start, model.SceneKey));
+        compositionChanged = false;
+        SelectPage("edit");
+        sequenceViewer.Seek(start);
+    }
+
     private void SelectPage(string id)
     {
         if(picking || switching || document==null) return;
@@ -113,10 +133,12 @@ internal sealed partial class Workspace
                 HostHistory=HistoryStep,
                 HostChanged = () =>
                 {
+                    compositionChanged = true;
                     undoItem.IsEnabled = undo.IsEnabled = CanUndo;
                     redoItem.IsEnabled = redo.IsEnabled = CanRedo;
                     UpdateHistory();
                 },
+                LinkTimeline=()=>Try(LinkTimeline),
                 QueueWindow=()=>ShowExportQueue(),
                 SelectedFootage=()=>chosenMedia,
                 Submit=(path,job)=>Export(0,path,ExportPreset.H264,false,null,composition:job)
@@ -131,6 +153,11 @@ internal sealed partial class Workspace
             compositor.Content=effectsView=view;
         }
         if(!fx) effectsView?.Deactivate();
+        if (!fx && compositionChanged)
+        {
+            Refresh();
+            compositionChanged = false;
+        }
         SetMediaPage(id == "media");
         shellBody.IsVisible = id == "edit";
         Delivery.IsVisible = id == "deliver";
@@ -206,6 +233,55 @@ internal sealed partial class Workspace
         if(Editor.ReadProject(Convert.FromBase64String(document.EffectsSnapshot)).Scenes[0].Document["root"]!["layers"]!.AsArray().Count!=3)
             throw new Exception("Effects UI edits not committed");
         var frozen=effectsView.FreezeExport();
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":44,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
+        model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":45,"start":[1,1],"source":{"solid":{"size":[640,360],"rgba":[0,255,0,255]}}}""")!.AsObject());
+        effectsView.LinkClip.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (!shellBody.IsVisible) throw new Exception("Composition insertion: " + status.Text);
+        var linked = document.Tracks(seq.Id).SelectMany(t => t.Blocks).Single(b => b.IsClip);
+        async Task CheckColor(EditorSession editor, ulong sequence, int channel, int seconds = 0)
+        {
+            var frame = await editor.RenderAsync(sequence, new(seconds,1), 640,360);
+            var rgb = frame.Pixels.Slice((180*640+320)*4,3).ToArray();
+            if (!(rgb[channel] > .4 && rgb[channel] > rgb[1-channel] + .2 && rgb[2] < .4))
+                throw new Exception("Linked composition mismatch " + string.Join(",",rgb));
+        }
+        await CheckColor(session,seq.Id,0);
+        await CheckColor(session,seq.Id,1,1);
+        if (!document.UsesScene(model.SceneKey) || linked.Name != "FX")
+            throw new Exception("Missing composition reference or label");
+        var linkTools = new Oak.Application.AutonomousTools(document,seq,false,true);
+        linkTools.Call("composition_link_clip",new(){["scene"]=0,["start"]=90});
+        await CheckColor(session,seq.Id,0,3);
+        linkTools.Call("undo",new());
+        if (document.Tracks(seq.Id).SelectMany(t => t.Blocks).Count(b => b.IsClip) != 1)
+            throw new Exception("Linked placement was not one undo step");
+        sequenceViewer.Seek(15);
+        if (!OpenClip(linked.Id) || !compositor.IsVisible) throw new Exception("Open linked composition: "+status.Text);
+        if (model.Frame != 15) throw new Exception("Wrong composition playhead: " + model.Frame);
+        model.Edit(ls => ls[^2]!["source"]!["solid"]!["rgba"] = new System.Text.Json.Nodes.JsonArray(0,255,0,255));
+        SelectPage("edit");
+        await CheckColor(session,seq.Id,1);
+        document.Undo();
+        await CheckColor(session,seq.Id,0);
+        document.Redo();
+        using (var reopened=EditorSession.RestoreOve(session.CaptureOve()))
+            await CheckColor(reopened,reopened.VideoSequences().Single().Id,1);
+        var linkedFile = Path.Combine(Path.GetTempPath(), $"oak-linked-{Guid.NewGuid():N}.mp4");
+        try
+        {
+            await session.ExportAsync(seq.Id, linkedFile, ExportPreset.H264, false);
+            using var decoder = new VideoDecoder(linkedFile);
+            using var decoded = decoder.DecodeRgbaFloat(new(0,1));
+            decoded.ReadPixels((pixels, stride) =>
+            {
+                var center = pixels.Slice(stride * (decoded.Height/2) + decoded.Width/2 * 4, 3);
+                if (!(center[1] > .4 && center[0] < .4 && center[2] < .4))
+                    throw new Exception("Linked composition missing in sequence export");
+            });
+        }
+        finally { File.Delete(linkedFile); }
+        Console.WriteLine("LIVE_COMPOSITION_OK");
+        SelectPage("effects");
         if(Environment.GetEnvironmentVariable("OAK_LINKED_MEDIA") is { } file)
         {
             document.Import(file);
@@ -222,6 +298,17 @@ internal sealed partial class Workspace
             if(!document.EffectsSnapshot.StartsWith("slots:") || Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot).ToJsonString().Contains(file))
                 throw new Exception("Expected path-free media references: "+model.Status);
         }
+        // Loading compacts the node arena. Compare footage identities by resolved
+        // path, including the non-contiguous handles left by undo above.
+        static string ResolvedSnapshot(EditorSession editor)
+        {
+            var data = Oak.Application.ProjectDocument.ReadEffects(editor.EffectsSnapshot());
+            var media = data["Media"]!.AsObject();
+            var files = editor.MediaItems();
+            foreach (var key in media.Select(pair => pair.Key).ToArray())
+                media[key] = files.Single(f => "oak:" + f.Id == media[key]!.GetValue<string>()).Path;
+            return data.ToJsonString();
+        }
         var folder=Directory.CreateTempSubdirectory("oak-fx-smoke-");
         try
         {
@@ -233,7 +320,11 @@ internal sealed partial class Workspace
             string uuid=EditorSession.CopyToLibrary(db,session.CaptureOve(),"Oak",()=>{});
             using var copy=await Oak.Application.LibrarySnapshot.CreateAsync(db);
             using var loaded=EditorSession.RestoreOve(copy.ReadProject(0));
-            if(loaded.EffectsSnapshot()!=document.EffectsSnapshot)throw new Exception("Library effects mismatch");
+            if (ResolvedSnapshot(loaded) != ResolvedSnapshot(session)) throw new Exception("Library effects mismatch");
+            var reloadedFrame = await loaded.RenderAsync(loaded.VideoSequences().Single().Id, new(0,1),640,360);
+            var liveFrame = await session.RenderAsync(seq.Id,new(0,1),640,360);
+            if (!reloadedFrame.Pixels.Span.SequenceEqual(liveFrame.Pixels.Span))
+                throw new Exception("Reopened linked footage differs from the live timeline");
             var stale=copy.Revision(0);
             loaded.SetEffectsSnapshot(before);
             loaded.CommitLibrary(db,stale,()=>{});
@@ -251,7 +342,7 @@ internal sealed partial class Workspace
         }
         finally {folder.Delete(true);}
         using var restored=EditorSession.RestoreOve(session.CaptureOve());
-        if(restored.EffectsSnapshot()!=document.EffectsSnapshot)throw new Exception("Snapshot mismatch");
+        if(ResolvedSnapshot(restored)!=ResolvedSnapshot(session))throw new Exception("Snapshot mismatch");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();
