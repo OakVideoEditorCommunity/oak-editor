@@ -1042,6 +1042,39 @@ internal sealed partial class Workspace
             mid[4]!.GetValue<double>()==0 || !FrameAtZero(model.Json).Any(b=>b!=0))
             throw new Exception("Ellipse subdivision");
         Console.WriteLine("MASK_VERTICES_OK");
+        model.MaskAction("remove");
+        effectsView.RectMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        effectsView.MaskFeather.Text = "32";
+        await Task.Delay(50);
+        effectsView.MaskApply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var featherFrame = FrameAtZero(model.Json);
+        int AlphaAt(int x) => featherFrame[(640*180+x)*4+3];
+        Console.WriteLine($"MASK_ALPHA {model.Feather} {model.Selected!["masks"]![0]!["feather"]} {AlphaAt(144)} {AlphaAt(160)} {AlphaAt(176)} {model.Status}");
+        if (model.Feather != "32" || AlphaAt(144) <= 0 || AlphaAt(144)>=AlphaAt(160) ||
+            AlphaAt(160)>=AlphaAt(176) || AlphaAt(176)>=255) throw new Exception("Rectangle feather");
+        Console.WriteLine("RECT_FEATHER_OK");
+        model.SetComposition("Vector feather",640,360,2,30,"New composition");
+        model.Add(LayerFactory.Shape(model.NextId,640,360));
+        effectsView.RectMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        await Task.Delay(60);
+        var hardEdge = FrameAtZero(model.Json);
+        var featherBar = effectsView.FeatherSlider;
+        featherBar.Value=16;
+        using (var mouse = new Pointer(721,PointerType.Mouse,true))
+            featherBar.RaiseEvent(new PointerReleasedEventArgs(featherBar,mouse,this,new Point(),2,
+                new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+        var softEdge = FrameAtZero(model.Json);
+        int edgePixel = (180*640+275)*4+3;
+        if (hardEdge[edgePixel]!=0 || softEdge[edgePixel] is 0 or 255 || model.FeatherRadius != 16)
+            throw new Exception($"Vector mask feather {hardEdge[edgePixel]} {softEdge[edgePixel]} {model.Feather}");
+        effectsView.MaskFeather.Text="24";
+        await Task.Delay(35);
+        SendKey(effectsView.MaskFeather,Key.Enter,KeyModifiers.None);
+        if (model.Selected!["masks"]![0]!["feather"]!.GetValue<double>()!=24 || featherBar.Value!=24)
+            throw new Exception("Mask feather Enter");
+        Console.WriteLine("VECTOR_FEATHER_OK");
         await Task.Delay(400);
         Console.WriteLine("EFFECTS_HOST_OK");
         Close();

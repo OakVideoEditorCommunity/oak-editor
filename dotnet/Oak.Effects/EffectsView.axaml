@@ -299,7 +299,7 @@
                   <Button Grid.Column="2" Content="{DynamicResource effects.apply}" Tag="parent" Click="Structure"/>
                 </Grid>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
-                  <Button Tag="rect" Click="Structure" HorizontalAlignment="Stretch">
+                  <Button x:Name="RectMask" Tag="rect" Click="Structure" HorizontalAlignment="Stretch">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <Path Classes="tool" Data="M1,3 H15 V13 H1 Z"/>
                       <TextBlock Text="{DynamicResource motion.rect}" VerticalAlignment="Center"/>
@@ -324,11 +324,16 @@
                     <Button Grid.Column="1" Content="{DynamicResource motion.toggle_path}" Tag="key" Click="Structure"/>
                     <Button Grid.Column="2" ToolTip.Tip="{DynamicResource effects.remove}" Content="×" Tag="remove" Click="Structure"/>
                   </Grid>
-                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                     <TextBlock Text="{DynamicResource effects.feather_px}" Classes="quiet" VerticalAlignment="Center"/>
-                    <TextBox Grid.Column="1" Text="{Binding Feather,Mode=TwoWay}"/>
-                    <CheckBox Grid.Column="2" Content="{DynamicResource effects.invert}" IsChecked="{Binding Inverted,Mode=TwoWay}"/>
-                    <Button Grid.Column="3" Content="{DynamicResource effects.apply}" Tag="apply" Click="Structure"/>
+                    <TextBox x:Name="MaskFeather" Grid.Column="1" Text="{Binding Feather,Mode=TwoWay}" KeyDown="FeatherKey"/>
+                    <Button x:Name="MaskApply" Grid.Column="2" Content="{DynamicResource effects.apply}" Tag="apply" Click="Structure"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <Slider x:Name="FeatherSlider" Minimum="0" Maximum="128" Value="{Binding FeatherRadius,Mode=OneWay}"
+                            TickFrequency="1" IsSnapToTickEnabled="True" Classes="effect-slider" Height="24"
+                            Loaded="SliderLoaded" KeyUp="SliderKey" ValueChanged="FeatherChanged"/>
+                    <CheckBox Grid.Column="1" Content="{DynamicResource effects.invert}" IsChecked="{Binding Inverted,Mode=TwoWay}"/>
                   </Grid>
                 </StackPanel>
                 <StackPanel Spacing="6" IsVisible="{Binding IsText}">

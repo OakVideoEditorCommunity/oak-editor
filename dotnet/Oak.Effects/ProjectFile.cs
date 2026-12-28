@@ -236,6 +236,16 @@ public sealed partial class Editor
         var l = ls[Index]!;
         var size = (l["source"] as JsonObject)?.First().Value?["size"];
         double x = (size?[0]?.GetValue<int>() ?? Width) / 4.0, y = (size?[1]?.GetValue<int>() ?? Height) / 4.0;
+        var bounds = new Avalonia.Rect(0,0,4*x,4*y);
+        if (IsVector)
+            bounds = PathCanvas.VectorInk(this,l["source"]!["vector"]!.AsObject(),bounds);
+        else if (IsText)
+        {
+            try { bounds = TextInk(); }
+            catch (InvalidDataException) { /* Fall back to layout bounds. */ }
+        }
+        x = bounds.Width/4;
+        y = bounds.Height/4;
         var masks = (l["masks"] ??= new JsonArray()).AsArray();
         double[] V(double a, double b) => [a, b, 0, 0, 0, 0];
         double a = x * 0.5522847498, b = y * 0.5522847498;
@@ -244,6 +254,11 @@ public sealed partial class Editor
             : ellipse
             ? [[2 * x, y, -a, 0, a, 0], [3 * x, 2 * y, 0, -b, 0, b], [2 * x, 3 * y, a, 0, -a, 0], [x, 2 * y, 0, b, 0, -b]]
             : [V(x, y), V(3 * x, y), V(3 * x, 3 * y), V(x, 3 * y)];
+        foreach (var vertex in vertices)
+        {
+            vertex[0] += bounds.Left;
+            vertex[1] += bounds.Top;
+        }
         masks.Add((JsonNode)LayerFactory.Object(LayerFactory.Fields(("keys", new[] { LayerFactory.Fields(("time", new[] { 0, 1 }), ("vertices", vertices)) }))));
     });
 }

@@ -473,6 +473,12 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     void CommitSlider(Slider? slider)
     {
+        if (slider != null && slider == FeatherSlider && vm.HasMask)
+        {
+            vm.Feather = slider.Value.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+            Change(() => vm.MaskAction("apply"));
+            return;
+        }
         if (slider?.Tag is not Channel channel || !channel.HasSlider || Math.Abs(slider.Value - channel.Initial) < 1e-7)
             return;
         channel.Value = slider.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);

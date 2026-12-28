@@ -126,6 +126,7 @@ public sealed partial class Editor
     public string[] MaskNames => Enumerable.Range(1, Selected?["masks"]?.AsArray().Count ?? 0).Select(i => $"{L.T("Mask")} {i}").ToArray();
     public bool HasMask => Selected?["masks"]?.AsArray().Count > 0;
     public string Feather { get; set; } = "0";
+    public double FeatherRadius => double.TryParse(Feather, CultureInfo.InvariantCulture, out var radius) ? radius : 0;
     public bool Inverted
     {
         get; set;
@@ -141,7 +142,7 @@ public sealed partial class Editor
             var mask = Selected!["masks"]![value]!;
             Feather = mask["feather"]?.ToString() ?? "0";
             Inverted = mask["invert"]?.GetValue<bool>() ?? false;
-            Notify(nameof(MaskIndex), nameof(Feather), nameof(Inverted));
+            Notify(nameof(MaskIndex), nameof(Feather), nameof(FeatherRadius), nameof(Inverted));
             TimelineChanged?.Invoke();
         }
     }
@@ -184,6 +185,19 @@ public sealed partial class Editor
 
 public sealed partial class EffectsView
 {
+    void FeatherChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is Slider { IsLoaded: true } slider && (slider.IsPointerOver || slider.IsKeyboardFocusWithin))
+            MaskFeather.Text = e.NewValue.ToString("0.##",CultureInfo.InvariantCulture);
+    }
+
+    void FeatherKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key != Avalonia.Input.Key.Enter) return;
+        e.Handled = true;
+        Change(() => vm.MaskAction("apply"));
+    }
+
     void Structure(object? sender, RoutedEventArgs e) => Change(() =>
     {
         switch (((Control)sender!).Tag?.ToString())
