@@ -37,6 +37,8 @@ internal sealed partial class Workspace
         if (pick != null)
         {
             var button = ActionButton(Local("预览点选", "Pick in viewer"), () => BeginPointPick(pick));
+            ToolTip.SetTip(button, Local("点击此按钮，再在序列预览中单击以设置 X 和 Y 坐标。按 Esc 取消。",
+                "Click here, then click the sequence viewer to set X and Y. Press Esc to cancel."));
             button.Tag = id+":pick";
             button.IsEnabled = !locked;
             button.Padding = new Thickness(6,3);

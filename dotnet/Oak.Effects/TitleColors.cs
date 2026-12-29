@@ -29,18 +29,14 @@ public sealed partial class EffectsView
                 { EyedropperEnabled=true };
             void Apply(RgbaColor color)
             {
-                if (!ReferenceEquals(vm.Selected?["effects"],stack)) return;
-                Change(() => vm.Edit(ls =>
-                {
-                    var channels = new JsonArray(color.R,color.G,color.B);
-                    if (data.Count==4) channels.Add((JsonNode)color.A);
-                    (ls[vm.Index]!["effects"]![row.Index]!["vectors"] ??= new JsonObject())[name]=channels;
-                }));
+                var channels = new JsonArray(color.R,color.G,color.B);
+                if (data.Count==4) channels.Add((JsonNode)color.A);
+                Change(() => vm.EditColor(row,name,channels));
             }
             picker.ColorCommitted += Apply;
             picker.EyedropperRequested += () => PickCompositionColor(sample =>
             {
-                if (sample is {} c) Apply(EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A));
+                if (sample is {} c) Apply(picker.Value = EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A));
             });
             panel.Children.Add(new StackPanel
             {

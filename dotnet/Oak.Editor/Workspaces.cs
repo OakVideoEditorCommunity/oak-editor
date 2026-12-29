@@ -1126,8 +1126,20 @@ internal sealed partial class Workspace
             model.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0).Value!="-250")
             throw new Exception("Ramp color commit");
         UpdateLayout();
+        var rampChannels = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(rampPopup.Child!).OfType<Slider>().ToArray();
+        foreach (int component in new[] { 1, 2, 1 })
+        {
+            var slider = rampChannels[component];
+            slider.Value += .125;
+            slider.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.Right });
+            UpdateLayout();
+            await Task.Delay(35);
+            if (!rampPopup.IsOpen || model.Selected!["effects"]![0]!["vectors"]!["color0_in"]![component]!.GetValue<double>() != slider.Value)
+                throw new Exception("Ramp picker lost a repeated adjustment");
+        }
+        rampPopup.IsOpen = false;
         var pickStart = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
-            .OfType<Button>().Single(b=>b.Tag is EffectInput { Key: "point0_in", CanPick: true } && b.Content is "⌖");
+            .OfType<Button>().Single(b=>b.Tag is EffectInput { Key: "point0_in", CanPick: true } && b.Content is "预览选点" or "Pick XY");
         pickStart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         UpdateLayout();
         if (!area.IsVisible) throw new Exception("No point picker");

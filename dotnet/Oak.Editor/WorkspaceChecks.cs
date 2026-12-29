@@ -1749,17 +1749,17 @@ internal sealed partial class Workspace
             hex.Text = "#00FF0080";
             await Task.Delay(35);
             SendKey(hex, Key.Enter, KeyModifiers.None);
-            if (changes != 1 || popup.IsOpen || wheel.Value != picker.Value || wheel.Value.G != 1)
+            if (changes != 1 || !popup.IsOpen || wheel.Value != picker.Value || wheel.Value.G != 1)
                 throw new Exception("Color picker did not update wheel");
+            popup.IsOpen = false;
             picker.Value = initial;
             Open();
             var channels = popup.Child!.GetVisualDescendants().OfType<Slider>().ToArray();
             for (int i = 0; i < 4; i++) channels[i].Value = .11111 * (i + 1);
             await Task.Delay(35);
             channels[3].RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.Left });
-            if (changes != 2 || popup.IsOpen || picker.Value.R != .11111 || picker.Value.A != .44444)
+            if (changes != 2 || !popup.IsOpen || picker.Value.R != .11111 || picker.Value.A != .44444)
                 throw new Exception("Color channel precision");
-            Open();
             hex.Text = "#FF0000";
             SendKey(hex, Key.Escape, KeyModifiers.None);
             if (changes != 2 || popup.IsOpen) throw new Exception("Color escape");

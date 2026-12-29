@@ -569,5 +569,6 @@
 "ramp.end": "渐变终点"
 "ramp.first": "起点颜色"
 "ramp.last": "终点颜色"
-"effects.pick_point": "在预览中点选坐标"
+"effects.pick_button": "预览选点"
+"effects.pick_point": "点击此按钮，再在合成预览中单击以设置 X 和 Y 坐标。按 Esc 取消。"
 "effects.singular": "图层变换不可逆，请检查缩放值"

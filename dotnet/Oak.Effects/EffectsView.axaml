@@ -9,7 +9,7 @@
       <Grid ColumnDefinitions="*,72,30,40" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet" TextTrimming="CharacterEllipsis"/>
-          <Button Grid.Column="1" Content="⌖" Padding="5,0" Tag="{Binding}" Click="PickCoordinates" IsVisible="{Binding CanPick}"
+          <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates" IsVisible="{Binding CanPick}"
                   IsEnabled="{Binding Editable}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
         </Grid>
         <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
@@ -459,7 +459,7 @@
                               <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
-                                <Button Grid.Column="1" Content="⌖" Padding="5,0" Tag="{Binding}" Click="PickCoordinates"
+                                <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates"
                                         IsVisible="{Binding CanPick}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
                               </Grid>
                               <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" KeyDown="EffectValueKey"/>

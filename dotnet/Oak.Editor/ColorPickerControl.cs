@@ -205,7 +205,7 @@ internal sealed class ParameterColorPicker : StackPanel
         }
         committed = draft;
         swatch.Color = committed;
-        popup.IsOpen = false;
+        hexDirty = false;
         ColorCommitted?.Invoke(committed);
     }
 
@@ -214,6 +214,7 @@ internal sealed class ParameterColorPicker : StackPanel
     {
         syncing = true;
         hexDirty = false;
+        hexError.IsVisible = false;
         try
         {
             SyncChannels();

@@ -270,7 +270,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             ParentName = l["parent"] is { } parent ? Layers.FirstOrDefault(n => n!["id"]!.ToString() == parent.ToString())?["name"]?.ToString() : null
         };
     }
-    private void Reload()
+    private void Reload(bool retainStack = false)
     {
         Marked.Clear();
         Version++;
@@ -280,23 +280,23 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         selection = Math.Clamp(selection, 0, Math.Max(0, Layers.Count - 1));
         frame = Math.Min(frame, Count - 1);
         Rows = Layers.Reverse().Select(Row).ToArray();
-        Fields();
+        Fields(retainStack);
         Notify(nameof(Rows), nameof(Selection), nameof(Dimensions),
             nameof(FrameInfo), nameof(Timecode), nameof(LayerCount), nameof(DocumentName), nameof(PlayIcon));
         TimelineChanged?.Invoke();
         Committed?.Invoke();
         RenderRequested?.Invoke();
     }
-    private void Fields()
+    private void Fields(bool retainStack = false)
     {
         LayerName = HasLayer ? Rows[selection].Name : "";
         Caption = IsText ? Selected!["source"]!["text"]!["text"]!.ToString() : "";
         SampleChannels();
         TextFields();
         StructureFields();
-        Stack = Selected?["effects"]?.AsArray().Select((e,i) => Describe(e!,i)).ToArray() ?? [];
-        Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption),
-               nameof(Stack));
+        if (!retainStack) Stack = Selected?["effects"]?.AsArray().Select((e,i) => Describe(e!,i)).ToArray() ?? [];
+        Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption));
+        if (!retainStack) Notify(nameof(Stack));
     }
     public string Json => Inside ? new JsonObject { ["version"] = 1, ["root"] = Root.DeepClone() }.ToJsonString() : doc.ToJsonString();
     public byte[] Bindings => JsonSerializer.SerializeToUtf8Bytes(files, EffectsJson.Default.DictionaryStringString);
@@ -360,7 +360,18 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(SceneIndex));
         Status = message;
     }
-    public void Edit(Action<JsonArray> change, int? select = null)
+    public void Edit(Action<JsonArray> change, int? select = null) => EditCore(change, select, null);
+
+    // Keep the current controls attached across color gestures. Other edits rebuild
+    // the stack, invalidating callbacks from older pickers and eyedropper sessions.
+    internal void EditColor(EffectRow row, string key, JsonArray channels)
+    {
+        if (row.Index >= Stack.Count || !ReferenceEquals(Stack[row.Index], row)) return;
+        EditCore(ls => (ls[Index]!["effects"]![row.Index]!["vectors"] ??= new JsonObject())[key] = channels,
+            null, () => row.Vectors[key] = channels.DeepClone());
+    }
+
+    private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor)
     {
         var next = doc.DeepClone().AsObject();
         change(Resolve(next)["layers"]!.AsArray());
@@ -369,7 +380,8 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         baselines.TryAdd(sceneIndex, previous);
         doc = next;
         selection = select ?? selection;
-        Reload();
+        refreshColor?.Invoke();
+        Reload(retainStack: refreshColor != null);
     }
     public int Index => Layers.Count - 1 - Selection;
     public ulong NextId => Layers.Select(l => l!["id"]!.GetValue<ulong>()).DefaultIfEmpty().Max() + 1;
