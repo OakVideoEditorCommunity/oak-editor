@@ -25,7 +25,7 @@ internal sealed class ParameterColorPicker : StackPanel
     private bool syncing, hexDirty;
 
     /// <summary>Connect swatch, numeric and hexadecimal input to one color draft.</summary>
-    internal ParameterColorPicker(RgbaColor color)
+    internal ParameterColorPicker(RgbaColor color, string? caption = null)
     {
         committed = draft = color;
         swatch.Color = committed;
@@ -35,7 +35,17 @@ internal sealed class ParameterColorPicker : StackPanel
         {
             Width = 44, Height = 30, Padding = new Thickness(2), Content = swatch
         };
-        string colorPickerName = Labels.Translate("parameter.color_picker_swatch",
+        if (caption != null)
+        {
+            SwatchButton.Width = double.NaN;
+            SwatchButton.Content = null;
+            SwatchButton.Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 5,
+                Children = { swatch, new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center } }
+            };
+        }
+        string colorPickerName = caption ?? Labels.Translate("parameter.color_picker_swatch",
             Labels.Chinese ? "颜色选择器" : "Color picker");
         AutomationProperties.SetName(SwatchButton, colorPickerName);
         ToolTip.SetTip(SwatchButton, colorPickerName);

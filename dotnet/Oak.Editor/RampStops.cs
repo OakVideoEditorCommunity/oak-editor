@@ -103,7 +103,7 @@ internal sealed class RampStops : StackPanel
         add.IsEnabled=stops.Count<Count+2;
         foreach (var stop in Ordered().Where(s=>s.Slot>=0))
         {
-            var picker=new ParameterColorPicker(stop.Color) { EyedropperEnabled=true };
+            var picker=new ParameterColorPicker(stop.Color,Labels.Translate("node.ramp.edit_color","Edit color")) { EyedropperEnabled=true };
             void Apply(RgbaColor color)
             {
                 if (!picker.IsEffectivelyVisible) return;

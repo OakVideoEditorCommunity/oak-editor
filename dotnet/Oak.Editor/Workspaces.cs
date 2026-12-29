@@ -1094,6 +1094,24 @@ internal sealed partial class Workspace
             FrameAtZero(model.Json).SequenceEqual(rampFrame)) throw new Exception("Stop move");
         stopEditor.RemoveStop(0);
         if (!FrameAtZero(model.Json).SequenceEqual(rampFrame)) throw new Exception("Stop removal");
+        foreach (double at in new[] {.05599,.16954,.40242}) stopEditor.Insert(at);
+        UpdateLayout();
+        var stopPickers = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(stopEditor)
+            .OfType<ParameterColorPicker>().ToArray();
+        if (stopPickers.Length != 3) throw new Exception("Missing stop color editors");
+        for (int slot=0;slot<3;slot++)
+        {
+            var control=stopPickers[slot];
+            control.SwatchButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var popup=control.Children.OfType<Avalonia.Controls.Primitives.Popup>().Single();
+            var input=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(popup.Child!).OfType<TextBox>().Single();
+            input.Text=new[] { "#FF0000FF","#00FF00FF","#0000FFFF" }[slot];
+            SendKey(input,Key.Enter,KeyModifiers.None);
+            if (!popup.IsOpen || model.Selected!["effects"]![0]!["vectors"]![$"stop{slot}_color_in"]![slot]!.GetValue<double>()!=1)
+                throw new Exception($"Stop color {slot}");
+            popup.IsOpen=false;
+        }
+        for(int slot=0;slot<3;slot++) stopEditor.RemoveStop(slot);
         Console.WriteLine("RAMP_STOPS_OK");
         var localRamp = EffectsView.NewEffect("Ramp",model);
         if (localRamp["params"]!["ramp_mode_in"]!.ToString() != "2" ||

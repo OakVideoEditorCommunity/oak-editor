@@ -105,7 +105,8 @@ internal sealed partial class Workspace
                 fields=fields.Where(f=>!RampStops.IsSlot(f.Id)).ToArray();
             }
             fields = fields.Where(f => mode.Value != "2" || f.Id != "color1_in")
-                .Select(f => f.Id == mode.Id ? f with { Options = Labels.RampOptions } : f).ToArray();
+                .Select(f => f.Id == mode.Id ? f with { Options = Labels.RampOptions } :
+                    f.Id=="ramp_curve_in" ? f with { Options=Labels.RampCurves } : f).ToArray();
         }
         var bands = ThreeWayColorIds.Select(id =>
             fields.FirstOrDefault(field => field.Id == id && field.Kind == ParameterKind.Color)).ToArray();

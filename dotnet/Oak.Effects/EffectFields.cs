@@ -62,7 +62,12 @@ public sealed partial class Editor
             }
             else
                 inputs.Add(new(index,key,scalars?[key]?.ToString() ?? field.Value)
-                    { Caption=label, CanPick=transform && key is "x" or "anchor_x", Options=key == "ramp_mode_in" && type == "org.olivevideoeditor.Olive.ramp" ? Labels.RampOptions : field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options });
+                    { Caption=label, CanPick=transform && key is "x" or "anchor_x", Options=(id,key) switch
+                        {
+                            ("ramp","ramp_mode_in") => Labels.RampOptions,
+                            ("ramp","ramp_curve_in") => Labels.RampCurves,
+                            _ => field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options
+                        } });
         }
         if (scalars != null)
             foreach (var (key,value) in scalars)

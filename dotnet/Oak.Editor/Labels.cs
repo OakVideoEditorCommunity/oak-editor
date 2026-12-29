@@ -21,6 +21,9 @@ internal static class Labels
     internal static string ParameterName(string typeId, string parameterId, string fallback) =>
         Oak.Application.EffectLabels.Parameter(Packs, typeId, parameterId, fallback);
 
+    internal static IReadOnlyList<string> RampCurves =>
+        [Translate("node.ramp.curve.auto","Auto"), Translate("node.ramp.curve.linear","Linear"), Translate("node.ramp.curve.smooth","Smooth"), Translate("node.ramp.curve.rgb","Perceptual RGB")];
+
     internal static IReadOnlyList<string> RampOptions =>
         [Translate("node.ramp.linear","Linear"), Translate("node.ramp.radial","Radial"), Translate("node.ramp.fade","Radial fade")];
 
