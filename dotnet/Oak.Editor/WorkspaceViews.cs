@@ -95,6 +95,9 @@ public sealed record PreferencesModel(string Title,string Accept,string Cancel,s
     : DialogModel(Title,Accept,Cancel)
 {
     private static string T(string key, string zh, string en) => Labels.Translate(key, Labels.Chinese ? zh : en);
+    public string ResolutionLabel => PreviewChoices.Label;
+    public string[] Resolutions => PreviewChoices.Options;
+    public int ResolutionIndex { get; set; }
     public string PreviewProxyLabel => T("preferences.proxy.enable", "使用代理媒体", "Use proxy media");
     public string ProxySizeLabel => T("proxydialog.resolution", "代理分辨率", "Proxy resolution");
     public string ProxyWidthLabel => T("proxydialog.width", "宽度", "Width");

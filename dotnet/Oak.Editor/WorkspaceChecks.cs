@@ -4658,8 +4658,46 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Exercise conversation, tool permissions and editing through the panel.</summary>
+    private async Task VerifyStartupSetup()
+    {
+        var before = preferences;
+        var pending = StartupSetup();
+        OwnedWindows.OfType<Oak.Views.StartupSetupView>().Single().Close();
+        await pending;
+        if (preferences != before || !preferences.NeedsSetup) throw new Exception("Closing saved setup");
+
+        foreach (bool openAi in new[] { false, true })
+        {
+            pending = StartupSetup();
+            await Task.Delay(80);
+            var dialog = OwnedWindows.OfType<Oak.Views.StartupSetupView>().Single();
+            dialog.UpdateLayout();
+            T Field<T>(string tag) where T : Control =>
+                dialog.GetVisualDescendants().OfType<T>().Single(c => Equals(c.Tag, tag));
+            var resolution = Field<ComboBox>("preview-resolution");
+            if (resolution.SelectedIndex != 1) throw new Exception("Preview default");
+            resolution.SelectedIndex = 2;
+            Field<CheckBox>("setup-proxy").IsChecked = false;
+            Field<CheckBox>("setup-generate").IsChecked = true;
+            Field<Button>(openAi ? "setup-configure-ai" : "setup-finish-preview")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (openAi)
+            {
+                await Task.Delay(100);
+                OwnedWindows.OfType<Oak.Views.AssistantSetupView>().Single().Close();
+            }
+            await pending.WaitAsync(TimeSpan.FromSeconds(2));
+            if (preferences.PreviewDivisor != 4 || preferences.UseProxyMedia || !preferences.AutoProxy || preferences.NeedsSetup)
+                throw new Exception("Setup choices lost");
+            await StartupSetup().WaitAsync(TimeSpan.FromSeconds(1));
+            ApplyPreviewDefaults(before);
+        }
+        Console.WriteLine("STARTUP_SETUP_OK");
+    }
+
     internal async Task VerifyAssistant()
     {
+        await VerifyStartupSetup();
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
         var fixture = new ChatFixture();
         assistantSetting = k => k == "OAK_AI_BASE_URL" ? "https://example.invalid/v1" : "fixture";

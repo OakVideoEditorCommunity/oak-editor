@@ -64,11 +64,17 @@ internal sealed partial class Workspace
     private void ApplyPreviewDefaults(EditorPreferences next)
     {
         bool changed = next.UseProxyMedia != preferences.UseProxyMedia;
+        bool resolutionChanged = next.PreviewDivisor != preferences.PreviewDivisor;
         bool cacheChanged = next.CacheRoot != preferences.CacheRoot;
         if (changed) EditorSession.UseProxyMedia(next.UseProxyMedia);
         preferences = App.Defaults = next;
         if (proxyPreview != null) proxyPreview.IsChecked = next.UseProxyMedia;
         if (document == null) return;
+        if (resolutionChanged)
+        {
+            sourceViewer.ResetResolution();
+            sequenceViewer.ResetResolution();
+        }
         if (!changed)
         {
             if (cacheChanged) ClearCache();

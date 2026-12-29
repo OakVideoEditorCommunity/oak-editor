@@ -13,15 +13,27 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     bool UseProxyMedia = true, string CacheRoot = "", int SnapshotSeconds = 600, decimal TransitionSeconds = 0.5m,
     bool UseDisplayProfile = true, string DisplayProfilePath = "",
     bool StartWithPostgres = false, string PostgresBookmark = "", string LibraryService = "", string LibraryUser = "",
-    string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = false)
+    string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = false,
+    int? PreviewDivisor = null, int SetupVersion = 0)
 {
+    public const int CurrentSetupVersion = 1;
+    public bool NeedsSetup => SetupVersion < CurrentSetupVersion;
+
+    public EditorPreferences CompleteSetup(int divisor, bool useProxy, bool generate, bool enableGenerated) => this with
+    {
+        PreviewDivisor = divisor, UseProxyMedia = useProxy, AutoProxy = generate,
+        EnableGenerated = enableGenerated, SetupVersion = Math.Max(SetupVersion, CurrentSetupVersion)
+    };
+
     /// <summary>Restore preferences with defaults for fields absent from older settings.</summary>
     public static EditorPreferences Read(string file)
     {
         bool updates = true;
+        int setupVersion = 0;
         try
         {
             var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            setupVersion = (int?)json["setupVersion"] ?? 0;
             updates = (bool?)json["checkUpdates"] ?? true;
             var settings = new EditorPreferences((string)json["language"]!, (int)json["width"]!, (int)json["height"]!,
                 (int)json["divider"]!, (int)json["crf"]!, (bool)json["audio"]!, (bool)json["enabled"]!, (bool)json["grid"]!,
@@ -32,18 +44,20 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
                 (string?)json["displayProfilePath"] ?? "", (bool?)json["startWithPostgres"] ?? false,
                 (string?)json["postgresBookmark"] ?? "", (string?)json["libraryService"] ?? "",
                 (string?)json["libraryUser"] ?? "", (string?)json["libraryDatabase"] ?? "",
-                (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? false);
+                (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? false,
+                (int?)json["previewDivisor"], setupVersion);
             settings.Validate();
             return settings;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
             or InvalidOperationException or ArgumentException or FormatException or OverflowException or NullReferenceException)
-        { return new(CheckUpdates: updates); }
+        { return new(CheckUpdates: updates, SetupVersion: setupVersion); }
     }
 
     /// <summary>Check persisted ranges before applying them to editor services.</summary>
     public void Validate()
     {
+        if (PreviewDivisor is not (null or 1 or 2 or 4)) throw new ArgumentException("Invalid preview resolution");
         if (SnapshotSeconds is < 0 or > 86400 || TransitionSeconds is < 0 or > 60)
             throw new ArgumentException("Invalid project time settings");
         if (PostgresBookmark != "") PostgresLibrary.ValidateBookmark(PostgresBookmark);
@@ -84,7 +98,8 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
             ["useDisplayProfile"] = UseDisplayProfile, ["displayProfilePath"] = DisplayProfilePath,
             ["startWithPostgres"] = StartWithPostgres, ["postgresBookmark"] = PostgresBookmark,
             ["libraryService"] = LibraryService, ["libraryUser"] = LibraryUser,
-            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService, ["autoProxy"] = AutoProxy
+            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService, ["autoProxy"] = AutoProxy,
+            ["previewDivisor"] = PreviewDivisor, ["setupVersion"] = SetupVersion
         };
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         string temp = file + "." + Guid.NewGuid().ToString("N");

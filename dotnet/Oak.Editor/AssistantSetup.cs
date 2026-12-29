@@ -35,7 +35,9 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Optional first-run setup: AI, image and video generation, then local speech.</summary>
-    private void ShowAssistantSetup()
+    private void ShowAssistantSetup() => _ = RunAssistantSetup();
+
+    private async Task RunAssistantSetup()
     {
         if (assistantCancel != null) return;
         var ai = AiPreferences();
@@ -209,6 +211,6 @@ internal sealed partial class Workspace
         finish.Click += (_, _) => Complete();
         skipSpeech.Click += (_, _) => Complete();
         dialog.Closed += (_, _) => ai.Cancel();
-        _ = dialog.ShowDialog(this);
+        await dialog.ShowDialog(this);
     }
 }

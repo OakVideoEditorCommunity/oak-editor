@@ -18,10 +18,19 @@ internal sealed partial class Viewer
         fpsMeter.Reset();
         var (w, h) = proxySize ?? (inputWidth, inputHeight);
         divisor = (proxySize.HasValue ? proxyChoice : originalChoice)
-            ?? PreviewSurface.DefaultDivisor(w, h, proxySize.HasValue);
+            ?? App.Defaults.PreviewDivisor ?? PreviewSurface.DefaultDivisor(w, h, proxySize.HasValue);
         (width, height) = PreviewSurface.Size(w, h, divisor);
         UpdatePlaneGeometry();
         ResetDiagnostics();
+    }
+
+    internal void ResetResolution()
+    {
+        originalChoice = proxyChoice = null;
+        if (document == null || !hasVideo) return;
+        DropRegion();
+        ConfigureRaster();
+        Redraw();
     }
 
     /// <summary>Change preview resolution without carrying old-size frames across the switch.</summary>

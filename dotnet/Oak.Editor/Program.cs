@@ -255,6 +255,9 @@ internal sealed class App : Avalonia.Application
             window.Opened += async (_, _) =>
             {
                 Stage($"open workspace language={Labels.Packs.Active} sdr={SdrPreview} proxy={Defaults.UseProxyMedia}");
+                if (Defaults.NeedsSetup && desktop.Args is not ["--library-stdin", "--new-project"])
+                    await window.StartupSetup();
+                if (!window.IsVisible) return;
                 await window.StartProject(desktop.Args);
                 Stage("workspace ready");
                 StartupMonitor.Ready();

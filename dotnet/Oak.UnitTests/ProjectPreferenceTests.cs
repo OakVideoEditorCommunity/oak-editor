@@ -4,6 +4,45 @@ using Xunit;
 
 public sealed class ProjectPreferenceTests
 {
+    [Fact]
+    public void SetupVersionIsIndependentOfLegacyAssistantAndSurvivesPreferenceEdits()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(root.FullName, "preferences.json");
+            File.WriteAllText(Path.Combine(root.FullName, "assistant-setup-v1"), "1");
+            Assert.True(EditorPreferences.Read(path).NeedsSetup);
+            new EditorPreferences(Language: "fr", AutoProxy: true).Save(path);
+            var old = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            old.Remove("setupVersion");
+            old.Remove("previewDivisor");
+            File.WriteAllText(path, old.ToJsonString());
+            var pending = EditorPreferences.Read(path);
+            Assert.True(pending.NeedsSetup);
+            Assert.Equal(0, pending.SetupVersion);
+            foreach (int divisor in new[] { 1, 2, 4 })
+            {
+                var completed = pending.CompleteSetup(divisor, true, false, true);
+                completed.Save(path);
+                var read = EditorPreferences.Read(path);
+                Assert.Equal(completed, read);
+                Assert.Equal("fr", read.Language);
+                Assert.False(read.AutoProxy);
+                Assert.True(read.UseProxyMedia);
+                Assert.False(read.NeedsSetup);
+                Assert.Equal(1, read.SetupVersion);
+                Assert.Equal(divisor, read.PreviewDivisor);
+                (read with { Grid = true }).Save(path);
+                Assert.False(EditorPreferences.Read(path).NeedsSetup);
+            }
+            Assert.Throws<ArgumentException>(() => pending.CompleteSetup(3, true, true, true).Save(path));
+            File.WriteAllText(path, """{"setupVersion":2}""");
+            Assert.False(EditorPreferences.Read(path).NeedsSetup);
+        }
+        finally { root.Delete(true); }
+    }
+
     /// <summary>Round transition timing in sequence frame units.</summary>
     [Theory]
     [InlineData(30, 1, 500, 8)]

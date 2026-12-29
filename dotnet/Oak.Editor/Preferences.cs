@@ -29,6 +29,7 @@ internal sealed partial class Workspace
             Audio = preferences.Audio,
             EnableGenerated = preferences.EnableGenerated,
             AutoProxy = preferences.AutoProxy,
+            ResolutionIndex = PreviewChoices.Index(preferences.PreviewDivisor),
             UseDisplayProfile = preferences.UseDisplayProfile,
             DisplayProfilePath = preferences.DisplayProfilePath,
             CacheRoot = preferences.CacheRoot,
@@ -135,7 +136,7 @@ internal sealed partial class Workspace
                     transition.Value ?? throw new ArgumentException(Labels.NoData),
                     model.UseDisplayProfile, model.DisplayProfilePath ?? "", backend.SelectedIndex == 1, bookmark.Text ?? "",
                     service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService,
-                    model.AutoProxy);
+                    model.AutoProxy, PreviewChoices.Divisor(model.ResolutionIndex), preferences.SetupVersion);
                 if (canMap && next.UseDisplayProfile && next.DisplayProfilePath.Length != 0 &&
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();

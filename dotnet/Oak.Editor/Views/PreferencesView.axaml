@@ -24,6 +24,9 @@
         </TabItem>
         <TabItem Header="{Binding Proxy}">
           <StackPanel Margin="12" Spacing="8">
+            <TextBlock Text="{Binding ResolutionLabel}"/>
+            <ComboBox AutomationProperties.Name="{Binding ResolutionLabel}" ItemsSource="{Binding Resolutions}"
+                      SelectedIndex="{Binding ResolutionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
             <CheckBox x:Name="PreviewProxy" IsChecked="{Binding UseProxyMedia, Mode=TwoWay}" Content="{Binding PreviewProxyLabel}"/>
             <StackPanel Spacing="5">
               <TextBlock Text="{Binding ProxySizeLabel}"/>
