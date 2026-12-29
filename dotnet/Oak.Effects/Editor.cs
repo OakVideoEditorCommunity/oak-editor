@@ -17,7 +17,11 @@ public record LayerRow(int Index, string Name, string Kind, IBrush Color, IBrush
     }
     public string Detail => ParentName == null ? Kind : $"{Kind}   ↳  {ParentName}";
 }
-public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs, JsonObject Vectors, IReadOnlyDictionary<string,string> Colors);
+public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs, JsonObject Vectors, IReadOnlyDictionary<string,string> Colors)
+{
+    internal List<RampStops.Stop>? Stops { get; init; }
+    internal int RampMode { get; init; }
+}
 public sealed class EffectInput(int effect, string key, string value, bool transform = false)
 {
     public int Effect { get; } = effect;
@@ -364,6 +368,21 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
 
     // Keep the current controls attached across color gestures. Other edits rebuild
     // the stack, invalidating callbacks from older pickers and eyedropper sessions.
+    internal void EditStop(EffectRow row, int slot, double at, Oak.Application.RgbaColor? color)
+    {
+        if (row.Index >= Stack.Count || !ReferenceEquals(Stack[row.Index],row)) return;
+        EditCore(ls =>
+        {
+            var fx=ls[Index]!["effects"]![row.Index]!;
+            string pos=RampStops.Position(slot), key=RampStops.ColorKey(slot);
+            var values=(fx["params"] ??= new JsonObject()).AsObject();
+            var vectors=(fx["vectors"] ??= new JsonObject()).AsObject();
+            if (at<0) { values.Remove(pos); vectors.Remove(key); return; }
+            values[pos]=at;
+            if (color is {} c) vectors[key]=new JsonArray(c.R,c.G,c.B,c.A);
+        },null,()=>{});
+    }
+
     internal void EditColor(EffectRow row, string key, JsonArray channels)
     {
         if (row.Index >= Stack.Count || !ReferenceEquals(Stack[row.Index], row)) return;

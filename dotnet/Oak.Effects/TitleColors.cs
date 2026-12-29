@@ -21,6 +21,16 @@ public sealed partial class EffectsView
         panel.Children.Clear();
         if (panel.DataContext is not EffectRow row || vm.Selected?["effects"] is not JsonArray stack ||
             row.Index >= stack.Count) return;
+        RampStops? stops=null;
+        if (row.Stops is {} dataStops)
+        {
+            stops=new RampStops(dataStops,row.RampMode,
+                (slot,at,color)=>Change(()=>vm.EditStop(row,slot,at,color)),
+                (picker,apply)=>PickCompositionColor(sample=>{
+                    if (sample is {} c) apply(picker.Value=EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A));
+                }));
+            panel.Children.Add(stops);
+        }
         foreach (var (name,label) in row.Colors)
         {
             if (row.Vectors[name] is not JsonArray data) continue;
@@ -32,6 +42,7 @@ public sealed partial class EffectsView
                 var channels = new JsonArray(color.R,color.G,color.B);
                 if (data.Count==4) channels.Add((JsonNode)color.A);
                 Change(() => vm.EditColor(row,name,channels));
+                stops?.Endpoint(name=="color0_in" ? -1 : -2,color);
             }
             picker.ColorCommitted += Apply;
             picker.EyedropperRequested += () => PickCompositionColor(sample =>

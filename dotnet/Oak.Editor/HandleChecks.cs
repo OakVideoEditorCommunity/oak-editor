@@ -182,6 +182,12 @@ internal sealed partial class Workspace
                 selected!.Value.Width*(key=="point0_in" ? -.5 : .5))
                 throw new Exception("Initial ramp span "+string.Join(",",coord));
         }
+        RampStops RampPanel() => effectStack.GetVisualDescendants().OfType<RampStops>().Single();
+        RampPanel().Insert(.25);
+        RampPanel().MoveStop(0,.375);
+        if (document.Parameters(graph!,selectedEffect!.Value).Single(f=>f.Id=="stop0_pos_in").Value!="0.375")
+            throw new Exception("Clip ramp stop "+status.Text);
+        RampPanel().RemoveStop(0);
         Console.WriteLine("BUILTIN_HANDLES_OK");
     }
 }

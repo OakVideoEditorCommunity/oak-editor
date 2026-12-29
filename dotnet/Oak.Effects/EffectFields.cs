@@ -52,6 +52,7 @@ public sealed partial class Editor
             string key = field.Id;
             if (field.Element >= 0 || field.Kind is ParameterKind.Text or ParameterKind.Rational or ParameterKind.Button ||
                 !known.Add(key)) continue;
+            if (id=="ramp" && RampStops.IsSlot(key)) continue;
             string label = Label(key,field.Label);
             if (field.Kind is ParameterKind.Vector2 or ParameterKind.Vector3 or ParameterKind.Vector4 or ParameterKind.Color)
             {
@@ -68,7 +69,7 @@ public sealed partial class Editor
                 if (!known.Contains(key)) inputs.Add(new(index,key,value!.ToString(),transform));
         foreach (var (key,node) in vectors)
         {
-            if (node is not JsonArray data) continue;
+            if (node is not JsonArray data || (id=="ramp" && RampStops.IsSlot(key))) continue;
             if (colors.ContainsKey(key) || (!known.Contains(key) && EffectsView.IsColorVector(key,data)))
             {
                 colors.TryAdd(key,key=="color_key" ? L.T("Key color") : key);
@@ -83,8 +84,22 @@ public sealed partial class Editor
                     Component=axis, Vector=data
                 });
         }
+        List<RampStops.Stop>? stops=null;
+        if (id=="ramp" && known.Contains(RampStops.Position(0)))
+        {
+            Oak.Application.RgbaColor Read(string key)
+            {
+                if (vectors[key] is not JsonArray a) return new(1,1,1,1);
+                double Channel(int n)=>double.Parse(a[n]!.ToString(),CultureInfo.InvariantCulture);
+                return new(Channel(0),Channel(1),Channel(2),Channel(3));
+            }
+            stops=[new(-1,0,Read("color0_in")),new(-2,1,Read("color1_in"))];
+            for (int i=0;i<RampStops.Count;i++)
+                if (double.TryParse(scalars?[RampStops.Position(i)]?.ToString(),NumberStyles.Float,CultureInfo.InvariantCulture,out double at) && at>0 && at<1)
+                    stops.Add(new(i,at,Read(RampStops.ColorKey(i))));
+        }
         if (mode == "2") colors.Remove("color1_in");
         return new(index,EffectName(Effects.FirstOrDefault(name=>name.Equals(id,StringComparison.OrdinalIgnoreCase)) ?? id),
-            effect["enabled"]?.GetValue<bool>() ?? true,inputs.ToArray(),vectors,colors);
+            effect["enabled"]?.GetValue<bool>() ?? true,inputs.ToArray(),vectors,colors) { Stops=stops, RampMode=mode=="2" ? 2 : mode=="1" ? 1 : 0 };
     }
 }

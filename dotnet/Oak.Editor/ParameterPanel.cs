@@ -74,8 +74,36 @@ internal sealed partial class Workspace
                 titleMotion = (node.Id, fields[index]);
             }
         }
+        RampStops? rampStops=null;
         if (node.Type == "org.olivevideoeditor.Olive.ramp" && fields.FirstOrDefault(f => f.Id == "ramp_mode_in") is {} mode)
         {
+            if (fields.Any(f=>f.Id==RampStops.Position(0)))
+            {
+                var slots=fields.Where(f=>f.Element<0).ToDictionary(f=>f.Id);
+                RgbaColor Read(string key)=>ColorValue(slots[key].Value,new(1,1,1,1));
+                List<RampStops.Stop> stops=[new(-1,0,Read("color0_in")),new(-2,1,Read("color1_in"))];
+                for (int i=0;i<RampStops.Count;i++)
+                    if (double.TryParse(slots[RampStops.Position(i)].Value,NumberStyles.Float,CultureInfo.InvariantCulture,out double at) && at>0 && at<1)
+                        stops.Add(new(i,at,Read(RampStops.ColorKey(i))));
+                void Save(int slot,double at,RgbaColor? color)
+                {
+                    Try(()=>Change(()=>{
+                        if (color is {} c)
+                            document.SetParameter(view,node.Id,slots[RampStops.ColorKey(slot)],InspectorColorMath.FormatColor(c));
+                        string pos=RampStops.Position(slot);
+                        if (at<0 || slots[pos].Value!=at.ToString("R",CultureInfo.InvariantCulture))
+                            document.SetParameter(color.HasValue ? document.Graph(view.Sequence,view.Clip) : view,node.Id,slots[pos],at.ToString("R",CultureInfo.InvariantCulture));
+                    },scope:RefreshScope.VideoEffect));
+                }
+                rampStops=new RampStops(stops,int.Parse(mode.Value,CultureInfo.InvariantCulture),Save,
+                    (picker,apply)=>Try(()=>{
+                        var before=picker.Value;
+                        BeginEyedropper(()=>picker.IsEffectivelyEnabled,c=>picker.Value=c,
+                            ok=>{ if (ok) apply(picker.Value); else picker.Value=before; });
+                    })) { IsEnabled=!view.Locked };
+                group.Children.Add(rampStops);
+                fields=fields.Where(f=>!RampStops.IsSlot(f.Id)).ToArray();
+            }
             fields = fields.Where(f => mode.Value != "2" || f.Id != "color1_in")
                 .Select(f => f.Id == mode.Id ? f with { Options = Labels.RampOptions } : f).ToArray();
         }

@@ -1084,6 +1084,17 @@ internal sealed partial class Workspace
                 .OfType<ParameterColorPicker>().Count(p=>p.IsEffectivelyVisible)<2)
             throw new Exception($"Ramp defaults {ramp.Colors.Count} {ramp.Inputs.Length}");
         var rampFrame = FrameAtZero(model.Json);
+        var stopEditor = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+            .OfType<RampStops>().Single(c=>c.IsEffectivelyVisible);
+        stopEditor.Insert(.4);
+        stopEditor.MoveStop(0,.55);
+        var stopEffect=model.Selected!["effects"]![0]!;
+        if (stopEffect["params"]!["stop0_pos_in"]!.GetValue<double>()!=.55 ||
+            stopEffect["vectors"]!["stop0_color_in"]![0]!.GetValue<double>()!=.4 ||
+            FrameAtZero(model.Json).SequenceEqual(rampFrame)) throw new Exception("Stop move");
+        stopEditor.RemoveStop(0);
+        if (!FrameAtZero(model.Json).SequenceEqual(rampFrame)) throw new Exception("Stop removal");
+        Console.WriteLine("RAMP_STOPS_OK");
         var localRamp = EffectsView.NewEffect("Ramp",model);
         if (localRamp["params"]!["ramp_mode_in"]!.ToString() != "2" ||
             ramp.Inputs.Single(i=>i.Key=="ramp_mode_in").Options.Count != 3) throw new Exception("Ramp mode");
