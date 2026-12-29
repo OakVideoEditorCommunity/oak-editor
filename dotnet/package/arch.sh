@@ -6,7 +6,7 @@ base=$(realpath "$(dirname "$0")")
 editor=$(realpath "${1:-$base/../Oak.Editor}")
 aot="$editor/artifacts/aot"
 out=$(realpath -m "${2:-$base/../artifacts/arch}")
-version=${3:-0.6.2}
+version=${3:-0.6.3}
 [[ $version =~ ^[0-9][A-Za-z0-9._]*$ ]]
 avalonia=$(realpath "${AVALONIA_LICENSE:?Specify licence.md from the pinned Avalonia checkout}")
 cd "$base"
