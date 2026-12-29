@@ -1213,6 +1213,30 @@ internal sealed partial class Workspace
             reopened.Batch("remove");
             if (reopened.KeysOf("fx:0:point0_in[0]")?.Count!=1) throw new Exception("Effect key deletion");
         }
+        using (var rampKeys = new Editor())
+        {
+            rampKeys.Restore(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(model.SerializeProject())),null,false);
+            rampKeys.Frame=50;
+            rampKeys.KeyAtCursor(false,0);
+            rampKeys.Frame=30;
+            rampKeys.KeyAtCursor(false,0);
+            var selectedKeys=rampKeys.Marked.ToArray();
+            var originalColor=Editor.Scalar(rampKeys.Stack.Single().Vectors["color0_in"]![0]);
+            foreach (double red in new[] {.35,.65})
+                rampKeys.EditColor(rampKeys.Stack.Single(),"color0_in",new System.Text.Json.Nodes.JsonArray(red,0d,0d,1d));
+            var coord=rampKeys.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0);
+            coord.Value="17";
+            rampKeys.SetInput(coord);
+            if (selectedKeys.Length!=1 || !rampKeys.Marked.SetEquals(selectedKeys) ||
+                rampKeys.KeysOf("fx:0:color0_in[0]")?.Count!=3 || rampKeys.KeysOf("fx:0:point0_in[0]")?.Count!=3)
+                throw new Exception("Selected key lost while editing ramp "+rampKeys.Status);
+            foreach (int frame in new[]{0,50,30})
+            {
+                rampKeys.Frame=frame;
+                double red=Editor.Scalar(rampKeys.Stack.Single().Vectors["color0_in"]![0]);
+                if (Math.Abs(red-(frame==30 ? .65 : originalColor))>.001) throw new Exception("Ramp key changed neighbouring frames");
+            }
+        }
         Console.WriteLine("EFFECT_ANIMATION_OK");
         var localRamp = EffectsView.NewEffect("Ramp",model);
         if (localRamp["params"]!["ramp_mode_in"]!.ToString() != "2" ||
@@ -1290,6 +1314,29 @@ internal sealed partial class Workspace
         if (area.IsVisible || Math.Abs(picked[0]!.GetValue<double>()+160)>.01 || Math.Abs(picked[1]!.GetValue<double>()-45)>.01)
             throw new Exception($"Effect coordinate pick {picked} {model.Status}");
         Console.WriteLine("EFFECT_PICK_OK");
+        model.Frame=30;
+        model.KeyAtCursor(false,0);
+        effectsPanels[2].Select(1);
+        UpdateLayout();
+        effectsPanels[2].Select(0);
+        UpdateLayout();
+        var activePicker=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsView.InspectorPane)
+            .OfType<ParameterColorPicker>().First(p=>p.IsEffectivelyVisible && p.DataContext is EffectRow && p.Value.R==1 && p.Value.G<1);
+        activePicker.SwatchButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var activePopup=activePicker.Children.OfType<Avalonia.Controls.Primitives.Popup>().Single();
+        var activeHex=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(activePopup.Child!).OfType<TextBox>().Single();
+        foreach (var hexValue in new[] {"#00FF00FF","#0000FFFF"})
+        {
+            activeHex.Text=hexValue;
+            SendKey(activeHex,Key.Enter,KeyModifiers.None);
+            UpdateLayout();
+            if (!activePopup.IsOpen || model.Marked.Count!=1 || model.KeysOf("fx:0:color0_in[0]")?.Count!=2)
+                throw new Exception($"Gradient selection lost after panel switch {activePopup.IsOpen} marks={model.Marked.Count} keys={model.KeysOf("fx:0:color0_in[0]")?.Count} {model.Status}");
+        }
+        activePopup.IsOpen=false;
+        model.Frame=0;
+        if (Editor.Scalar(model.Stack.Single().Vectors["color0_in"]![0])!=1) throw new Exception("Gradient start overwritten");
+        Console.WriteLine("RAMP_SELECTION_OK");
         effectsView.RectMask.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         UpdateLayout();
         pathEditor.Refresh();

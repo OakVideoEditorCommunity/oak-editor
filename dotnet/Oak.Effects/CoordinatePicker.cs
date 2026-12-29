@@ -39,7 +39,7 @@ public sealed partial class EffectsView
                 int w = size?[0]?.GetValue<int>() ?? vm.Width, h = size?[1]?.GetValue<int>() ?? vm.Height;
                 var center = EffectHandles.CenterOffset(input.Key,w,h);
                 double x = local.X-w/2d+center.X, y = local.Y-h/2d+center.Y;
-                vm.Edit(ls =>
+                vm.EditParameters(ls =>
                 {
                     var fx = ls[vm.Index]!["effects"]![input.Effect]!;
                     if (input.Vector != null)

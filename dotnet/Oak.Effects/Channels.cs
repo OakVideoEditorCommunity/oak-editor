@@ -139,12 +139,17 @@ public sealed partial class Editor
             Playing = false;
         var spec = channel.Spec;
         ChannelIndex = Array.IndexOf(AllSpecs, spec);
+        if (toggle && AtKey(spec.Id)==null)
+        {
+            KeyAtCursor(false,channelIndex);
+            return;
+        }
         var existing = Track(spec.Id);
         var match = AtKey(spec.Id);
         int at = match == null ? -1 : existing!.IndexOf(match);
         double value = double.Parse(channel.Value, NumberStyles.Float, CultureInfo.InvariantCulture) / spec.Factor;
         ValidateValue(spec.Id, value);
-        Edit(ls =>
+        EditParameters(ls =>
         {
             var curves = Curves(ls[Index]!,spec.Id);
             var keys = Curve(ls[Index]!,spec.Id);

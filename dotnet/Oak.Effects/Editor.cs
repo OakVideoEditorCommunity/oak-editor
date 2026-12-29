@@ -24,6 +24,7 @@ public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inpu
 }
 public sealed class EffectInput(int effect, string key, string value, bool transform = false)
 {
+    internal double InitialValue { get; } = double.TryParse(value,CultureInfo.InvariantCulture,out var initial) ? initial : 0;
     public int Effect { get; } = effect;
     public string Key { get; } = key;
     public string? Caption { get; init; }
@@ -275,9 +276,10 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             ParentName = l["parent"] is { } parent ? Layers.FirstOrDefault(n => n!["id"]!.ToString() == parent.ToString())?["name"]?.ToString() : null
         };
     }
-    private void Reload(bool retainStack = false)
+    private void Reload(bool retainStack = false, bool retainKeys = false)
     {
-        Marked.Clear();
+        if (!retainKeys) Marked.Clear();
+        else Marked.RemoveWhere(m => Track(m.Id)?.Any(k=>Seconds(k!["time"]!)==m.Time)!=true);
         Version++;
         UpdateDirty();
         playing = false;
@@ -389,8 +391,9 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
                 }
                 return;
             }
-            if (color==null || values[pos]==null) WriteFx(fx,pos,at);
-            if (color is {} c) WriteFxVector(fx,key,new JsonArray(c.R,c.G,c.B,c.A));
+            bool adding=values[pos]==null;
+            if (color==null || adding) WriteFx(fx,pos,at,autoKey:!adding);
+            if (color is {} c) WriteFxVector(fx,key,new JsonArray(c.R,c.G,c.B,c.A),autoKey:!adding);
         },null,()=>{});
     }
 
@@ -401,7 +404,9 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             null, () => row.Vectors[key] = channels.DeepClone());
     }
 
-    private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor)
+    internal void EditParameters(Action<JsonArray> change) => EditCore(change,null,null,true);
+
+    private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor, bool retainKeys=false)
     {
         var next = doc.DeepClone().AsObject();
         change(Resolve(next)["layers"]!.AsArray());
@@ -411,7 +416,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         doc = next;
         selection = select ?? selection;
         refreshColor?.Invoke();
-        Reload(retainStack: refreshColor != null);
+        Reload(retainStack: refreshColor != null, retainKeys: retainKeys || refreshColor != null);
     }
     public int Index => Layers.Count - 1 - Selection;
     public ulong NextId => Layers.Select(l => l!["id"]!.GetValue<ulong>()).DefaultIfEmpty().Max() + 1;
@@ -428,7 +433,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         double value = double.Parse(input.Value, CultureInfo.InvariantCulture);
         if (!double.IsFinite(value))
             throw new InvalidDataException("A finite value is required");
-        Edit(ls =>
+        EditParameters(ls =>
         {
             var effect = ls[Index]!["effects"]![input.Effect]!;
             WriteFx(effect,input.Key,value,input.Component,input.Vector,hold:input.Choice);

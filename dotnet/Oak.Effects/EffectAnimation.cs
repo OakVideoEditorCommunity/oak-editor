@@ -94,12 +94,36 @@ public sealed partial class Editor
     }
 
     internal void WriteFx(JsonNode fx,string key,double value,int axis=-1,JsonArray? defaults=null,
-        bool toggle=false,bool hold=false)
+        bool toggle=false,bool hold=false,bool autoKey=true)
     {
         if (!double.IsFinite(value)) throw new InvalidDataException("Non-finite effect value");
         string lane=Lane(key,axis);
         var keys=fx["curves"]?[lane] as JsonArray;
-        bool animate=toggle || keys?.Count>0;
+        // A selected key at the playhead also provides a time for a previously
+        // static effect parameter. Do not key a stale selection after scrubbing.
+        var row=Rows[Selection];
+        bool Here(double local) => Math.Round((local+row.Start)*Fps)==Frame;
+        if (autoKey && !toggle && !(keys?.Count>0) && Marked.Any(m=>Here(m.Time)))
+        {
+            int index=fx.Parent!.AsArray().IndexOf(fx);
+            var original=axis<0 ? fx["params"]?[key] : Stack[index].Vectors[key]?[axis] ?? fx["vectors"]?[key]?[axis];
+            if (original==null && axis<0 && Stack[index].Inputs.FirstOrDefault(i=>i.Key==key) is {} input)
+                original=JsonValue.Create(input.InitialValue);
+            if (original!=null)
+            {
+                double prior=Scalar(original);
+                var curves=(fx["curves"] ??= new JsonObject()).AsObject();
+                keys=(curves[lane]=new JsonArray()).AsArray();
+                // Preserve the original value at adjacent layer keys. At the
+                // first edit later in a layer, also protect its starting value.
+                var times=row.Keys.Select(t=>t-row.Start).Append(0d).Where(t=>!Here(t)).ToArray();
+                void Anchor(double time) => Put(keys,new JsonObject { ["time"]=Stamp(time),
+                    ["value"]=prior, ["mode"]=hold?"hold":"linear" },true);
+                if (times.Where(t=>t<LocalTime).Cast<double?>().Max() is double before) Anchor(before);
+                if (times.Where(t=>t>LocalTime).Cast<double?>().Min() is double after) Anchor(after);
+            }
+        }
+        bool animate=toggle || keys!=null;
         if (axis<0)
         {
             var p=fx["params"] ??= new JsonObject();
@@ -124,33 +148,43 @@ public sealed partial class Editor
                 if (keys.Count==0)
                 {
                     tracks.Remove(lane);
-                    WriteFx(fx,key,value,axis,defaults);
+                    WriteFx(fx,key,value,axis,defaults,autoKey:false);
                 }
             }
         }
         else Put(keys,new JsonObject { ["time"]=Stamp(LocalTime),["value"]=value,["mode"]=hold?"hold":"linear" },true);
     }
 
-    internal void WriteFxVector(JsonNode fx,string key,JsonArray vector)
+    internal void WriteFxVector(JsonNode fx,string key,JsonArray vector,bool autoKey=true)
     {
-        for(int i=0;i<vector.Count;i++) WriteFx(fx,key,Scalar(vector[i]),i,vector);
+        for(int i=0;i<vector.Count;i++) WriteFx(fx,key,Scalar(vector[i]),i,vector,autoKey:autoKey);
     }
 
     internal void ToggleEffect(int index,string key,double value,int axis=-1,JsonArray? vector=null,bool hold=false)
     {
-        Edit(ls=>WriteFx(ls[Index]!["effects"]![index]!,key,value,axis,vector,true,hold));
-        ChannelIndex=Array.FindIndex(AllSpecs,s=>s.Id==Fx(index,Lane(key,axis)));
+        EditParameters(ls=>WriteFx(ls[Index]!["effects"]![index]!,key,value,axis,vector,true,hold));
+        SelectEffectKey(index,key,axis);
     }
 
     internal void ToggleColor(int index,string key,JsonArray vector)
     {
         bool remove=Enumerable.Range(0,vector.Count).All(i=>EffectIcon(index,key,i)=="◆");
-        Edit(ls=>{
+        EditParameters(ls=>{
             for(int i=0;i<vector.Count;i++)
                 if (remove || EffectIcon(index,key,i)!="◆")
                     WriteFx(ls[Index]!["effects"]![index]!,key,Scalar(vector[i]),i,vector,true);
         });
-        ChannelIndex=Array.FindIndex(AllSpecs,s=>s.Id==Fx(index,Lane(key,0)));
+        SelectEffectKey(index,key,0,vector.Count);
+    }
+
+    void SelectEffectKey(int index,string key,int axis,int count=1)
+    {
+        var id=Fx(index,Lane(key,axis));
+        if (AtKey(id) is not {} current) return;
+        ChannelIndex=Array.FindIndex(AllSpecs,s=>s.Id==id);
+        Marked.Clear();
+        for (int i=0;i<count;i++) Marked.Add((Fx(index,Lane(key,axis+i)),Seconds(current["time"]!)));
+        TimelineChanged?.Invoke();
     }
 }
 
@@ -167,6 +201,13 @@ public sealed partial class EffectsView
     {
         var b=new Button {Content=vm.EffectIcon(index,key,color?0:-1),Padding=new Avalonia.Thickness(4,0)};
         ToolTip.SetTip(b,L.T("Toggle keyframe"));
+        void Refresh(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName==nameof(Editor.SelectedChannel) && index<vm.Stack.Count)
+                b.Content=vm.EffectIcon(index,key,color?0:-1);
+        }
+        b.AttachedToVisualTree+=(_,_)=>vm.PropertyChanged+=Refresh;
+        b.DetachedFromVisualTree+=(_,_)=>vm.PropertyChanged-=Refresh;
         b.Click+=(_,_)=>Change(toggle);
         return b;
     }
