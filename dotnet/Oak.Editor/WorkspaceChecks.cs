@@ -1837,6 +1837,8 @@ internal sealed partial class Workspace
 
     private async Task VerifyProjectSwitch(string path)
     {
+        if (proxyCancel != null)
+            throw new Exception($"Project switch fixture still encoding {pendingProxies.Count} proxies");
         FileAction(Operation.Save, path);
         string saved = title.Text!;
         title.Text = "Unsaved";
@@ -1851,7 +1853,8 @@ internal sealed partial class Workspace
             if (switching) throw new Exception("Revert did not finish");
         }
         SwitchProject(false);
-        var closing = OwnedWindows.Single(w => w.Title == Local("关闭项目", "Close project"));
+        var closing = OwnedWindows.SingleOrDefault(w => w.Title == Local("关闭项目", "Close project"))
+            ?? throw new Exception($"Missing close prompt: switching={switching} picking={picking} proxy={proxyCancel != null} dirty={document.Dirty} status={status.Text}");
         closing.Close(false);
         for (int i = 0; switching && i < 100; i++) await Task.Delay(20);
         if (switching || windowClosed || !document.Dirty) throw new Exception("Dirty close cancellation");
@@ -2713,10 +2716,21 @@ internal sealed partial class Workspace
         timeline.Thumbnails.Refresh();
         for (int i = 0; i < 120 && timeline.Thumbnails.Drawn != 2; i++) await Task.Delay(25);
         if (timeline.Thumbnails.Drawn != 2) throw new Exception("Missing restored thumbnail");
-        preferences = new EditorPreferences(Width: 640, Height: 360);
+        // Resize only. Recreating production defaults re-enables auto-proxy
+        // for the later silent angle, racing the project close prompt.
+        preferences = preferences with { Width = 640, Height = 360 };
         var proxy = proxyButtons[item.Id];
         if (!proxy.IsEnabled || !Equals(proxy.Content, Labels.GenerateProxy)) throw new Exception("Missing proxy");
         Click(proxy);
+        if (proxyCancel != null)
+        {
+            // The active encoder owns this session until it drains. Verify
+            // that closing is declined, then test the ordinary close below.
+            SwitchProject(false);
+            if (switching || windowClosed || status.Text != Labels.CancelProxy)
+                throw new Exception("Project close was not guarded during proxy encoding");
+            Console.WriteLine("PROXY_SWITCH_GUARD_OK");
+        }
         for (int i = 0; i < 400 && proxyCancel != null; i++) await Task.Delay(25);
         if (!Equals(proxy.Content, Labels.DisableProxy) || !document.Proxy(item.Id).Enabled)
             throw new Exception($"Proxy generation {status.Text}");
