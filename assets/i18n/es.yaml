@@ -2437,3 +2437,4 @@
 "setup.later": "Finalizar sin configurar la IA"
 "setup.preview": "Una resolución menor mejora la reproducción sin afectar a la calidad de exportación."
 "setup.proxy": "Los proxies ocupan espacio adicional. Puedes cambiar estas opciones en Preferencias."
+"manager.plugin_worker_crash": "El proceso de biblioteca OpenFX se cerró inesperadamente. Comprueba los complementos y actualiza la biblioteca antes de reintentar."

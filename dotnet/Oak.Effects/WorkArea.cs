@@ -14,6 +14,13 @@ public sealed partial class Editor
             foreach (var t in markers)
                 yield return Seconds(t!);
     }
+    internal void ResizeWorkArea(int start, int end)
+    {
+        if (start < 0 || end > Count || end <= start) throw new ArgumentOutOfRangeException();
+        if (start == LoopStart && end == LoopEnd) return;
+        Edit(ls => ls.Parent!.AsObject()["work_area"] = new JsonArray(Stamp(start / Fps), Stamp(end / Fps)));
+    }
+
     internal void SetRange(string command)
     {
         Edit(ls =>

@@ -2437,3 +2437,4 @@
 "setup.later": "完成，稍后配置 AI"
 "setup.preview": "降低预览分辨率可以让播放更流畅，不影响导出画质。"
 "setup.proxy": "代理文件会占用额外磁盘空间。你可以随时在偏好设置中更改这些选项。"
+"manager.plugin_worker_crash": "启用 OpenFX 的项目库进程异常退出。请检查插件，刷新项目库后再试。"

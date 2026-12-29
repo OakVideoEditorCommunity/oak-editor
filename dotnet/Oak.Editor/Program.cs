@@ -50,6 +50,7 @@ internal sealed class App : Avalonia.Application
     // handling runs. Probe the same installation in a disposable process
     // before letting the editor construct its own in-process descriptors.
     private const int ProbeSuccess = 42;
+    internal static int? ProbeFailureCode { get; private set; }
     /// <summary>Check recovery state before initializing OpenFX.</summary>
     private static void CheckOpenFxStartup()
     {
@@ -66,7 +67,43 @@ internal sealed class App : Avalonia.Application
             throw new TimeoutException("OpenFX discovery timed out");
         }
         if (child.ExitCode != ProbeSuccess)
+        {
+            ProbeFailureCode = child.ExitCode;
             throw new IOException($"OpenFX discovery failed ({child.ExitCode})");
+        }
+    }
+
+    private static int RunPluginHelper(bool probe)
+    {
+        int result;
+        try
+        {
+            EditorSession.EnableOpenFxInProcess();
+            result = probe ? ProbeSuccess : Workspace.LibraryWorker();
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error.Message);
+            result = 1;
+        }
+        // All project streams and transactions have left their using scopes.
+        // On Linux, dlclose and normal exit both run third-party destructors
+        // while plugin threads may still be running (Beauty Box 6). Only these
+        // disposable helpers can let the kernel reclaim the whole host at once.
+        if (OperatingSystem.IsLinux())
+        {
+            Console.Out.Flush();
+            Console.Error.Flush();
+            HelperExit.Immediate(result);
+        }
+        EngineLifetime.Shutdown();
+        return result;
+    }
+
+    private static class HelperExit
+    {
+        [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "_exit")]
+        internal static extern void Immediate(int status);
     }
 
     /// <summary>Start the desktop lifetime with the requested recovery options.</summary>
@@ -89,28 +126,12 @@ internal sealed class App : Avalonia.Application
             return new WindowBackend().Configure(AppBuilder.Configure<SurfaceSmoke>()).StartWithClassicDesktopLifetime(args);
 #endif
         if (args is ["--probe-ofx"] && Console.IsInputRedirected)
-        {
-            try
-            {
-                EditorSession.EnableOpenFxInProcess();
-                return ProbeSuccess;
-            }
-            catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
-            finally { EngineLifetime.Shutdown(); }
-        }
+            return RunPluginHelper(probe: true);
         var openFx = OpenFxStartup.Disabled;
         try
         {
             if (args is ["--library-add"] or ["--library-add", "--ofx"] && Console.IsInputRedirected)
-            {
-                if (args.Length == 1) return Workspace.LibraryWorker();
-                try
-                {
-                    EditorSession.EnableOpenFxInProcess();
-                    return Workspace.LibraryWorker();
-                }
-                finally { EngineLifetime.Shutdown(); }
-            }
+                return args.Length == 1 ? Workspace.LibraryWorker() : RunPluginHelper(probe: false);
             if (args is ["--sqlite-location"])
             {
                 if (EditorSession.ConfiguredLibrary(out bool useDefault) is { } path && Path.IsPathFullyQualified(path))
@@ -471,6 +492,10 @@ internal sealed partial class Workspace : Oak.Views.Shell
     internal void ShowOpenFxWarning(string warning)
     {
         string message = $"{warning} Use \"{Labels.TrustPlugins}\" to retry.";
+        if (Labels.Chinese)
+            message = App.ProbeFailureCode is int code
+                ? $"OpenFX 插件探测进程异常退出（{code}）。可用「{Labels.TrustPlugins}」重试。"
+                : $"OpenFX 启动失败，可用「{Labels.TrustPlugins}」重试。";
         status.Text = string.IsNullOrWhiteSpace(status.Text) ? message : $"{status.Text} · {message}";
     }
 

@@ -10,7 +10,7 @@ namespace OakEffects;
 // markers share the same time-to-pixel mapping as hit testing.
 public sealed class Timeline : Control
 {
-    internal const double Left = 218, Ruler = 30, Row = 32;
+    internal const double Left = 218, Ruler = 46, Row = 32;
     static readonly IBrush Muted = Brush.Parse("#A1A8BC");
     static readonly IBrush CursorBrush = Brush.Parse("#F49BA7");
     static readonly Pen GridPen = new(Brush.Parse("#393939"));
@@ -68,7 +68,10 @@ public sealed class Timeline : Control
             dc.DrawText(new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 12, color), new Point(x, y));
         double At(double sec) => this.At(Math.Clamp(sec / e.Duration, 0, 1));
         var clip = new Rect(Left-6,0,Math.Max(0,Bounds.Width-Left+6),Bounds.Height);
-        Text(L.T("Layer / property"), 18, 8, Muted);
+        Text(L.T("Layer / property"), 18, 5, Muted);
+        Text(L.T("Work area"), 18, 27, AreaGrip);
+        var (first, end) = AreaFrames(e);
+        Text($"{first} – {end - 1} f", 107, 27, Muted);
         using (dc.PushClip(clip))
         {
             int divisions = Math.Clamp((int)(VisibleWidth / 90), 2, 12);
@@ -81,12 +84,12 @@ public sealed class Timeline : Control
                     for (int j = 1; j < 5; j++)
                     {
                         var minor = x + VisibleWidth * j / divisions / 5;
-                        dc.DrawLine(GridPen, new(minor, 23), new(minor, Ruler));
+                        dc.DrawLine(GridPen, new(minor, 23), new(minor, 29));
                     }
             }
-            dc.DrawLine(new Pen(CursorBrush, 2), new(At(e.LoopStart / e.Fps), Ruler - 2), new(At(e.LoopEnd / e.Fps), Ruler - 2));
+            DrawWorkArea(dc, e);
             foreach (double t in e.Markers())
-                dc.DrawEllipse(Brushes.Gold, null, new(At(t), Ruler - 6), 4, 4);
+                dc.DrawEllipse(Brushes.Gold, null, new(At(t), 24), 4, 4);
         }
         int line = 0;
         if (!e.HasLayer)
@@ -170,7 +173,7 @@ public sealed class Timeline : Control
         using var headClip = dc.PushClip(clip);
         if (drag == "Box")
             dc.DrawRectangle(Brush.Parse("#3073C6A3"), new Pen(Brushes.Cyan), new Rect(boxStart, boxEnd).Normalize());
-        else if (drag != null)
+        else if (drag != null && !ResizingArea)
         {
             double pos = At(anchor + delta);
             dc.DrawLine(new Pen(Brushes.Cyan, 2), new(pos, 0), new(pos, Bounds.Height));
@@ -179,6 +182,38 @@ public sealed class Timeline : Control
         dc.DrawLine(new Pen(CursorBrush, 1.5), new(head, 15), new(head, Bounds.Height));
         dc.DrawRectangle(CursorBrush, null, new Rect(head - 5, 14, 10, 13), 2, 2);
     }
+    static readonly IBrush AreaGrip = Brush.Parse("#94D9BF"), AreaFill = Brush.Parse("#356F5C"),
+        AreaTrack = Brush.Parse("#151A19");
+    static readonly Pen GripLine = new(AreaTrack, 1.5);
+    bool ResizingArea => drag is "AreaStart" or "AreaEnd";
+    int areaFrame;
+
+    (int First, int End) AreaFrames(Editor vm) =>
+        (drag == "AreaStart" ? areaFrame : vm.LoopStart, drag == "AreaEnd" ? areaFrame : vm.LoopEnd);
+
+    double AreaX(Editor vm, int frame) => At(frame == vm.Count ? 1 : frame / vm.Fps / vm.Duration);
+
+    void DrawWorkArea(DrawingContext dc, Editor vm)
+    {
+        var (first, end) = AreaFrames(vm);
+        double a = AreaX(vm, first), b = AreaX(vm, end);
+        dc.FillRectangle(AreaTrack, new Rect(Left, 30, VisibleWidth, 15));
+        dc.FillRectangle(AreaFill, new Rect(a, 31, Math.Max(0, b-a), 13));
+        foreach (double x in new[] { a, b })
+        {
+            dc.DrawRectangle(AreaGrip, null, new Rect(x-5, 30, 10, 15), 2, 2);
+            dc.DrawLine(GripLine, new(x, 33), new(x, 42));
+        }
+    }
+
+    void UpdateArea(Editor vm, double x)
+    {
+        int offset = (int)Math.Round((x-origin) / Span * vm.Duration * vm.Fps);
+        areaFrame = drag == "AreaStart" ? Math.Clamp(vm.LoopStart + offset, 0, vm.LoopEnd - 1)
+            : Math.Clamp(vm.LoopEnd + offset, vm.LoopStart + 1, vm.Count);
+        InvalidateVisual();
+    }
+
     void Seek(double x)
     {
         if (DataContext is not Editor e)
@@ -224,6 +259,29 @@ public sealed class Timeline : Control
                         editor.ChangeChannel(editor.Channels.ElementAt(editor.ChannelIndex), true);
                     }
                     catch (Exception ex) { editor.Status = ex.Message; }
+                return;
+            }
+        }
+        if (!context && p.Y >= 30 && p.Y < Ruler && p.X >= Left-6 &&
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            double a = AreaX(editor, editor.LoopStart), b = AreaX(editor, editor.LoopEnd);
+            if (e.ClickCount == 2)
+            {
+                editor.SetRange("reset");
+                e.Handled = true;
+                return;
+            }
+            if (Math.Min(Math.Abs(p.X-a), Math.Abs(p.X-b)) <= 7)
+            {
+                drag = Math.Abs(p.X-a) <= Math.Abs(p.X-b) ? "AreaStart" : "AreaEnd";
+                origin = p.X;
+                selection = editor.Selection;
+                version = editor.Version;
+                UpdateArea(editor, origin);
+                IsPointerCaptured = true;
+                e.Pointer.Capture(this);
+                e.Handled = true;
                 return;
             }
         }
@@ -341,6 +399,7 @@ public sealed class Timeline : Control
             return;
         }
         double x = e.GetPosition(this).X;
+        if (ResizingArea) { UpdateArea(vm, x); return; }
         if (drag == null)
         {
             Seek(x);
@@ -358,7 +417,13 @@ public sealed class Timeline : Control
         {
             try
             {
-                if (drag == "Box")
+                if (ResizingArea)
+                {
+                    UpdateArea(vm, e.GetPosition(this).X);
+                    var (first, end) = AreaFrames(vm);
+                    vm.ResizeWorkArea(first, end);
+                }
+                else if (drag == "Box")
                 {
                     var rect = new Rect(boxStart, e.GetPosition(this)).Normalize();
                     if (headClick && rect.Width<3 && rect.Height<3 && property==vm.ActiveId)
@@ -388,7 +453,7 @@ public sealed class Timeline : Control
                     vm.Retime(drag, delta, anchor, property);
                 if (drag == "Key")
                     vm.Frame = (int)Math.Round((anchor + delta) * vm.Fps);
-                else if (delta == 0 && drag != "Box")
+                else if (delta == 0 && drag != "Box" && !ResizingArea)
                     Seek(e.GetPosition(this).X);
                 vm.Status = "Ready";
             }

@@ -147,7 +147,8 @@ internal sealed partial class Workspace
         target.Verify();
         var start = EditorProcess();
         start.ArgumentList.Add("--library-add");
-        if (EditorSession.OpenFxEnabled && action is "commit" or "copy" or "duplicate" or "import" or "read" or "details" or "export")
+        bool usesPlugins = EditorSession.OpenFxEnabled && action is "commit" or "copy" or "duplicate" or "import" or "read" or "details" or "export";
+        if (usesPlugins)
             start.ArgumentList.Add("--ofx");
         start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
         using var process = System.Diagnostics.Process.Start(start) ?? throw new IOException(Labels.NoData);
@@ -231,6 +232,10 @@ internal sealed partial class Workspace
         if (target.Remote && action == "duplicate" && process.ExitCode == CopyWriteFailed)
             throw new IOException(Labels.Translate("manager.copy.write_failed",
                 "Could not confirm the copy was saved. Refresh the library before retrying."));
+        if (usesPlugins && (process.ExitCode is < 0 or >= 128))
+            throw new IOException(Labels.Translate("manager.plugin_worker_crash",
+                "The OpenFX library helper stopped unexpectedly. Check plug-ins and refresh the library before retrying.") +
+                $" ({action}, {process.ExitCode})");
         if (target.Remote && process.ExitCode != 0)
             throw new IOException(Labels.Translate("ui.LibraryCommands.postgresql_operation_failed_check_the_connection", "PostgreSQL operation failed. Check the connection, permissions and project version."));
         if (reading && process.ExitCode == 0 && id == "0") return id;

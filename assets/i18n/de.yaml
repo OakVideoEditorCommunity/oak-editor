@@ -2437,3 +2437,4 @@
 "setup.later": "Ohne KI-Einrichtung abschließen"
 "setup.preview": "Eine niedrigere Auflösung verbessert die Wiedergabe, ohne die Exportqualität zu ändern."
 "setup.proxy": "Proxys benötigen zusätzlichen Speicherplatz. Diese Optionen können in den Einstellungen geändert werden."
+"manager.plugin_worker_crash": "Der OpenFX-Bibliotheksprozess wurde unerwartet beendet. Plug-ins prüfen und Bibliothek vor dem erneuten Versuch aktualisieren."

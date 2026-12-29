@@ -421,6 +421,23 @@ internal sealed partial class Workspace
             Hotkey(Key.Home);
             timelineControl.SetExpanded(model,false);
             Console.WriteLine("PLAYHEAD_KEY_OK");
+            void AreaGesture(double from, double to, int clicks = 1)
+            {
+                using var pointer = new Pointer(952, PointerType.Mouse, true);
+                Point Position(double fraction) => timelineControl.TranslatePoint(
+                    new Point(Timeline.Left + timelineControl.VisibleWidth * timelineControl.Viewport.At(fraction), Timeline.Ruler-8), this)!.Value;
+                timelineControl.RaiseEvent(new PointerPressedEventArgs(timelineControl, pointer, this, Position(from), 0,
+                    new(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clicks));
+                timelineControl.RaiseEvent(new PointerReleasedEventArgs(timelineControl, pointer, this, Position(to), 2,
+                    new(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+            }
+            AreaGesture(0, .2);
+            AreaGesture(1, .8);
+            if (model.LoopStart != (int)Math.Round(model.Count * .2) || model.LoopEnd != (int)Math.Round(model.Count * .8) || model.Frame != 0)
+                throw new Exception($"Work area drag {model.LoopStart}..{model.LoopEnd} / {model.Count} at {model.Frame}");
+            AreaGesture(.5, .5, 2);
+            if (model.LoopStart != 0 || model.LoopEnd != model.Count) throw new Exception("Work area reset");
+            Console.WriteLine("WORK_AREA_OK");
             var originalGraph=model.Graph;
             Hotkey(Key.F3,KeyModifiers.Shift);
             if (model.Graph==originalGraph) throw new Exception("Curve shortcut");

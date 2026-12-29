@@ -572,3 +572,4 @@
 "effects.pick_button": "Pick XY"
 "effects.pick_point": "Click here, then click the composition preview to set X and Y. Press Esc to cancel."
 "effects.singular": "Cannot invert the layer transform"
+"mg.work_area": "Work area"

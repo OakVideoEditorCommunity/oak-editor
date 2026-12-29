@@ -2437,3 +2437,4 @@
 "setup.later": "Finish without AI setup"
 "setup.preview": "Lower resolutions improve playback without changing export quality."
 "setup.proxy": "Proxies need extra disk space. You can change these options in Preferences."
+"manager.plugin_worker_crash": "The OpenFX library helper stopped unexpectedly. Check plug-ins and refresh the library before retrying."
