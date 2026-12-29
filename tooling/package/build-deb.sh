@@ -26,6 +26,7 @@
 #   openKylin builds. The "+" suffix is valid Debian version syntax and
 #   sorts above the plain version.
 set -euo pipefail
+umask 022
 
 VERSION="${1:?usage: build-deb.sh <version> [<variant>]}"
 VARIANT="${2:-}"
@@ -35,13 +36,14 @@ else
 	DEB_VERSION="$VERSION"
 fi
 ARCH="$(dpkg --print-architecture)"
+MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 STAGING=target/pkg/deb
 rm -rf "$STAGING"
 mkdir -p "$STAGING/usr/bin" "$STAGING/usr/share/applications" \
-	"$STAGING/usr/share/icons/hicolor/512x512/apps" "$STAGING/usr/share/oak/i18n" \
-	"$STAGING/usr/share/oak/icons" \
+	"$STAGING/usr/share/icons/hicolor/512x512/apps" \
 	"$STAGING/usr/share/icons/hicolor/scalable/apps" \
-	"$STAGING/usr/lib/oak-editor" "$STAGING/usr/share/licenses/oak-editor" "$STAGING/DEBIAN"
+	"$STAGING/usr/lib/oak-editor" "$STAGING/usr/share/licenses/oak-editor" \
+	"$STAGING/usr/share/doc/oak-editor" "$STAGING/DEBIAN"
 
 install -m755 target/release/oak-editor target/release/quercus-worker \
 	"$STAGING/usr/bin/"
@@ -50,23 +52,38 @@ install -m755 dotnet/Oak.Editor/artifacts/aot/liboakgpu.so \
 	dotnet/Oak.Editor/artifacts/aot/libSkiaSharp.so \
 	dotnet/Oak.Editor/artifacts/aot/libHarfBuzzSharp.so \
 	"$STAGING/usr/lib/oak-editor/"
+if [ -n "${QUERCUS_SPEECH_SO:-}" ]; then
+	install -m755 "$QUERCUS_SPEECH_SO" "$STAGING/usr/lib/oak-editor/libquercus_speech.so"
+elif [ -f dotnet/Oak.Editor/artifacts/aot/libquercus_speech.so ]; then
+	install -m755 dotnet/Oak.Editor/artifacts/aot/libquercus_speech.so \
+		"$STAGING/usr/lib/oak-editor/"
+fi
+STRIP_TARGETS=(
+	"$STAGING/usr/bin/quercus-worker"
+	"$STAGING/usr/lib/oak-editor/libquercus_engine.so"
+	"$STAGING/usr/lib/oak-editor/liboakgpu.so"
+)
+if [ -f "$STAGING/usr/lib/oak-editor/libquercus_speech.so" ]; then
+	STRIP_TARGETS+=("$STAGING/usr/lib/oak-editor/libquercus_speech.so")
+fi
+strip --strip-unneeded "${STRIP_TARGETS[@]}"
 patchelf --set-rpath '$ORIGIN/../lib/oak-editor' \
 	"$STAGING/usr/bin/oak-editor" "$STAGING/usr/bin/quercus-worker"
 install -m644 LICENSE "$STAGING/usr/share/licenses/oak-editor/LICENSE"
 install -m644 quercus-engine/LICENSE "$STAGING/usr/share/licenses/oak-editor/LICENSE-Quercus"
+install -m644 LICENSE "$STAGING/usr/share/doc/oak-editor/copyright"
 install -m644 packaging/oak.desktop "$STAGING/usr/share/applications/oak.desktop"
 if [ -f icons/icon.png ]; then
 	install -m644 icons/icon.png "$STAGING/usr/share/icons/hicolor/512x512/apps/oak.png"
+elif [ -f assets/app-icon.png ]; then
+	install -m644 assets/app-icon.png "$STAGING/usr/share/icons/hicolor/512x512/apps/oak.png"
 else
+	rmdir "$STAGING/usr/share/icons/hicolor/512x512/apps" 2>/dev/null || true
 	# The icon step warns and skips when rsvg-convert is unavailable;
 	# the scalable icon still installs.
 	echo "warning: icons/icon.png missing; shipping the scalable icon only"
 fi
 install -m644 Oak_Icon.svg "$STAGING/usr/share/icons/hicolor/scalable/apps/oak.svg"
-install -m644 assets/i18n/*.yaml "$STAGING/usr/share/oak/i18n/"
-# The theme-aware UI glyphs (resolved at runtime from
-# /usr/share/oak/icons; see crates/oak-app/src/oakui/icons.rs).
-cp -a assets/icons/. "$STAGING/usr/share/oak/icons/"
 
 # vcpkg's libva/libva-drm are shared libraries that FFmpeg links
 # dynamically. openKylin carries an older libva than FFmpeg 8 expects
@@ -110,26 +127,54 @@ Architecture: any
 Description: Oak Video Editor
 EOF
 STAGING_ABS="$PWD/$STAGING"
-DEPS=$(cd "$DEPS_DIR" && for bin in "$STAGING_ABS"/usr/bin/* "$STAGING_ABS"/usr/lib/oak-editor/*.so; do
-	dpkg-shlibdeps -O --ignore-missing-info "$bin" || exit 1
-done \
-	| sed 's/^shlibs:Depends=//' | tr ',' '\n' | sed 's/^ //;s/ $//' | sort -u \
-	| paste -sd, -)
+DEPS=$(cd "$DEPS_DIR" && dpkg-shlibdeps -O --ignore-missing-info \
+	"$STAGING_ABS"/usr/bin/* "$STAGING_ABS"/usr/lib/oak-editor/*.so \
+	| sed -n 's/^shlibs:Depends=//p')
+EXTRA_DEPS=(
+	ca-certificates
+	libegl1
+	libgl1
+	libwayland-cursor0
+	libwayland-egl1
+	libxkbcommon0
+	libx11-6
+	"libglib2.0-0t64 | libglib2.0-0"
+	"libssl3t64 | libssl3"
+)
+if ICU_SO=$(readlink -f "/usr/lib/$MULTIARCH/libicuuc.so" 2>/dev/null) && [ -f "$ICU_SO" ]; then
+	if ICU_PKG=$(dpkg-query -S "$ICU_SO" 2>/dev/null | head -1 | cut -d: -f1) && [ -n "$ICU_PKG" ]; then
+		EXTRA_DEPS+=("$ICU_PKG")
+	fi
+fi
+for dep in "${EXTRA_DEPS[@]}"; do
+	pkg_name="${dep%% *}"
+	case ", $DEPS," in
+		*", $pkg_name,"*|*", $pkg_name ("*|*", $pkg_name|"*) ;;
+		*) DEPS="${DEPS:+$DEPS, }$dep" ;;
+	esac
+done
 echo "declared deps: $DEPS"
 
+INSTALLED_SIZE="$(du -sk "$STAGING/usr" | cut -f1)"
 cat > "$STAGING/DEBIAN/control" <<EOF
 Package: oak-editor
 Version: $DEB_VERSION
 Section: video
 Priority: optional
 Architecture: $ARCH
-Maintainer: Oak Team
+Maintainer: Oak Team <oak@lists.openkylin.top>
+Homepage: https://www.oakvideoeditor.org/
+Conflicts: oak-editor-nativeaot
+Replaces: oak-editor-nativeaot
+Installed-Size: $INSTALLED_SIZE
 Depends: $DEPS
-Recommends: libggml-vulkan | ggml-vulkan, mesa-vulkan-drivers | vulkan-icd
+Recommends: libggml0-backend-vulkan, mesa-vulkan-drivers | vulkan-icd, xdg-desktop-portal, ffmpeg
 Description: Oak Video Editor — a free, open-source non-linear video editor
  Oak is a NativeAOT non-linear video editor with an OpenFX plug-in host,
  proxy editing, multicam and hardware decoding.
 EOF
 
+(cd "$STAGING" && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums)
+chmod 755 "$STAGING"
 dpkg-deb --root-owner-group --build "$STAGING" "target/release/oak-editor_${DEB_VERSION}_${ARCH}.deb"
 echo "built target/release/oak-editor_${DEB_VERSION}_${ARCH}.deb"
