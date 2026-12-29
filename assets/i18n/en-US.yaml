@@ -696,6 +696,7 @@
 "node.ramp.radius": "Radius point"
 "node.ramp.inner": "Center color"
 "node.ramp.outer": "Edge color"
+"ramp.stop.index": "Stop {0}"
 "ramp.stops.hint": "Click to add a stop. Drag a handle to move it."
 "ramp.stops.add": "+ Color stop"
 "ramp.stops.position": "Position (%) · Enter to apply"

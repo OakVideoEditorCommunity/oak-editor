@@ -13,7 +13,7 @@ public sealed partial class Editor
     internal void MarkLayerKey(double time, bool extend)
     {
         if (!extend) Marked.Clear();
-        foreach (var spec in Specs)
+        foreach (var spec in AllSpecs)
         {
             if (Selected?["expressions"]?[spec.Id] != null || Track(spec.Id) is not { } keys) continue;
             foreach (var key in keys)
@@ -52,10 +52,10 @@ public sealed partial class Editor
     }
     static JsonArray Curve(JsonNode layer, string id)
     {
-        var curves = layer["curves"] ??= new JsonObject();
+        var curves = Curves(layer,id);
         if (layer["expressions"]?[id] != null)
             throw new InvalidOperationException(L.T("Controlled by an expression"));
-        return (curves[id] ??= new JsonArray()).AsArray();
+        return (curves[LocalKey(id)] ??= new JsonArray()).AsArray();
     }
     static void Put(JsonArray keys, JsonNode key, bool overwrite)
     {
@@ -127,7 +127,7 @@ public sealed partial class Editor
                 }
                 foreach (var key in moving)
                     Put(keys, key, false);
-                if (keys.Count == 0) ls[Index]!["curves"]!.AsObject().Remove(group.Key);
+                if (keys.Count == 0) Curves(ls[Index]!,group.Key).Remove(LocalKey(group.Key));
             }
         });
         Marked.UnionWith(updated);

@@ -43,7 +43,7 @@ public sealed partial class Editor
             var layer = ls[Index]!;
             if (mode == "Key")
             {
-                foreach (var track in channel == null ? TracksOf(layer) : new[] { layer["curves"]![channel]!.AsArray() })
+                foreach (var track in channel == null ? TracksOf(layer) : new[] { Curve(layer,channel) })
                 {
                     var item = track.FirstOrDefault(k => Math.Abs(Seconds(k!["time"]!) + row.Start - key) < 1e-6);
                     if (item == null)

@@ -28,7 +28,15 @@ public sealed partial class EffectsView
                 (slot,at,color)=>Change(()=>vm.EditStop(row,slot,at,color)),
                 (picker,apply)=>PickCompositionColor(sample=>{
                     if (sample is {} c) apply(picker.Value=EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A));
-                }));
+                }),(stop,color)=> {
+                    string key=RampStops.ColorKey(stop.Slot);
+                    string position=RampStops.Position(stop.Slot);
+                    if (!color) return EffectKeyButton(row.Index,position,()=>vm.ToggleEffect(row.Index,position,stop.At));
+                    return EffectKeyButton(row.Index,key,()=>{
+                        var c=dataStops.Single(s=>s.Slot==stop.Slot).Color;
+                        vm.ToggleColor(row.Index,key,new JsonArray(c.R,c.G,c.B,c.A));
+                    },true);
+                });
             panel.Children.Add(stops);
         }
         foreach (var (name,label) in row.Colors)
@@ -53,7 +61,8 @@ public sealed partial class EffectsView
             {
                 Orientation=Avalonia.Layout.Orientation.Horizontal, Spacing=8,
                 Children={ new TextBlock { Text=label,
-                    VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center }, picker }
+                    VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center }, picker,
+                    EffectKeyButton(row.Index,name,()=>vm.ToggleColor(row.Index,name,row.Vectors[name]!.AsArray()),true) }
             });
         }
     }

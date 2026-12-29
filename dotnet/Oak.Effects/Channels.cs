@@ -44,8 +44,8 @@ public sealed partial class Editor
         new("exposure","Exposure · EV"),new("saturation","Saturation %",1,100),new("blur","Blur · px")];
     public Channel[] TransformRows { get; private set; } = [];
     public Channel[] FilterRows { get; private set; } = [];
-    public IEnumerable<Channel> Channels => TransformRows.Concat(FilterRows);
-    public string[] ChannelNames => Specs.Select(s => L.T(s.Name)).ToArray();
+    public IEnumerable<Channel> Channels => TransformRows.Concat(FilterRows).Concat(effectChannels);
+    public string[] ChannelNames => AllSpecs.Select(s => L.T(s.Name)).ToArray();
     public string[] Modes => new[] { "Linear", "Hold", "Bézier" }.Select(L.T).ToArray();
     static readonly string[] ModeIds = ["linear", "hold", "bezier"];
     int channelIndex;
@@ -55,16 +55,16 @@ public sealed partial class Editor
         get => channelIndex;
         set
         {
-            if (value < 0 || value >= Specs.Length || channelIndex == value)
+            if (value < 0 || value >= AllSpecs.Length || channelIndex == value)
                 return;
             channelIndex = value;
             Notify(nameof(SelectedChannel), nameof(ChannelIndex), nameof(ModeName), nameof(ModeIndex), nameof(OnKey));
             TimelineChanged?.Invoke();
         }
     }
-    internal string ActiveId => Specs[channelIndex].Id;
+    internal string ActiveId => AllSpecs[channelIndex].Id;
     internal double LocalTime => Frame / Fps - Rows[Selection].Start;
-    JsonArray? Track(string id) => Selected?["curves"]?[id]?.AsArray();
+    JsonArray? Track(string id) => Selected==null ? null : Owner(Selected,id)["curves"]?[LocalKey(id)]?.AsArray();
     JsonNode? AtKey(string id) => Track(id)?.FirstOrDefault(k => Math.Round((Seconds(k!["time"]!) + Rows[Selection].Start) * Fps) == Frame);
     public bool OnKey => HasLayer && AtKey(ActiveId) != null;
     public int ModeIndex => Array.IndexOf(ModeIds, AtKey(ActiveId)?["mode"]?.ToString() ?? "linear");
@@ -76,7 +76,7 @@ public sealed partial class Editor
         int i = keys.IndexOf(AtKey(ActiveId));
         Edit(ls =>
         {
-            var track = ls[Index]!["curves"]![ActiveId]!.AsArray();
+            var track = Curve(ls[Index]!,ActiveId);
             var k = track[i]!;
             k["mode"] = ModeIds[index];
             if (index == 2 && i > 0 && k["incoming"] == null)
@@ -92,7 +92,7 @@ public sealed partial class Editor
     }
     Composition? sampling;
     long sampleVersion = -1;
-    void SampleChannels()
+    void SampleChannels(bool rebuild=false,bool retain=false)
     {
         JsonNode? values = null;
         if (HasLayer && !Design.IsDesignMode)
@@ -114,6 +114,7 @@ public sealed partial class Editor
             AtKey(s.Id) != null, Track(s.Id)?.Count > 0, Selected?["expressions"]?[s.Id] != null)).ToArray();
         TransformRows = rows[..9];
         FilterRows = rows[9..];
+        SampleEffects(values,rebuild,retain);
         Notify(nameof(SelectedChannel), nameof(TransformRows), nameof(FilterRows), nameof(ModeName), nameof(OnKey), nameof(ModeIndex));
     }
     static void ValidateValue(string id, double value)
@@ -137,7 +138,7 @@ public sealed partial class Editor
         if (Playing)
             Playing = false;
         var spec = channel.Spec;
-        ChannelIndex = Array.IndexOf(Specs, spec);
+        ChannelIndex = Array.IndexOf(AllSpecs, spec);
         var existing = Track(spec.Id);
         var match = AtKey(spec.Id);
         int at = match == null ? -1 : existing!.IndexOf(match);
@@ -145,15 +146,15 @@ public sealed partial class Editor
         ValidateValue(spec.Id, value);
         Edit(ls =>
         {
-            var curves = ls[Index]!["curves"] ??= new JsonObject();
-            var keys = (curves[spec.Id] ??= new JsonArray()).AsArray();
+            var curves = Curves(ls[Index]!,spec.Id);
+            var keys = Curve(ls[Index]!,spec.Id);
             if (at >= 0)
             {
                 if (toggle)
                 {
                     keys.RemoveAt(at);
                     if (keys.Count == 0)
-                        curves.AsObject().Remove(spec.Id);
+                        curves.Remove(LocalKey(spec.Id));
                 }
                 else
                     keys[at]!["value"] = value;
@@ -182,8 +183,7 @@ public sealed partial class Editor
         int index = match == null ? -1 : Track(ActiveId)!.IndexOf(match);
         Edit(ls =>
         {
-            var curves = ls[Index]!["curves"] ??= new JsonObject();
-            var keys = (curves[ActiveId] ??= new JsonArray()).AsArray();
+            var keys = Curve(ls[Index]!,ActiveId);
             var copy = source.Data.DeepClone();
             copy["time"] = Stamp(LocalTime);
             if (index >= 0)
@@ -272,6 +272,6 @@ public sealed partial class Editor
         }
     }
     public string ModeName => Modes[Math.Max(0, ModeIndex)];
-    internal IEnumerable<ChannelSpec> VisibleSpecs => Specs.Where(s => !animatedOnly || Track(s.Id)?.Count > 0 || s.Id == ActiveId);
+    internal IEnumerable<ChannelSpec> VisibleSpecs => AllSpecs.Where(s => !animatedOnly || Track(s.Id)?.Count > 0 || s.Id == ActiveId);
     internal JsonArray? KeysOf(string id) => Track(id);
 }

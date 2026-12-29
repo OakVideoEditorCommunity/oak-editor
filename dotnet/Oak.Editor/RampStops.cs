@@ -23,9 +23,11 @@ internal sealed class RampStops : StackPanel
     readonly Button add = new() { HorizontalAlignment=HorizontalAlignment.Stretch };
     readonly Action<ParameterColorPicker,Action<RgbaColor>> sample;
 
+    readonly Func<Stop,bool,Button>? keyButton;
     internal RampStops(List<Stop> data, int mode, Action<int,double,RgbaColor?> save,
-        Action<ParameterColorPicker,Action<RgbaColor>> sample)
+        Action<ParameterColorPicker,Action<RgbaColor>> sample, Func<Stop,bool,Button>? keyButton=null)
     {
+        this.keyButton=keyButton;
         stops=data;
         this.mode=mode;
         this.save=save;
@@ -123,8 +125,14 @@ internal sealed class RampStops : StackPanel
             var remove=new Button { Content="×" };
             ToolTip.SetTip(remove,Labels.Translate("ramp.stops.remove","Delete stop"));
             remove.Click+=(_,_)=>RemoveStop(stop.Slot);
-            rows.Children.Add(new StackPanel { Orientation=Orientation.Horizontal, Spacing=5,
-                Children={ picker,field,new TextBlock { Text="%", VerticalAlignment=VerticalAlignment.Center },remove } });
+            var row=new WrapPanel { Orientation=Orientation.Horizontal };
+            row.Children.Add(picker);
+            if (keyButton!=null) row.Children.Add(keyButton(stop,true));
+            row.Children.Add(field);
+            row.Children.Add(new TextBlock { Text="%", VerticalAlignment=VerticalAlignment.Center });
+            if (keyButton!=null) row.Children.Add(keyButton(stop,false));
+            row.Children.Add(remove);
+            rows.Children.Add(row);
         }
     }
 

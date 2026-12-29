@@ -696,6 +696,7 @@
 "node.ramp.radius": "半径控制点"
 "node.ramp.inner": "中心颜色"
 "node.ramp.outer": "边缘颜色"
+"ramp.stop.index": "色标 {0}"
 "ramp.stops.hint": "点击添加色标，拖动圆点调整位置"
 "ramp.stops.add": "＋ 添加色标"
 "ramp.stops.position": "位置 (%) · 按 Enter 应用"

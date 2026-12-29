@@ -101,7 +101,7 @@ public sealed class Timeline : Control
                 dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
                 var channel = e.Channels.First(c => c.Spec == prop);
                 Text(channel.KeyIcon, 23, y + 8, row.Color);
-                Text(channel.Name, 47, y + 8, selected ? Brushes.White : Muted);
+                using (dc.PushClip(new Rect(45,y,105,Row))) Text(channel.Name, 47, y + 8, selected ? Brushes.White : Muted);
                 if (!e.Playing)
                     using (dc.PushClip(new Rect(150, y, 66, Row)))
                         Text(channel.Value, 151, y + 8, row.Color);
@@ -212,7 +212,7 @@ public sealed class Timeline : Control
         property = lane?.Property?.Id;
         if (lane?.Property is { } spec)
         {
-            editor.ChannelIndex = Array.IndexOf(Editor.Specs, spec);
+            editor.ChannelIndex = Array.IndexOf(editor.AllSpecs, spec);
             if (p.X < Left)
             {
                 if (!context && p.X < 43)

@@ -43,12 +43,11 @@ public sealed partial class EffectsView
                 {
                     var fx = ls[vm.Index]!["effects"]![input.Effect]!;
                     if (input.Vector != null)
-                        (fx["vectors"] ??= new JsonObject())[input.Key] = new JsonArray(x,y);
+                        vm.WriteFxVector(fx,input.Key,new JsonArray(x,y));
                     else
                     {
-                        var values = fx["params"] ??= new JsonObject();
-                        values[input.Key] = x;
-                        values[input.Key=="x" ? "y" : "anchor_y"] = y;
+                        vm.WriteFx(fx,input.Key,x);
+                        vm.WriteFx(fx,input.Key=="x" ? "y" : "anchor_y",y);
                     }
                 });
             }

@@ -27,6 +27,7 @@ public sealed class EffectInput(int effect, string key, string value, bool trans
     public int Effect { get; } = effect;
     public string Key { get; } = key;
     public string? Caption { get; init; }
+    public string KeyIcon { get; set; } = "+";
     public bool CanPick { get; init; }
     public int Component { get; init; } = -1;
     public JsonArray? Vector { get; init; }
@@ -295,12 +296,12 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     {
         LayerName = HasLayer ? Rows[selection].Name : "";
         Caption = IsText ? Selected!["source"]!["text"]!["text"]!.ToString() : "";
-        SampleChannels();
+        SampleChannels(true,retainStack);
         TextFields();
         StructureFields();
-        if (!retainStack) Stack = Selected?["effects"]?.AsArray().Select((e,i) => Describe(e!,i)).ToArray() ?? [];
+
         Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption));
-        if (!retainStack) Notify(nameof(Stack));
+
     }
     public string Json => Inside ? new JsonObject { ["version"] = 1, ["root"] = Root.DeepClone() }.ToJsonString() : doc.ToJsonString();
     public byte[] Bindings => JsonSerializer.SerializeToUtf8Bytes(files, EffectsJson.Default.DictionaryStringString);
@@ -377,16 +378,26 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             string pos=RampStops.Position(slot), key=RampStops.ColorKey(slot);
             var values=(fx["params"] ??= new JsonObject()).AsObject();
             var vectors=(fx["vectors"] ??= new JsonObject()).AsObject();
-            if (at<0) { values.Remove(pos); vectors.Remove(key); return; }
-            values[pos]=at;
-            if (color is {} c) vectors[key]=new JsonArray(c.R,c.G,c.B,c.A);
+            if (at<0)
+            {
+                values.Remove(pos);
+                vectors.Remove(key);
+                if (fx["curves"] is JsonObject curves)
+                {
+                    curves.Remove(pos);
+                    for(int i=0;i<4;i++) curves.Remove(Lane(key,i));
+                }
+                return;
+            }
+            if (color==null || values[pos]==null) WriteFx(fx,pos,at);
+            if (color is {} c) WriteFxVector(fx,key,new JsonArray(c.R,c.G,c.B,c.A));
         },null,()=>{});
     }
 
     internal void EditColor(EffectRow row, string key, JsonArray channels)
     {
         if (row.Index >= Stack.Count || !ReferenceEquals(Stack[row.Index], row)) return;
-        EditCore(ls => (ls[Index]!["effects"]![row.Index]!["vectors"] ??= new JsonObject())[key] = channels,
+        EditCore(ls => WriteFxVector(ls[Index]!["effects"]![row.Index]!,key,channels),
             null, () => row.Vectors[key] = channels.DeepClone());
     }
 
@@ -420,13 +431,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         Edit(ls =>
         {
             var effect = ls[Index]!["effects"]![input.Effect]!;
-            if (input.Vector is {} defaults)
-            {
-                var vectors = effect["vectors"] ??= new JsonObject();
-                var vector = vectors[input.Key] ??= defaults.DeepClone();
-                vector[input.Component] = value;
-            }
-            else (effect["params"] ??= new JsonObject())[input.Key] = value;
+            WriteFx(effect,input.Key,value,input.Component,input.Vector,hold:input.Choice);
         });
     }
 

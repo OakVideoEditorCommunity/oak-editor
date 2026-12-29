@@ -1113,6 +1113,43 @@ internal sealed partial class Workspace
         }
         for(int slot=0;slot<3;slot++) stopEditor.RemoveStop(slot);
         Console.WriteLine("RAMP_STOPS_OK");
+        using (var animatedFx = new Editor())
+        {
+            animatedFx.Restore(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(model.SerializeProject())),null,false);
+            EffectInput PointX() => animatedFx.Stack.Single().Inputs.Single(v=>v.Key=="point0_in" && v.Component==0);
+            var startX = PointX();
+            animatedFx.ToggleEffect(0,startX.Key,-100,0,startX.Vector);
+            animatedFx.ToggleColor(0,"color0_in",animatedFx.Stack.Single().Vectors["color0_in"]!.AsArray());
+            animatedFx.EditStop(animatedFx.Stack.Single(),0,.2,new Oak.Application.RgbaColor(0,1,0,1));
+            animatedFx.ToggleEffect(0,"stop0_pos_in",.2);
+            animatedFx.Frame=30;
+            var endX=PointX();
+            endX.Value="20";
+            animatedFx.SetInput(endX);
+            animatedFx.EditColor(animatedFx.Stack.Single(),"color0_in",new System.Text.Json.Nodes.JsonArray(1d,0d,0d,1d));
+            animatedFx.EditStop(animatedFx.Stack.Single(),0,.8,null);
+            using var reopened=new Editor();
+            reopened.Restore(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(animatedFx.SerializeProject())),null,false);
+            reopened.Frame=15;
+            var midRow=reopened.Stack.Single();
+            if (Math.Abs(Editor.Scalar(midRow.Vectors["point0_in"]![0])+40)>.001 ||
+                Math.Abs(Editor.Scalar(midRow.Vectors["color0_in"]![0])-.5)>.001 ||
+                Math.Abs(midRow.Stops!.Single(s=>s.Slot==0).At-.5)>.001 ||
+                reopened.KeysOf("fx:0:color0_in[0]")?.Count!=2)
+                throw new Exception("Effect animation round trip "+reopened.Status);
+            using var player=Editor.Player(reopened.Json,reopened.Bindings,0);
+            var pixelsA=new byte[player.FrameBytes];
+            var pixelsB=new byte[player.FrameBytes];
+            player.Render(0,1,pixelsA);
+            player.Render(1,1,pixelsB);
+            if (pixelsA.SequenceEqual(pixelsB)) throw new Exception("Static animated effect");
+            reopened.ChannelIndex=Array.FindIndex(reopened.AllSpecs,c=>c.Id=="fx:0:point0_in[0]");
+            reopened.JumpKey(1);
+            if (reopened.Frame!=30 || !reopened.OnKey) throw new Exception("Effect key navigation");
+            reopened.Batch("remove");
+            if (reopened.KeysOf("fx:0:point0_in[0]")?.Count!=1) throw new Exception("Effect key deletion");
+        }
+        Console.WriteLine("EFFECT_ANIMATION_OK");
         var localRamp = EffectsView.NewEffect("Ramp",model);
         if (localRamp["params"]!["ramp_mode_in"]!.ToString() != "2" ||
             ramp.Inputs.Single(i=>i.Key=="ramp_mode_in").Options.Count != 3) throw new Exception("Ramp mode");

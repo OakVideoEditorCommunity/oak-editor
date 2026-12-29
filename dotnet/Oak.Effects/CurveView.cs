@@ -23,7 +23,7 @@ public sealed partial class Editor
             return;
         Edit(ls =>
         {
-            var keys = ls[Index]!["curves"]![ActiveId]!.AsArray();
+            var keys = Curve(ls[Index]!,ActiveId);
             var key = keys[index]!;
             double TimeAt(int i) => Seconds(keys[i]!["time"]!);
             if (part == "key")

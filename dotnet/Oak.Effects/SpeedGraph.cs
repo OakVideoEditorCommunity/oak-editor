@@ -40,7 +40,7 @@ public sealed partial class CurveView
         if (cached != stamp)
         {
             velocities.Clear();
-            var tracks = new JsonObject { [vm.ActiveId] = keys.DeepClone() };
+            var tracks = new JsonObject { ["x"] = keys.DeepClone() };
             var layer = new JsonObject { ["id"] = 1, ["source"] = "null", ["curves"] = tracks, ["start"] = vm.Selected!["start"]?.DeepClone() ?? new JsonArray(0, 1) };
             var doc = LayerFactory.Object(LayerFactory.Fields(("version", 1), ("root", LayerFactory.Fields(("size", new[] { 1, 1 }), ("duration", new[] { (int)Math.Ceiling(span), 1 }), ("layers", new[] { layer })))));
             using var scene = Composition.Load(System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString()));
@@ -48,7 +48,7 @@ public sealed partial class CurveView
             {
                 double t = Viewport.Time((double)i/steps)*span;
                 var (n, d) = Editor.Time(t);
-                var v = JsonNode.Parse(scene.Velocities(n, d))![0]![vm.ActiveId]?.GetValue<double>();
+                var v = JsonNode.Parse(scene.Velocities(n, d))![0]!["x"]?.GetValue<double>();
                 velocities.Add((t, v));
             }
             low = Math.Min(0, velocities.Min(p => p.Speed ?? 0));

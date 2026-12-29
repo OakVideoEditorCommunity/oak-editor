@@ -455,7 +455,7 @@
                       <ItemsControl Grid.Row="2" Grid.ColumnSpan="4" ItemsSource="{Binding Inputs}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="local:EffectInput">
-                            <Grid ColumnDefinitions="*,84,Auto" ColumnSpacing="5" Margin="0,2">
+                            <Grid ColumnDefinitions="*,84,Auto,Auto" ColumnSpacing="4" Margin="0,2">
                               <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
@@ -464,7 +464,9 @@
                               </Grid>
                               <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" KeyDown="EffectValueKey"/>
                               <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
-                              <Button Grid.Column="2" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>
+                              <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleEffectInput" Padding="4,0"
+                                      ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
+                              <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>
                             </Grid>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
