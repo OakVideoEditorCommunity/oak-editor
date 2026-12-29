@@ -318,7 +318,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         window.KeyDown += (_, e) => HandleEffectsKey(e);
     }
 
-    void HandleEffectsKey(KeyEventArgs e)
+    internal void HandleEffectsKey(KeyEventArgs e)
     {
         if (e.Key == Key.S && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {

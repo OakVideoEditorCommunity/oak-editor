@@ -4800,15 +4800,32 @@ internal sealed partial class Workspace
         var inFlight=assistantCancel ?? throw new Exception("Assistant did not start");
         SelectPage("effects");
         UpdateLayout();
-        if (assistantView.Parent!=effectsAssistant || !assistantView.IsEffectivelyVisible || assistantCancel!=inFlight)
+        if (!assistantView.GetVisualAncestors().Contains(effectsPanels[2]) || !assistantView.IsEffectivelyVisible || assistantCancel!=inFlight)
             throw new Exception("Assistant lost active request");
         for (int i = 0; i < 100 && assistantCancel != null; i++) await Task.Delay(25);
         question.Text="继续";
         SelectPage("edit");
         UpdateLayout();
-        if (assistantView.Parent!=assistantHome || !assistantView.IsEffectivelyVisible || question.Text!="继续")
+        if (!assistantView.GetVisualAncestors().Contains(right) || !assistantView.IsEffectivelyVisible || question.Text!="继续")
             throw new Exception("Assistant draft lost");
         question.Text="";
+        foreach (bool fromEffects in new[] { false, true })
+        {
+            var detached=right.FloatPanel(3);
+            int hidden=0;
+            detached.PropertyChanged += (_,change) =>
+            {
+                if (change.Property==Visual.IsVisibleProperty && !detached.IsVisible) hidden++;
+            };
+            SelectPage(fromEffects ? "edit" : "effects");
+            UpdateLayout();
+            if (hidden!=0 || !detached.IsVisible || TopLevel.GetTopLevel(assistantView)!=detached)
+                throw new Exception("Assistant window replaced or hidden");
+            detached.Close();
+            UpdateLayout();
+            if (!assistantView.GetVisualAncestors().Contains(fromEffects ? right : effectsPanels[2]) ||
+                !assistantView.IsEffectivelyVisible) throw new Exception("Assistant dock destination");
+        }
         Console.WriteLine("ASSISTANT_WORKSPACE_OK");
         if (answer.Text != "测试回复" || shareProject.IsChecked != true || shareMedia.IsChecked != true || shareNodes.IsChecked != true)
             throw new Exception($"Assistant result {answer.Text}");

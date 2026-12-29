@@ -95,20 +95,10 @@ internal sealed partial class Workspace
         if (sourceViewer.Id != item.Id) LoadFootage(item);
     }
 
-    private readonly PanelSlot assistantHome = new(), effectsAssistant = new();
-
-    private void MoveAssistant(bool effects)
+    internal void AssistantWindowKey(KeyEventArgs e)
     {
-        var destination = effects ? effectsAssistant : assistantHome;
-        if (assistantView.Parent == destination) return;
-        bool follow = assistantView.IsEffectivelyVisible;
-        if (effects) right.ShowFloating(false,3);
-        (assistantView.Parent as Panel)?.Children.Remove(assistantView);
-        destination.Children.Add(assistantView);
-        if (!effects) right.ShowFloating(true,3);
-        if (!follow) return;
-        if (effects) effectsPanels[2].Select(2);
-        else right.Select(3);
+        if (compositor.IsVisible) effectsView?.HandleEffectsKey(e);
+        else if (shellBody.IsVisible) HandleShortcut(this,e);
     }
 
     private void SetMediaPage(bool visible, bool effects)
@@ -240,7 +230,7 @@ internal sealed partial class Workspace
             Refresh();
             compositionChanged = false;
         }
-        MoveAssistant(fx);
+        right.SwitchWorkspace(3, fx ? effectsPanels[2] : right);
         SetMediaPage(id == "media",fx);
         shellBody.IsVisible = id == "edit";
         Delivery.IsVisible = id == "deliver";

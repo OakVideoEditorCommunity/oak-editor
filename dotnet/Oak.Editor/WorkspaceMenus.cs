@@ -55,7 +55,7 @@ internal sealed partial class Workspace
         }));
         layout.EffectsWindows.Items.Add(Item(Labels.Ai,() =>
         {
-            effectsPanels[2].FocusPanel(2);
+            right.FocusPanel(3);
             question.Focus();
         }));
         layout.EffectsWindows.Items.Add(new Separator());

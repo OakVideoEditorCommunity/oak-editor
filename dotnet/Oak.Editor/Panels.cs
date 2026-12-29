@@ -109,7 +109,8 @@ internal sealed partial class Panels : DockPanel
     private readonly ScrollViewer scroll;
     private sealed class Tab(Panels home, int id, string title, Button button, Button closeButton, Control content)
     {
-        internal readonly Panels Home = home;
+        internal Panels Home = home;
+        internal (Panels Group, int Slot)? PreviousDock;
         internal readonly int Id = id;
         internal readonly string Title = title;
         internal readonly Button Button = button;
@@ -130,9 +131,9 @@ internal sealed partial class Panels : DockPanel
     private OakEffects.EffectsView? effectsOwner;
     internal bool IsOpen(int index) => !original[index].Closed;
     internal bool HasTabs => items.Count > 0;
-    internal void ShowFloating(bool visible, int? index = null)
+    internal void ShowFloating(bool visible)
     {
-        foreach (var tab in index is int i ? new[] { original[i] }.AsEnumerable() : original)
+        foreach (var tab in original)
         {
             if (tab.Floating is not { } window || tab.Closed) continue;
             if (visible && !window.IsVisible) window.Show(owner);
@@ -254,7 +255,7 @@ internal sealed partial class Panels : DockPanel
         if (tab.Floating is { } floating) floating.Activate();
         else
         {
-            if (owner != null && effectsOwner == null)
+            if (owner != null && tab.Group.effectsOwner == null)
             {
                 if (owner.enlarged != null && owner.enlarged != tab.Group) owner.TogglePanel();
                 owner.activeGroup = tab.Group;
@@ -332,7 +333,7 @@ internal sealed partial class Panels : DockPanel
             if (IsCloseButton(tab, e.Source) || origin == null || e.InitialPressMouseButton != MouseButton.Left) return;
             var point = e.GetPosition(owner);
             if (((Vector)(point - origin.Value)).Length < 8) return;
-            foreach (var target in targets)
+            foreach (var target in tab.Group.targets)
             {
                 Point local = e.GetPosition(target.scroll);
                 if (!new Rect(target.scroll.Bounds.Size).Contains(local)) continue;
@@ -345,7 +346,7 @@ internal sealed partial class Panels : DockPanel
         var detach = new MenuItem { Header = Labels.FloatPanel };
         detach.Click += (_, _) => Float(tab);
         var home = new MenuItem { Header = Labels.DockHome };
-        home.Click += (_, _) => Move(tab, tab.Home, tab.Id);
+        home.Click += (_, _) => Move(tab, tab.Home, Math.Min(tab.Id,tab.Home.items.Count));
         button.ContextMenu = new ContextMenu { Items = { detach, home } };
     }
 
@@ -353,17 +354,40 @@ internal sealed partial class Panels : DockPanel
     internal void ResetGroups()
     {
         if (owner.enlarged != null) owner.TogglePanel();
-        foreach (var group in targets)
-            foreach (var tab in group.original)
-                tab.Floating?.Close();
-        foreach (var group in targets)
-            foreach (var tab in group.original)
-                Move(tab, group, group.items.Count);
+        var tabs = targets.SelectMany(group => group.order).OrderBy(tab => tab.Id).ToArray();
+        foreach (var tab in tabs) tab.Floating?.Close();
+        foreach (var tab in tabs) Move(tab, tab.Home, tab.Home.items.Count);
         foreach (var group in targets)
         {
             group.Select(0);
             group.scroll.Offset = default;
         }
+    }
+
+    // A shared tab has one header, content and floating window. Only its return
+    // address changes while detached. Remember each workspace's dock position.
+    internal void SwitchWorkspace(int id, Panels home)
+    {
+        var tab = original[id];
+        if (home == tab.Home) return;
+        var source = tab.Group;
+        var (target, slot) = tab.PreviousDock ?? (home, home.order.Count);
+        tab.PreviousDock = (source, source.order.IndexOf(tab));
+        tab.Home = home;
+        source.order.Remove(tab);
+        target.order.Insert(Math.Clamp(slot, 0, target.order.Count), tab);
+        tab.Group = target;
+        if (tab.Floating != null) return;
+
+        bool selected = source.active == tab;
+        source.items.Remove(tab);
+        source.strip.Children.Remove(tab.Button);
+        source.host.Children.Remove(tab.Content);
+        if (selected) source.Activate(source.items.FirstOrDefault());
+        else source.notify();
+        if (tab.Closed) return;
+        RestoreClosed(tab);
+        target.Activate(selected ? tab : target.active ?? tab);
     }
 
     /// <summary>Transfer a panel between dock groups.</summary>
@@ -461,7 +485,12 @@ internal sealed partial class Panels : DockPanel
         var body = window.Body;
         body.Children.Add(tab.Content);
         var enabled = window.Bind(IsEnabledProperty, owner.PanelAvailability);
-        if (effectsOwner != null) effectsOwner.AttachFloating(window);
+        if (tab.Content is Oak.Views.AssistantView)
+        {
+            // The shared window must not keep routing keys to its original workspace.
+            window.KeyDown += (_, e) => owner.AssistantWindowKey(e);
+        }
+        else if (effectsOwner != null) effectsOwner.AttachFloating(window);
         else
         {
             owner.AttachShortcuts(window);
@@ -476,11 +505,8 @@ internal sealed partial class Panels : DockPanel
             window.Content = null;
             tab.Floating = null;
             tab.Closed = false;
-            int at = DockIndex(source, tab);
-            source.items.Insert(at, tab);
-            source.strip.Children.Insert(at, tab.Button);
-            source.host.Children.Insert(at, tab.Content);
-            source.Activate(tab);
+            RestoreClosed(tab);
+            tab.Group.Activate(tab);
         }
         window.Closed += (_, _) => Restore();
         try { window.Show(owner); }
@@ -669,9 +695,8 @@ internal sealed partial class Workspace
         inspectorScroll = ListPanel(effectStack);
         var captions = BuildCaptions();
         AcceptEffects(captions, captionsOnly: true);
-        assistantHome.Children.Add(BuildAssistant());
         right = new Panels((Labels.Inspector, inspectorScroll), (Labels.History, ListPanel(historyPanel)),
-            (Labels.Captions, captions), (Labels.Ai, assistantHome), (Labels.Properties, ListPanel(properties)));
+            (Labels.Captions, captions), (Labels.Ai, BuildAssistant()), (Labels.Properties, ListPanel(properties)));
         // Colour the existing gaps so even two edge-to-edge black frames
         // have distinct panel boundaries, without shrinking either viewport.
         var layout = new Oak.Views.DockLayout();
