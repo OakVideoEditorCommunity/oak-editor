@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.OakVideoEditorCommunity.Oak</id>
+  <name>Oak Video Editor</name>
+  <name xml:lang="zh-CN">Oak 视频编辑器</name>
+  <summary>Edit multicamera video, audio and subtitles on a timeline</summary>
+  <summary xml:lang="zh-CN">在时间线上剪辑多机位视频、音频和字幕</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Synchronize camera angles, trim clips and adjust color in a multitrack video project. Oak supports proxy media for high-resolution footage and requires a Wayland desktop.</p>
+    <p xml:lang="zh-CN">在多轨项目中同步机位、修剪片段和调色。Oak 支持使用代理媒体剪辑高分辨率素材，需要 Wayland 桌面。</p>
+  </description>
+  <launchable type="desktop-id">io.github.OakVideoEditorCommunity.Oak.desktop</launchable>
+  <url type="homepage">https://github.com/OakVideoEditorCommunity/oak-editor</url>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

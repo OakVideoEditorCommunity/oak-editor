@@ -449,3 +449,67 @@ jobs:
           name: ${{ github.ref_name }}
           draft: true
           files: artifacts/*
+
+  flatpak:
+    name: Sign and publish Oak Flatpak to R2
+    needs: [release]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    environment: flatpak
+    permissions:
+      contents: read
+    concurrency:
+      group: oak-flatpak-stable
+      cancel-in-progress: false
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: oak-linux-debian
+          path: packages
+      - name: Install repository tools and the Flatpak runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree appstream-util patchelf
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --no-related flathub org.freedesktop.Platform//26.08
+          python3 -m venv "$RUNNER_TEMP/r2"
+          "$RUNNER_TEMP/r2/bin/pip" install boto3==1.45.9
+      - name: Import the matching Debian build and runtime libraries
+        run: |
+          mkdir deps
+          docker run --rm debian:13 bash -ec '
+            apt-get update >&2
+            apt-get install -y --no-install-recommends libplacebo349 libvpl2 >&2
+            tar -chf - -C / usr/lib/x86_64-linux-gnu/{libplacebo.so.349,libvpl.so.2} usr/share/doc/{libplacebo349,libvpl2}/copyright
+          ' | tar xf - -C deps
+          DEBIAN_ROOT="$PWD/deps" packaging/flatpak/build.sh packages/*+debian_amd64.deb "$GITHUB_REF_NAME"
+      - name: Sign the repository
+        env:
+          SIGNING_KEY: ${{ secrets.OAK_FLATPAK_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$SIGNING_KEY" | gpg --batch --import
+          unset SIGNING_KEY
+          packaging/flatpak/export.sh
+      - name: Verify installation and engine loading
+        run: |
+          flatpak remote-add --user --gpg-import=packaging/flatpak/oak.gpg oak "file://$PWD/repo"
+          flatpak install --user -y --no-related --no-deps oak io.github.OakVideoEditorCommunity.Oak
+          timeout 60 flatpak run --user io.github.OakVideoEditorCommunity.Oak --sqlite-location
+      - name: Upload signed content before repository indexes
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: '"$RUNNER_TEMP/r2/bin/python" packaging/flatpak/upload.py'
+      - name: Verify public indexes and install links
+        run: |
+          for key in summary.idx oak.flatpakrepo oak.flatpakref; do
+            curl -fsSL --retry 4 --retry-all-errors "https://flatpak.oakvideoeditor.org/$key" -o "$RUNNER_TEMP/$key"
+            cmp "repo/$key" "$RUNNER_TEMP/$key"
+          done
