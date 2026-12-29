@@ -378,6 +378,13 @@ jobs:
           dpkg-deb -f "$package" Recommends | grep -q 'libggml0-backend-vulkan'
           ! dpkg-deb -f "$package" Recommends | grep -q 'libggml-vulkan'
 
+      - name: Package and smoke-test AppImage
+        if: matrix.distro == 'debian'
+        shell: bash
+        run: |
+          apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils
+          tooling/package/build-appimage.sh target/release/oak-editor_*+debian_amd64.deb
+
       - name: Package Fedora release
         if: matrix.distro == 'fedora'
         shell: bash
@@ -464,6 +471,9 @@ jobs:
         run: |
           mkdir -p dist
           cp target/release/*.deb dist/ 2>/dev/null || true
+          if [[ "${{ matrix.distro }}" == debian ]]; then
+            cp target/release/*.AppImage dist/
+          fi
           cp target/release/*.rpm dist/ 2>/dev/null || true
           # Keep the epoch in .PKGINFO, but colons are invalid in Actions artifacts.
           for pkg in target/arch/*.pkg.tar.zst; do

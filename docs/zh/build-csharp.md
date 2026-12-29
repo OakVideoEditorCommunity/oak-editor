@@ -134,3 +134,16 @@ dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifact
 | `NU1004` 提到 ILCompiler 从 10.0.14 变成其他版本 | 在执行命令的目录检查 `dotnet --version`。按第 1 节选定 SDK，保留仓库的锁文件。 |
 | 提示 `Incompatible Quercus engine` 或找不到 `quercus_video_buffer_is_pq` | 旧引擎的异步预览接口与当前客户端不兼容。检查启动日志中的 `Quercus engine` 路径，按第 3 节准备配套版本并重新构建客户端。 |
 | 找不到 `libquercus_engine.so` 或存在未解析的符号 | 确认引擎提交与 CI 一致，执行 `ldd "$QUERCUS_LIB/libquercus_engine.so"` 检查缺失依赖，再重新发布。 |
+
+## Linux AppImage（x86-64）
+
+CD 在 Debian 13 上用同一次构建的 NativeAOT 软件包生成 AppImage。若要在 Debian 13 amd64 上复现，把 CD 的 Debian 安装包放入 `target/release`，在仓库根目录执行以下命令。
+
+```bash
+sudo apt-get install ./target/release/oak-editor_*+debian_amd64.deb curl squashfs-tools desktop-file-utils
+tooling/package/build-appimage.sh target/release/oak-editor_*+debian_amd64.deb
+```
+
+脚本会校验固定版本的 AppImage 运行时和许可证，检查解包后的动态库，并通过查询项目库位置验证引擎能否加载。离线构建时，可将 `APPIMAGE_RUNTIME_DIR` 指向含有 `runtime` 和 `LICENSE-runtime` 的目录，文件摘要须与脚本一致。
+
+生成文件为 `target/release/Oak-<版本号>-x86_64.AppImage`。下载后用 `chmod +x` 添加执行权限。运行环境需要 Wayland、glibc 2.39 或更高版本、系统显卡驱动、Vulkan、ALSA 和 PipeWire。包内包含 libplacebo、VA-API、oneVPL 和 ICU。系统不支持 FUSE 时，可在 Oak 的启动参数前加 `--appimage-extract-and-run`。
