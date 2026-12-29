@@ -412,6 +412,7 @@ public sealed partial class ProjectDocument : IDisposable
     private Task<bool>? generating;
     /// <summary>Read proxy availability separately from the user’s preference to play it.</summary>
     public ProxyStatus Proxy(ulong id) => session.Proxy(id);
+    public bool IsStillSource(ulong id) => session.IsStillSource(id);
     /// <summary>Record the per-source choice of proxy or original.</summary>
     public void EnableProxy(ulong id, bool enabled) => Change(() => session.EnableProxy(id, enabled));
 

@@ -3,6 +3,27 @@ using Xunit;
 
 public sealed class ViewerPresentationTests
 {
+    [Fact]
+    public void AdviceRequiresSustainedLowFpsAndResetsOnRecovery()
+    {
+        var pressure = new PlaybackPressure();
+        var low = new ViewerFpsReading(ViewerFpsSource.DeliveredFrames, 5);
+        pressure.Observe(0, 30, low);
+        pressure.Observe(2.9, 30, low);
+        Assert.False(pressure.Slow);
+        pressure.Observe(3, 30, null);
+        pressure.Observe(4, 30, low);
+        Assert.False(pressure.Slow);
+        pressure.Observe(7, 30, low);
+        Assert.True(pressure.Slow);
+        pressure.Observe(8, 30, new ViewerFpsReading(ViewerFpsSource.PresentationFeedback, 24));
+        Assert.False(pressure.Slow);
+        pressure.Observe(9, 30, low);
+        pressure.Reset();
+        pressure.Observe(13, 30, low);
+        Assert.False(pressure.Slow);
+    }
+
     /// <summary>Count presented tags while excluding discarded frames.</summary>
     [Fact]
     public void CountsBatchedFeedbackWithoutCountingDiscardedTags()

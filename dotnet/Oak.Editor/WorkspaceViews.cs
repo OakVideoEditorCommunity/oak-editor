@@ -207,3 +207,8 @@ public sealed partial class PanelPalette : ResourceDictionary
 {
     public PanelPalette() => Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(this);
 }
+
+public sealed partial class PlaybackDiagnostics : Window
+{
+    public PlaybackDiagnostics() => InitializeComponent();
+}

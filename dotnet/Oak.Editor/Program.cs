@@ -663,6 +663,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             foreach (var (name, button) in sequenceViewer.TransportCommands())
                 playback.Items.Add(Linked(name, button));
             playback.Items.Add(sequenceViewer.ResolutionOptions());
+            playback.Items.Add(sequenceViewer.DiagnosticsItem());
             var windowMenu = layout.WindowMenu;
             windowMenu.Header = Labels.WindowMenu;
             // Register a dock activation command in the Window menu.

@@ -53,11 +53,12 @@ internal sealed partial class Viewer
     /// enabled.</summary>
     private void SamplePresentationFps()
     {
-        if (!showFps || transport.Active != this) return;
+        if (fixedGrid || !hasVideo || transport.Active != this) return;
         long deliveredTag = Volatile.Read(ref shown)?.Tag ?? 0;
         var reading = fpsMeter.Sample(Volatile.Read(ref presented), deliveredTag,
             Stopwatch.GetElapsedTime(fpsClock).TotalSeconds, PresentationCount);
-        if (reading == fpsReading) return;
+        SampleDiagnostics(reading);
+        if (!showFps || reading == fpsReading) return;
         fpsReading = reading;
         UpdatePresentationFpsHeader();
     }

@@ -55,6 +55,12 @@ public sealed unsafe partial class EditorSession
     }
 
     /// <summary>Inspect the first video stream before applying still-image duration rules.</summary>
+    public bool IsStillSource(ulong id)
+    {
+        CheckAccess();
+        return StillSource(id);
+    }
+
     private bool StillSource(ulong id)
     {
         StreamVideoParams video = default;

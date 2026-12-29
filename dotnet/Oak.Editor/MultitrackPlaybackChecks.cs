@@ -30,6 +30,8 @@ internal sealed partial class Workspace
         await sequenceViewer.Pending;
         await sequenceViewer.VerifyRaster(3840, 2160, 0);
         await Task.Delay(1500);
+        bool diagnose = Environment.GetEnvironmentVariable("OAK_TEST_DIAGNOSTICS") == "1";
+        if (diagnose) sequenceViewer.ShowDiagnostics();
         sequenceViewer.ClickPlay();
         await Task.Delay(1500);
         long start = sequenceViewer.Position;
@@ -44,6 +46,7 @@ internal sealed partial class Workspace
         Console.WriteLine($"LOOKAHEAD peak={sequenceViewer.PeakLookahead}");
         if (dualAv) Console.WriteLine($"DUAL_AV underruns={transport.Underruns}");
         sequenceViewer.Pause();
+        if (diagnose) sequenceViewer.VerifyDiagnostics();
         await sequenceViewer.Pending;
         await Task.Delay(300);
         if (!sequenceViewer.Displayed || sequenceViewer.NeedsCpuPreview) throw new Exception("Missing stopped frame");
@@ -78,5 +81,18 @@ internal sealed partial class Viewer
         if (transport.Active == this || upcoming.Count != 0 || tail != null || !Displayed || NeedsCpuPreview ||
             image?.Frame.Pixels.Length != 3840 * 2160 * 4)
             throw new Exception("Stopped AV preview retained speculative frames or lost its CPU pixels");
+    }
+}
+
+internal sealed partial class Viewer
+{
+    internal void VerifyDiagnostics()
+    {
+        if (diagnostics is not { IsVisible: true } panel || measured == null)
+            throw new Exception("Missing playback diagnostics");
+        Console.WriteLine($"DIAGNOSTICS {panel.RateLine.Text}\n{panel.Details.Text}\n{panel.Advice.Text}");
+        if (originalChoice != 1 || divisor != 1)
+            throw new Exception("Diagnostics changed the manual preview choice");
+        panel.Close();
     }
 }

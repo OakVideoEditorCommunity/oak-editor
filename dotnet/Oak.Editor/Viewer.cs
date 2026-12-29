@@ -173,6 +173,11 @@ internal sealed partial class Viewer : DockPanel
         controls.Children.Add(buttons);
         ToolTip.SetTip(output, Labels.PreviewSignal);
         var times = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { counter, output } };
+        if (!fixedGrid)
+        {
+            diagnosticHint.Click += (_, _) => ShowDiagnostics();
+            times.Children.Add(diagnosticHint);
+        }
         if (scopes) times.Children.Add(fpsDisplay);
         var left = new Viewbox { Child = times, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { duration } };
@@ -313,6 +318,7 @@ internal sealed partial class Viewer : DockPanel
         request = null;
         sourceRange = null;
         Id = null;
+        ResetDiagnostics();
         document = null;
         proxySize = null;
         first.IsEnabled = previous.IsEnabled = next.IsEnabled = final.IsEnabled = plane.IsVisible = false;
@@ -371,6 +377,7 @@ internal sealed partial class Viewer : DockPanel
     {
         ResetPresentationFps();
         transport.Stop();
+        ResetDiagnostics();
         Request(frame);
     }
 
@@ -380,6 +387,7 @@ internal sealed partial class Viewer : DockPanel
     {
         ResetPresentationFps();
         DiscardUpcoming();
+        DiagnosticsPlaying(active);
         if (active) EndOverlay();
         else if (document != null && (image?.Frame.External != null || sharedPreview && request != null))
         {

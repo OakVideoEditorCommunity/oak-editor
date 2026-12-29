@@ -15,11 +15,13 @@ internal sealed partial class Viewer
     private void ConfigureRaster()
     {
         DiscardUpcoming();
+        fpsMeter.Reset();
         var (w, h) = proxySize ?? (inputWidth, inputHeight);
         divisor = (proxySize.HasValue ? proxyChoice : originalChoice)
             ?? PreviewSurface.DefaultDivisor(w, h, proxySize.HasValue);
         (width, height) = PreviewSurface.Size(w, h, divisor);
         UpdatePlaneGeometry();
+        ResetDiagnostics();
     }
 
     /// <summary>Change preview resolution without carrying old-size frames across the switch.</summary>
@@ -68,7 +70,7 @@ internal sealed partial class Viewer
     /// <summary>Include presentation rate controls only for views that support them.</summary>
     private ContextMenu ResolutionMenu(bool presentationFps)
     {
-        var menu = new ContextMenu { Items = { ResolutionOptions() } };
+        var menu = new ContextMenu { Items = { ResolutionOptions(), DiagnosticsItem() } };
         if (presentationFps) AddPresentationFpsItems(menu);
         return menu;
     }
@@ -83,8 +85,9 @@ internal sealed partial class Workspace
     /// <summary>Apply proxy selection to the source viewer.</summary>
     private (int, int)? SourceProxy(ulong id)
     {
-        if (!preferences.UseProxyMedia || document.Proxy(id) is not { Enabled: true, State: ProxyState.Ready } info)
-            return null;
+        var info = document.Proxy(id);
+        sourceViewer.DescribeProxies(id, preferences.UseProxyMedia, document.IsStillSource(id) ? [] : [info]);
+        if (!preferences.UseProxyMedia || info is not { Enabled: true, State: ProxyState.Ready }) return null;
         try
         {
             var file = new FileInfo(info.Path);
@@ -106,11 +109,12 @@ internal sealed partial class Workspace
     /// <summary>Reconfigure sequence playback for the chosen proxy policy.</summary>
     private (int, int)? SequenceProxy(Sequence seq, IReadOnlyList<TimelineTrack> tracks)
     {
-        if (!preferences.UseProxyMedia) return null;
         var ids = tracks.Where(t => t.Media == TrackMedia.Video && !t.Muted)
             .SelectMany(t => t.Blocks).Where(b => b.Enabled && b.FootageId.HasValue)
             .Select(b => b.FootageId!.Value).Distinct().ToArray();
-        return ids.Length > 0 && ids.All(id => document.Proxy(id) is { Enabled: true, State: ProxyState.Ready })
+        var proxies = ids.Select(id => document.Proxy(id)).ToArray();
+        sequenceViewer.DescribeProxies(seq.Id, preferences.UseProxyMedia, proxies.Where((_, i) => !document.IsStillSource(ids[i])));
+        return preferences.UseProxyMedia && ids.Length > 0 && proxies.All(info => info is { Enabled: true, State: ProxyState.Ready })
             ? (seq.Width, seq.Height) : null;
     }
 }
