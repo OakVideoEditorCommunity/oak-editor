@@ -15,6 +15,14 @@ public sealed record MediaPathMapping(string Source, string Target)
     }
 }
 
+public enum MediaRelocationMode
+{
+    PathMapping,
+    LibraryCommit,
+    SaveCopy,
+    WorkingCopyOnly
+}
+
 public static class MediaPaths
 {
     private static string MappingFile => Environment.GetEnvironmentVariable("OAK_PATH_MAPPINGS") ??
@@ -72,6 +80,12 @@ public static class MediaPaths
         if (!path.StartsWith(directory, Comparison)) return null!;
         return Path.Combine(target, path[directory.Length..]);
     }
+
+    /// <summary>Classify how relocated media paths should be persisted for the active storage lifecycle.</summary>
+    public static MediaRelocationMode RelocationMode(bool hasWriterLease, bool remoteLibrary, string? savedPath) =>
+        hasWriterLease
+            ? (remoteLibrary ? MediaRelocationMode.PathMapping : MediaRelocationMode.LibraryCommit)
+            : (!string.IsNullOrWhiteSpace(savedPath) ? MediaRelocationMode.SaveCopy : MediaRelocationMode.WorkingCopyOnly);
 
     /// <summary>Find a shared directory boundary suitable for relocating several sources.</summary>
     public static string CommonRoot(IEnumerable<string> paths)
