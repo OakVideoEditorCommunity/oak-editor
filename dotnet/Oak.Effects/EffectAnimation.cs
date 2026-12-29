@@ -166,7 +166,7 @@ public sealed partial class EffectsView
     Button EffectKeyButton(int index,string key,Action toggle,bool color=false)
     {
         var b=new Button {Content=vm.EffectIcon(index,key,color?0:-1),Padding=new Avalonia.Thickness(4,0)};
-        ToolTip.SetTip(b,L.T("Add or remove a key at the playhead"));
+        ToolTip.SetTip(b,L.T("Toggle keyframe"));
         b.Click+=(_,_)=>Change(toggle);
         return b;
     }

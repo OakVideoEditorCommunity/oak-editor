@@ -81,6 +81,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
     {
         InitializeComponent();
         DataContext = vm = editor;
+        Tracks.EditKeyValue = () => { LaneValue.Focus(); LaneValue.SelectAll(); };
+        Tracks.KeyDown += (_, e) =>
+        {
+            // Handle paging before the enclosing ScrollViewer consumes it.
+            if (!readOnlyPreview && !e.Handled && (e.Key is Key.PageUp or Key.PageDown) && TimelineShortcut(e))
+                e.Handled=true;
+        };
         if (Design.IsDesignMode)
             return;
         SetupTitleColors();
@@ -319,8 +326,11 @@ public sealed partial class EffectsView : UserControl, IDisposable
             _ = SaveProject(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             return;
         }
-        if (e.Handled || e.Source is TextBox)
+        if (e.Handled || e.Source is TextBox ||
+            e.Source is Visual source && source.GetVisualAncestors().Any(v=>v is TextBox))
             return;
+        if (TimelineShortcut(e)) { e.Handled=true; return; }
+        if ((e.KeyModifiers & KeyModifiers.Alt)!=0) return;
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
             switch (e.Key)
@@ -378,28 +388,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
             if (layerList || target == Tracks && Tracks.LayerSelected && vm.Marked.Count == 0) DeleteLayer();
             else if (vm.Marked.Count > 0 || vm.OnKey) RemoveKeys(this,e);
             else if (target == Handles) DeleteLayer();
-            e.Handled = true;
-            return;
-        }
-        if (e.Key is Key.P or Key.S or Key.R or Key.T or Key.U)
-        {
-            if (e.Key == Key.U)
-                vm.AnimatedOnly = !vm.AnimatedOnly;
-            else
-                vm.ChannelIndex = e.Key switch
-                {
-                    Key.P => 0,
-                    Key.S => 2,
-                    Key.R => 4,
-                    _ => 5
-                };
-            Tracks.Reveal(vm);
-            e.Handled = true;
-            return;
-        }
-        if (e.Key == Key.Left || e.Key == Key.Right)
-        {
-            Seek(vm.Frame + (e.Key == Key.Left ? -1 : 1));
             e.Handled = true;
             return;
         }

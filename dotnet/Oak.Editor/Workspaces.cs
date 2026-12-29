@@ -376,6 +376,45 @@ internal sealed partial class Workspace
         document.Undo();
         effectsView.Synchronize();
         Console.WriteLine("KEY_DELETE_OK");
+        {
+            var timelineControl=effectsView.Tracks;
+            void Hotkey(Key k,KeyModifiers m=KeyModifiers.None)=>SendKey(timelineControl,k,m);
+            Hotkey(Key.A);
+            if (model.ActiveId!="anchor_x") throw new Exception("Anchor shortcut");
+            Hotkey(Key.P);
+            if (model.ActiveId!="x") throw new Exception("Position shortcut");
+            Hotkey(Key.PageDown,KeyModifiers.Shift);
+            if (model.Frame!=10) throw new Exception("Step ten frames "+model.Frame);
+            timelineControl.SetExpanded(model,true);
+            UpdateLayout();
+            var countBefore=model.KeysOf("x")!.Count;
+            void ClickHead()
+            {
+                using var pointer=new Pointer(951,PointerType.Mouse,true);
+                var x=Timeline.Left+timelineControl.VisibleWidth*timelineControl.Viewport.At(model.Frame/model.Fps/model.Duration);
+                var y=Timeline.Ruler+(model.Selection+1.5)*Timeline.Row;
+                var pt=timelineControl.TranslatePoint(new Point(x,y),this)!.Value;
+                timelineControl.RaiseEvent(new PointerPressedEventArgs(timelineControl,pointer,this,pt,0,
+                    new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
+                timelineControl.RaiseEvent(new PointerReleasedEventArgs(timelineControl,pointer,this,pt,2,
+                    new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+            }
+            ClickHead();
+            ClickHead();
+            if (model.KeysOf("x")!.Count!=countBefore+1 || !model.OnKey || model.Marked.Count!=1)
+                throw new Exception("Click playhead to insert or select "+model.Status);
+            Hotkey(Key.J);
+            if (model.Frame!=0) throw new Exception("Previous key");
+            Hotkey(Key.K);
+            if (model.Frame!=10) throw new Exception("Next key");
+            Hotkey(Key.P,KeyModifiers.Alt|KeyModifiers.Shift);
+            if (!model.OnKey || model.KeysOf("y")!.Count!=2) throw new Exception("Complete position pair");
+            Hotkey(Key.P,KeyModifiers.Alt|KeyModifiers.Shift);
+            if (model.OnKey || model.KeysOf("x")!.Count!=countBefore) throw new Exception("Remove position pair");
+            Hotkey(Key.Home);
+            timelineControl.SetExpanded(model,false);
+            Console.WriteLine("PLAYHEAD_KEY_OK");
+        }
         var baseline = document.EffectsSnapshot;
         UpdateLayout();
         double fullWidth = effectsPanels[1].Bounds.Width;

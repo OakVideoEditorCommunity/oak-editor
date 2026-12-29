@@ -49,6 +49,8 @@ public sealed class Timeline : Control
     }
     protected override Size MeasureOverride(Size available) =>
         new(0, Ruler + Row * (DataContext is Editor e ? LaneCount(e) : 0));
+    internal Action? EditKeyValue;
+    bool headClick;
     string? property;
     public void Reveal(Editor e)
     {
@@ -193,6 +195,7 @@ public sealed class Timeline : Control
     {
         if (DataContext is not Editor editor)
             return;
+        headClick=false;
         Focus();
         bool context = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
         var p = e.GetPosition(this);
@@ -235,7 +238,10 @@ public sealed class Timeline : Control
             var times = property == null ? row.Keys : editor.KeysOf(property)?.Select(k => row.Start + Editor.Seconds(k!["time"]!)).ToArray() ?? [];
             double key = times.DefaultIfEmpty(double.PositiveInfinity).MinBy(k => Math.Abs(k - t));
             bool edge = Math.Abs((p.Y - Ruler) % Row - Row / 2) > 5;
-            if (!edge && Math.Abs(key - t) <= distance)
+            bool left=e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+            bool onHead=left && e.KeyModifiers==KeyModifiers.None &&
+                Math.Abs(p.X-At(editor.Frame/editor.Fps/editor.Duration))<=5;
+            if ((!edge || onHead) && Math.Abs(key - t) <= distance)
             {
                 LayerSelected = false;
                 drag = "Key";
@@ -254,6 +260,14 @@ public sealed class Timeline : Control
                         return;
                     }
                     editor.Marked.Add(mark);
+                    if (left && e.ClickCount==2)
+                    {
+                        drag=null;
+                        editor.Frame=(int)Math.Round(key*editor.Fps);
+                        EditKeyValue?.Invoke();
+                        e.Handled=true;
+                        return;
+                    }
                 }
                 else
                     editor.MarkLayerKey(key,(e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0);
@@ -265,13 +279,14 @@ public sealed class Timeline : Control
                     editor.Marked.Clear();
                 drag = "Box";
                 boxStart = boxEnd = p;
-                if (e.ClickCount == 2)
+                headClick=onHead;
+                if (left && e.ClickCount == 2)
                 {
                     drag = null;
-                    Seek(p.X);
+                    if (!onHead) Seek(p.X);
                     try
                     {
-                        editor.ChangeChannel(editor.Channels.ElementAt(editor.ChannelIndex), true);
+                        editor.KeyAtCursor(false,editor.ChannelIndex);
                     }
                     catch (Exception ex) { editor.Status = ex.Message; }
                     return;
@@ -346,7 +361,9 @@ public sealed class Timeline : Control
                 if (drag == "Box")
                 {
                     var rect = new Rect(boxStart, e.GetPosition(this)).Normalize();
-                    if (rect.Width < 3)
+                    if (headClick && rect.Width<3 && rect.Height<3 && property==vm.ActiveId)
+                        vm.KeyAtCursor(false,vm.ChannelIndex);
+                    else if (rect.Width < 3)
                         Seek(boxStart.X);
                     else
                     {
