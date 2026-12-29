@@ -1,6 +1,6 @@
 #!/bin/sh
 # Flatpak changes XDG roots. Point Oak and Quercus at the native installation's
-# directories. Only explicitly mounted subdirectories are visible in the sandbox.
+# directories, including user-level OFX licensing and configuration data.
 set -eu
 export XDG_CONFIG_HOME="${HOST_XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_DATA_HOME="${HOST_XDG_DATA_HOME:-$HOME/.local/share}"

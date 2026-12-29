@@ -39,12 +39,4 @@ appstream-compose --prefix="$PWD/build/files" --origin=flatpak --basename="$id" 
 test -s "$share/app-info/xmls/$id.xml.gz"
 flatpak build-finish build --command=oak-flatpak --env=QUERCUS_LIB=/app/lib/oak-editor \
     --share=network --share=ipc --socket=wayland --socket=pulseaudio --device=dri \
-    --filesystem=host-os:ro --filesystem='~/.OFX/Plugins:ro' \
-    --filesystem=xdg-data/OFX/Plugins:ro --filesystem=xdg-data/olive/ofx/Plugins:ro \
-    --filesystem='~/.oak:ro' --filesystem=xdg-data/oak-nativeaot:ro \
-    --filesystem=xdg-config/oak:create --filesystem=xdg-config/quercus:create \
-    --filesystem=xdg-data/oak:create --filesystem=xdg-data/quercus:create \
-    --filesystem=xdg-cache/oak:create --filesystem=xdg-cache/quercus:create \
-    --filesystem='~/.local/state/oak:create' --filesystem='~/.local/state/quercus:create' \
-    --filesystem=xdg-videos --filesystem=xdg-pictures --filesystem=xdg-music \
-    --filesystem=xdg-documents --filesystem=xdg-download --filesystem=/run/media
+    --filesystem=host

@@ -18,37 +18,23 @@ flatpak update --user io.github.OakVideoEditorCommunity.Oak
 
 ## Sandbox and native installations
 
-Oak and Quercus share their native settings, project libraries, cached media,
-logs, downloaded models and personal language packs. This includes saved AI
-credentials. Avoid editing one project from both installations at once.
-Removing the Flatpak does not remove these shared files.
+Oak requests `--filesystem=host` so commercial OFX plug-ins can find
+vendor-specific license files and write activation data at their usual
+locations. This also gives Oak and its plug-ins read and write access to
+unrelated personal files where the current user has permission. Install
+only trusted plug-ins.
 
-The launcher restores the host XDG configuration, data, cache and state
-roots. Only Oak and Quercus subdirectories are mounted there. The default
-state root is ~/.local/state. For a custom state root, grant its Oak and
-Quercus subdirectories separately. The migration sources ~/.oak and
-~/.local/share/oak-nativeaot are read-only.
+The launcher restores the host XDG roots. Oak and Quercus share settings,
+saved AI credentials, project libraries, models, caches and language packs
+with native installations. Avoid editing one project from both at once.
+Removing the Flatpak leaves the shared files in place.
 
-User OFX bundles in ~/.OFX/Plugins, ~/.local/share/OFX/Plugins and
-~/.local/share/olive/ofx/Plugins are read-only. The read-only host-os
-mount makes /usr/OFX/Plugins and /usr/local/OFX/Plugins visible under
-/run/host/usr. The launcher adds those paths to OFX_PLUGIN_PATH. It does
-not load the host's entire library path. Third-party plug-ins may still
-need additional runtime libraries or vendor services.
-
-Personal translations in ~/.local/share/oak/i18n and system translations
-in /usr/{local/,}share/oak/i18n are available by default. For installations
-using /etc/oak/i18n, copy the language packs into the personal directory
-or explicitly grant host-etc:ro. Flatpak reserves /etc and the latter
-option makes the entire host /etc tree visible read-only.
-
-Media access covers the standard Videos, Pictures, Music, Documents and
-Downloads folders and /run/media. Grant additional working directories
-individually, for example:
-
-```sh
-flatpak override --user --filesystem=/mnt/footage io.github.OakVideoEditorCommunity.Oak
-```
+Flatpak still reserves some paths. In particular, host /usr and /etc
+appear at /run/host/usr and /run/host/etc. Oak adds the host's system
+OFX directories to OFX_PLUGIN_PATH and translation directories to
+XDG_DATA_DIRS. This does not redirect absolute paths hardcoded inside
+a plug-in, install its dependencies or connect to vendor services.
+See [Flatpak filesystem permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access).
 
 ## Releases
 
