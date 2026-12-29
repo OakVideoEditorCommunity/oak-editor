@@ -21,6 +21,18 @@ internal static class Labels
     internal static string ParameterName(string typeId, string parameterId, string fallback) =>
         Oak.Application.EffectLabels.Parameter(Packs, typeId, parameterId, fallback);
 
+    internal static IReadOnlyList<string> RampOptions =>
+        [Translate("node.ramp.linear","Linear"), Translate("node.ramp.radial","Radial"), Translate("node.ramp.fade","Radial fade")];
+
+    internal static string RadialLabel(string key, string fallback) => key switch
+    {
+        "point0_in" => Translate("node.ramp.center","Center"),
+        "point1_in" => Translate("node.ramp.radius","Radius point"),
+        "color0_in" => Translate("node.ramp.inner","Center color"),
+        "color1_in" => Translate("node.ramp.outer","Edge color"),
+        _ => fallback
+    };
+
     public static string AiEdits => Translate("avalonia.AiEdits", Chinese ? "允许建议一次剪辑（需共享工程概览）" : "Suggest one edit (requires project overview)");
     public static string AiApply => Translate("avalonia.AiApply", Chinese ? "确认并执行" : "Apply this edit");
     public static string AiReject => Translate("avalonia.AiReject", Chinese ? "忽略建议" : "Dismiss");

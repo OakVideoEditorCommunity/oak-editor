@@ -15,7 +15,7 @@ public sealed partial class Editor
             "point1_in" => L.T("Ramp end"),
             "color0_in" => L.T("Ramp start color"),
             "color1_in" => L.T("Ramp end color"),
-            _ => fallback
+            _ => Labels.ParameterName(type,key,fallback)
         } : Labels.ParameterName(type,key,string.IsNullOrEmpty(fallback) ? key : fallback);
 
     // Read implicit defaults without materialising them in the project until edited.
@@ -38,6 +38,12 @@ public sealed partial class Editor
         }
         var scalars = effect["params"]?.AsObject();
         var vectors = effect["vectors"]?.DeepClone().AsObject() ?? new JsonObject();
+        string? mode = type == "org.olivevideoeditor.Olive.ramp" ? scalars?["ramp_mode_in"]?.ToString() : null;
+        string Label(string key, string fallback)
+        {
+            string label = InputLabel(type,key,fallback);
+            return mode is "1" or "2" ? Labels.RadialLabel(key,label) : label;
+        }
         var inputs = new List<EffectInput>();
         var colors = new Dictionary<string,string>();
         var known = new HashSet<string>();
@@ -46,7 +52,7 @@ public sealed partial class Editor
             string key = field.Id;
             if (field.Element >= 0 || field.Kind is ParameterKind.Text or ParameterKind.Rational or ParameterKind.Button ||
                 !known.Add(key)) continue;
-            string label = InputLabel(type,key,field.Label);
+            string label = Label(key,field.Label);
             if (field.Kind is ParameterKind.Vector2 or ParameterKind.Vector3 or ParameterKind.Vector4 or ParameterKind.Color)
             {
                 if (vectors[key] == null)
@@ -55,7 +61,7 @@ public sealed partial class Editor
             }
             else
                 inputs.Add(new(index,key,scalars?[key]?.ToString() ?? field.Value)
-                    { Caption=label, CanPick=transform && key is "x" or "anchor_x", Options=field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options });
+                    { Caption=label, CanPick=transform && key is "x" or "anchor_x", Options=key == "ramp_mode_in" && type == "org.olivevideoeditor.Olive.ramp" ? Labels.RampOptions : field.Kind == ParameterKind.Boolean ? [L.T("Off"),L.T("On")] : field.Options });
         }
         if (scalars != null)
             foreach (var (key,value) in scalars)
@@ -68,7 +74,7 @@ public sealed partial class Editor
                 colors.TryAdd(key,key=="color_key" ? L.T("Key color") : key);
                 continue;
             }
-            var label = InputLabel(type,key,schema.FirstOrDefault(f=>f.Id==key)?.Label ?? key);
+            var label = Label(key,schema.FirstOrDefault(f=>f.Id==key)?.Label ?? key);
             for (int axis=0;axis<data.Count;axis++)
                 inputs.Add(new(index,key,data[axis]!.ToString())
                 {
@@ -77,6 +83,7 @@ public sealed partial class Editor
                     Component=axis, Vector=data
                 });
         }
+        if (mode == "2") colors.Remove("color1_in");
         return new(index,EffectName(Effects.FirstOrDefault(name=>name.Equals(id,StringComparison.OrdinalIgnoreCase)) ?? id),
             effect["enabled"]?.GetValue<bool>() ?? true,inputs.ToArray(),vectors,colors);
     }

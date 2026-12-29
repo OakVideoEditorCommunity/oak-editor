@@ -74,6 +74,11 @@ internal sealed partial class Workspace
                 titleMotion = (node.Id, fields[index]);
             }
         }
+        if (node.Type == "org.olivevideoeditor.Olive.ramp" && fields.FirstOrDefault(f => f.Id == "ramp_mode_in") is {} mode)
+        {
+            fields = fields.Where(f => mode.Value != "2" || f.Id != "color1_in")
+                .Select(f => f.Id == mode.Id ? f with { Options = Labels.RampOptions } : f).ToArray();
+        }
         var bands = ThreeWayColorIds.Select(id =>
             fields.FirstOrDefault(field => field.Id == id && field.Kind == ParameterKind.Color)).ToArray();
         string[] wheelIds = bands.All(field => field != null) ? ThreeWayColorIds : [];
@@ -85,6 +90,8 @@ internal sealed partial class Workspace
         foreach (var field in fields)
         {
             string translated = Labels.ParameterName(node.Type, field.Id, field.Label);
+            if (node.Type == "org.olivevideoeditor.Olive.ramp" && fields.Any(f => f.Id == "ramp_mode_in" && f.Value is "1" or "2"))
+                translated = Labels.RadialLabel(field.Id,translated);
             if (IsPixelParameter(node.Type, field.Id)) translated += " (px)";
             string label = field.Element < 0 ? translated : $"{translated} [{field.Element}]";
             if (field.Kind == ParameterKind.Button)

@@ -1084,8 +1084,16 @@ internal sealed partial class Workspace
                 .OfType<ParameterColorPicker>().Count(p=>p.IsEffectivelyVisible)<2)
             throw new Exception($"Ramp defaults {ramp.Colors.Count} {ramp.Inputs.Length}");
         var rampFrame = FrameAtZero(model.Json);
-        var wide = EffectsView.NewEffect("Ramp",model);
-        if (wide["vectors"]!["point0_in"]![0]!.GetValue<double>() != -320) throw new Exception("Initial ramp width");
+        var localRamp = EffectsView.NewEffect("Ramp",model);
+        if (localRamp["params"]!["ramp_mode_in"]!.ToString() != "2" ||
+            ramp.Inputs.Single(i=>i.Key=="ramp_mode_in").Options.Count != 3) throw new Exception("Ramp mode");
+        var layered = System.Text.Json.Nodes.JsonNode.Parse(model.Json)!;
+        layered["root"]!["layers"]![0]!["effects"]!.AsArray().Add((System.Text.Json.Nodes.JsonNode)localRamp);
+        var stacked = FrameAtZero(layered.ToJsonString());
+        int middle = 4*(180*640+320);
+        if (stacked[middle] <= rampFrame[middle] || !stacked.AsSpan(0,640*4).SequenceEqual(rampFrame.AsSpan(0,640*4)))
+            throw new Exception("Radial fade must retain the earlier ramp outside its radius");
+        Console.WriteLine("RADIAL_STACK_OK");
         using (var probe = Editor.Player(model.Json,model.Bindings,0))
         {
             foreach (uint divisor in new uint[] { 1,2,4 })

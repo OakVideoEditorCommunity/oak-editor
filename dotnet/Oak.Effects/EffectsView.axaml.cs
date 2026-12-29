@@ -577,7 +577,14 @@ public sealed partial class EffectsView : UserControl, IDisposable
             var source = editor.Selected?["source"] as JsonObject;
             var size = (source?.FirstOrDefault().Value as JsonObject)?["size"];
             double half = (size?[0]?.GetValue<int>() ?? editor.Width)/2d;
-            fx["vectors"] = LayerFactory.Fields(("point0_in",new[] { -half,0d }),("point1_in",new[] { half,0d }));
+            if (editor.Selected?["effects"] is JsonArray stack && stack.Any(e => e?["type_id"]?.ToString() == "org.olivevideoeditor.Olive.ramp"))
+            {
+                fx["params"]!["ramp_mode_in"] = 2;
+                fx["vectors"] = LayerFactory.Fields(("point0_in",new[] { 0d,0d }),("point1_in",new[] { half/2,0d }),
+                    ("color0_in",new[] { 1d,1d,1d,1d }));
+            }
+            else
+                fx["vectors"] = LayerFactory.Fields(("point0_in",new[] { -half,0d }),("point1_in",new[] { half,0d }));
         }
         if (name == "chromakey")
             fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));
