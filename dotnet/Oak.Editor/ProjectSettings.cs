@@ -9,6 +9,8 @@ using System.Text.Json;
 
 internal sealed partial class Workspace
 {
+    private bool locatingMedia;
+
     /// <summary>Edit project options after stopping interactive playback.</summary>
     private void EditProjectSettings()
     {
@@ -59,7 +61,6 @@ internal sealed partial class Workspace
         settings.Detail(Labels.Translate("ui.ProjectSettings.sources_with_audio", "Sources with audio"), sources.Count(source => source.HasAudio).ToString());
         var locate = dialog.Locate;
         dialog.Fields.Children.Insert(0, settings);
-        locate.Click += async (_, _) => await LocateMedia();
         var sourceList = sources.ToList();
         var sourceItems = new List<string> { Labels.Translate("ui.ProjectSettings.select_a_source", "Select a source…") };
         sourceItems.AddRange(sourceList.Select(SourceLabel));
@@ -67,11 +68,37 @@ internal sealed partial class Workspace
         sourcePicker.ItemsSource = sourceItems;
         sourcePicker.SelectedIndex = 0;
         var sourceDetails = new PropertyDetails();
-        sourcePicker.SelectionChanged += (_, _) =>
+        void RefreshSourceDetails()
         {
             sourceDetails.Children.Clear();
             int index = sourcePicker.SelectedIndex - 1;
             if (index >= 0 && index < sourceList.Count) sourceDetails.AddSource(sourceList[index]);
+        }
+        sourcePicker.SelectionChanged += (_, _) => RefreshSourceDetails();
+        locate.Click += async (_, _) =>
+        {
+            if (!locate.IsEnabled) return;
+            locate.IsEnabled = false;
+            try
+            {
+                await LocateMedia(owner: dialog, feedback: error, refreshSources: () =>
+                {
+                    if (document == null) return;
+                    int selectedIndex = sourcePicker.SelectedIndex;
+                    sourceList = document.Sources.ToList();
+                    sourceItems = [Labels.Translate("ui.ProjectSettings.select_a_source", "Select a source…"),
+                        .. sourceList.Select(SourceLabel)];
+                    sourcePicker.ItemsSource = sourceItems;
+                    sourcePicker.SelectedIndex = selectedIndex > 0 && selectedIndex < sourceItems.Count ? selectedIndex : 0;
+                    RefreshSourceDetails();
+                });
+            }
+            catch (Exception ex)
+            {
+                error.Text = ex.Message;
+                status.Text = ex.Message;
+            }
+            finally { locate.IsEnabled = true; }
         };
         dialog.Fields.Children.Insert(dialog.Fields.Children.IndexOf(sourcePicker) + 1, sourceDetails);
 
@@ -144,11 +171,15 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Locate a replacement for missing footage.</summary>
-    private async Task LocateMedia(ulong? folderId = null, ulong? fileId = null)
+    private async Task LocateMedia(ulong? folderId = null, ulong? fileId = null,
+        Window? owner = null, TextBlock? feedback = null, Action? refreshSources = null)
     {
+        if (locatingMedia || windowClosed || document == null) return;
+        locatingMedia = true;
+        var original = document;
+        bool relocated = false;
         try
         {
-            var original = document;
             var selected = document.Sources.AsEnumerable();
             if (folderId.HasValue)
             {
@@ -158,44 +189,142 @@ internal sealed partial class Workspace
             if (fileId.HasValue) selected = selected.Where(f => f.Id == fileId);
             var sources = selected.ToArray();
             var missing = folderId is ulong id ? document.MissingCompositionMedia(id) : [];
-            if (sources.Length == 0 && missing.Count == 0) throw new InvalidOperationException(Local("当前目录没有素材", "No media in this folder"));
+            if (sources.Length == 0 && missing.Count == 0)
+            {
+                string message = folderId.HasValue
+                    ? Local("当前目录没有素材", "No media in this folder")
+                    : Labels.Translate("ui.ProjectSettings.no_media_to_locate", "There are no media files to locate.");
+                if (feedback != null) feedback.Text = message;
+                status.Text = message;
+                return;
+            }
             var title = Labels.Translate("ui.ProjectSettings.locate_media", "Locate media…");
             string source = fileId.HasValue ? sources.Single().Path : MediaPaths.CommonRoot(sources.Select(f => f.Path));
             if (string.IsNullOrEmpty(source) && missing.Count == 0) throw new IOException(Local("请逐个定位素材", "Locate each file separately"));
-            var target = fileId.HasValue
-                ? (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title })).FirstOrDefault()?.TryGetLocalPath()
-                : (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title + " · " + source })).FirstOrDefault()?.TryGetLocalPath();
-            if (target == null || original != document) return;
-            var found = new Dictionary<string,string>();
-            foreach (var (key,hint) in missing)
-                if (OakEffects.EffectsView.CollectedMedia(Path.Combine(target,"project.aep"),hint) is { } file)
+            var pickerOwner = owner ?? this;
+            string target;
+            if (fileId.HasValue)
+            {
+                using var file = (await pickerOwner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title })).FirstOrDefault();
+                if (file == null || windowClosed || document == null || original != document) return;
+                target = file.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
+            }
+            else
+            {
+                using var folder = (await pickerOwner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = source.Length > 0 ? title + " · " + source : title
+                })).FirstOrDefault();
+                if (folder == null || windowClosed || document == null || original != document) return;
+                target = folder.TryGetLocalPath() ?? throw new IOException(Labels.LocalOnly);
+            }
+            var found = new Dictionary<string, string>();
+            foreach (var (key, hint) in missing)
+                if (OakEffects.EffectsView.CollectedMedia(Path.Combine(target, "project.aep"), hint) is { } file)
                     found[key] = file;
             var matches = sources.Where(_ => source.Length > 0).Select(f => (f.Path, New: MediaPaths.Remap(f.Path, source, target)))
                 .Where(pair => File.Exists(pair.New)).Distinct().ToArray();
             if (matches.Length == 0 && found.Count == 0) throw new IOException(Local("所选位置找不到匹配的素材", "No matching files at this location"));
+            int total = matches.Length + found.Values.Distinct().Count();
+            string locatedMessage = Local($"已定位 {total} 个文件", $"Located {total} files");
             transport.Stop();
-            if (found.Count > 0) document.BindMissingCompositionMedia(folderId!.Value,found);
-            if (targetLibrary is { Remote: true })
+            var mode = MediaPaths.RelocationMode(HasWriterLease, targetLibrary?.Remote == true, document.SavedPath);
+            bool mutatesDocument = found.Count > 0 || mode != MediaRelocationMode.PathMapping;
+            if (mutatesDocument && EditorSession.OpenFxEnabled)
             {
-                MediaPaths.Save(MediaPaths.Load().Concat(matches.Select(m => new MediaPathMapping(m.Path, m.New))));
-                ApplyPathMappings();
+                await DrainPreview();
+                if (windowClosed || document == null || original != document) return;
+                mode = MediaPaths.RelocationMode(HasWriterLease, targetLibrary?.Remote == true, document.SavedPath);
+            }
+            if (found.Count > 0)
+            {
+                EnsureApplied();
+                document.BindMissingCompositionMedia(folderId!.Value, found);
+                relocated = true;
+            }
+            if (mode == MediaRelocationMode.PathMapping)
+            {
+                if (matches.Length > 0)
+                {
+                    MediaPaths.Save(MediaPaths.Load().Concat(matches.Select(m => new MediaPathMapping(m.Path, m.New))));
+                    ApplyPathMappings();
+                    relocated = true;
+                }
+                if (found.Count > 0)
+                {
+                    bool saved = await SaveLive();
+                    if (windowClosed || document == null || original != document) return;
+                    if (saved)
+                    {
+                        if (feedback != null) feedback.Text = "";
+                        status.Text = locatedMessage;
+                    }
+                    else if (feedback != null) feedback.Text = status.Text ?? "";
+                }
+                else
+                {
+                    if (feedback != null) feedback.Text = "";
+                    status.Text = locatedMessage;
+                }
             }
             else
             {
-                EnsureApplied();
-                foreach (var m in matches) document.RelocatePathPrefix(m.Path, m.New);
-                document.Save();
+                if (matches.Length > 0)
+                {
+                    EnsureApplied();
+                    foreach (var m in matches) document.RelocatePathPrefix(m.Path, m.New);
+                    relocated = true;
+                }
+                if (mode == MediaRelocationMode.LibraryCommit)
+                {
+                    bool saved = await SaveLive();
+                    if (windowClosed || document == null || original != document) return;
+                    if (saved)
+                    {
+                        if (feedback != null) feedback.Text = "";
+                        status.Text = locatedMessage;
+                    }
+                    else if (feedback != null) feedback.Text = status.Text ?? "";
+                }
+                else if (mode == MediaRelocationMode.SaveCopy)
+                {
+                    document.Save();
+                    if (feedback != null) feedback.Text = "";
+                    status.Text = locatedMessage;
+                }
+                else
+                {
+                    string notice = Labels.Translate("ui.ProjectSettings.media_located_save_copy",
+                        "Media paths updated. Save a copy to keep changes.");
+                    if (feedback != null) feedback.Text = notice;
+                    status.Text = notice;
+                }
             }
-            int total = matches.Length + found.Values.Distinct().Count();
-            drawnDocument = null;
-            timeline.Thumbnails.ClearImages();
-            effectsView?.RefreshMediaPaths();
-            scenePreview?.RefreshMediaPaths();
-            if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
-            if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
-            Refresh();
-            status.Text = Local($"已定位 {total} 个文件", $"Located {total} files");
         }
-        catch (Exception ex) { status.Text = ex.Message; }
+        catch (OperationCanceledException)
+        {
+            if (feedback != null) feedback.Text = Labels.Cancelled;
+            status.Text = Labels.Cancelled;
+        }
+        catch (Exception ex)
+        {
+            if (feedback != null) feedback.Text = ex.Message;
+            status.Text = ex.Message;
+        }
+        finally
+        {
+            locatingMedia = false;
+            if (relocated && !windowClosed && document != null && original == document)
+            {
+                drawnDocument = null;
+                timeline.Thumbnails.ClearImages();
+                effectsView?.RefreshMediaPaths();
+                scenePreview?.RefreshMediaPaths();
+                refreshSources?.Invoke();
+                if (sourceViewer.Id != null) sourceViewer.Seek(sourceViewer.Position);
+                if (sequenceViewer.Id != null) sequenceViewer.Seek(sequenceViewer.Position);
+                Refresh();
+            }
+        }
     }
 }

@@ -33,11 +33,21 @@ cp ff/*/bin/{*.dll,ffmpeg.exe,ffprobe.exe} "$stage/"
 cp ff/*/LICENSE.txt "$stage/LICENSE-FFmpeg.txt"
 cp "$src"/LICENSE "$stage/LICENSE-Oak.txt"
 cp "$src"/quercus-engine/LICENSE "$stage/LICENSE-Quercus.txt"
-cp "$src"/dotnet/artifacts/desktop/* "$stage/"
+for f in "$src"/dotnet/artifacts/desktop/*; do
+    [[ -f "$f" ]] || continue
+    case "${f##*/}" in
+        *.[Pp][Dd][Bb]) continue ;;
+    esac
+    cp "$f" "$stage/"
+done
 if [[ -n ${OAK_OPP_READER:-} ]]; then
     cp "$OAK_OPP_READER" "$stage/oak-opp-reader.exe"
 elif [[ ! -f "$stage/oak-opp-reader.exe" ]]; then
     printf 'warning: oak-opp-reader.exe was not provided; OPP extensions will be unavailable.\n' >&2
+fi
+if compgen -G "$stage/*.pdb" >/dev/null || compgen -G "$stage/*.PDB" >/dev/null; then
+    printf 'error: debug symbols (.pdb) must not be packaged into the Windows installer\n' >&2
+    exit 1
 fi
 printf 'Oak %s\r\nhttps://github.com/OakVideoEditorCommunity/oak-editor\r\nhttps://github.com/OakVideoEditorCommunity/quercus-engine\r\nhttps://github.com/BtbN/FFmpeg-Builds\r\n' "$rev" >"$stage/Build.txt"
 (for f in "$stage"/*; do printf 'Delete "$INSTDIR\\%s"\n' "${f##*/}"; done) >delete.nsh

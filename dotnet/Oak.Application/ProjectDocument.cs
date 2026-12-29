@@ -128,9 +128,9 @@ public sealed partial class ProjectDocument : IDisposable
     /// locations.</summary>
     public void RelocatePathPrefix(string source, string target)
     {
+        EnsureChangeAllowed();
         session.RelocatePathPrefix(source, target);
-        dirty = true;
-        journal.Invalidate();
+        RecordChange();
     }
     /// <summary>Read the still’s original dimensions when the clip has a fixed raster.</summary>
     public (int Width, int Height)? StillExtent(ulong clip) => session.StillExtent(clip);
