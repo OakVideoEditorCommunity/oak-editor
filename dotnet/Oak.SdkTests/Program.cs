@@ -244,6 +244,21 @@ unsafe
         File.Delete(path);
         Expect<FileNotFoundException>(() => LibrarySnapshot.CreateAsync(path).GetAwaiter().GetResult());
         Expect<OperationCanceledException>(() => LibrarySnapshot.CreateAsync(path, new(true)).GetAwaiter().GetResult());
+        // A failed source read must not publish an empty library or try a
+        // different destination. Simulate an inaccessible WAL sidecar.
+        var inaccessible = path + ".blocked";
+        using (new WalFixture(inaccessible)) { }
+        Directory.CreateDirectory(inaccessible + "-wal");
+        var unused = path + ".unused";
+        try
+        {
+            LibrarySnapshot.CreateCopy(inaccessible, default, null,
+                () => dirCopy.CreateSubdirectory("failed-source"), unused);
+            throw new Exception("Inaccessible WAL accepted");
+        }
+        catch (IOException error) when (error.Message.Contains(inaccessible, StringComparison.Ordinal)) { }
+        if (Directory.Exists(unused) || Directory.Exists(Path.Combine(dirCopy.FullName, "failed-source")))
+            throw new Exception("Source error leaked a snapshot or retried in cache");
         using var reader = new WalFixture(path);
         var uri = EditorSession.LibraryUri(path);
         byte[] uuid = new byte[128];
@@ -259,6 +274,25 @@ unsafe
         byte[] main = File.ReadAllBytes(path);
         byte[] wal = File.ReadAllBytes(path + "-wal");
         if (wal.Length == 0) throw new Exception("No live WAL");
+        // Simulate a temp location that accepts the database but refuses the
+        // rollback journal. The fallback must still include the live WAL row.
+        var blocked = dirCopy.CreateSubdirectory("blocked");
+        blocked.CreateSubdirectory("library.db-journal");
+        var cache = dirCopy.CreateSubdirectory("cache");
+        var fallback = LibrarySnapshot.CreateCopy(path, default, null, () => blocked, cache.FullName);
+        try
+        {
+            if (Directory.Exists(blocked.FullName) || fallback.Parent?.FullName != cache.FullName)
+                throw new Exception("Failed snapshot was not relocated");
+            var recovered = Path.Combine(fallback.FullName, "library.db");
+            try
+            {
+                if (EditorSession.ListLibraryRows(recovered, default).Single().Entry.Uuid != key)
+                    throw new Exception("Relocated snapshot missed WAL data");
+            }
+            finally { EditorSession.CloseLibraryCopy(recovered); }
+        }
+        finally { fallback.Delete(true); }
         using (var snapshot = LibrarySnapshot.CreateAsync(path).GetAwaiter().GetResult())
         {
             if (snapshot.Projects.Single() != new LibraryEntry(key, "测试 🎬")) throw new Exception("WAL entry");
