@@ -37,6 +37,13 @@ jobs:
             rid: linux-x64
             artifact: linux-debian
             container: '{"image":"debian:13","options":"--shm-size=8g"}'
+          - name: AppImage (glibc 2.36)
+            platform: linux
+            distro: appimage
+            runner: ubuntu-24.04
+            rid: linux-x64
+            artifact: linux-appimage
+            container: '{"image":"debian:12","options":"--shm-size=8g"}'
           - name: Fedora
             platform: linux
             distro: fedora
@@ -97,7 +104,7 @@ jobs:
           case "${{ matrix.distro }}" in
             fedora) dnf install -y --setopt=install_weak_deps=False --setopt=max_parallel_downloads=16 git curl wget which ;;
             arch) pacman -Syu --noconfirm git curl wget which ;;
-            debian|openkylin)
+            debian|appimage|openkylin)
               for attempt in 1 2 3 4 5; do
                 if apt-get update -o Acquire::Retries=10 &&
                   apt-get install -y -o Acquire::Retries=10 git curl ca-certificates wget; then
@@ -334,6 +341,15 @@ jobs:
           dotnet nuget locals http-cache --clear
           rm -rf "${NUGET_PACKAGES:-$HOME/.nuget/packages}/runtime.linux-arm64.microsoft.dotnet.ilcompiler"
 
+      - name: Build Bookworm-compatible Vulkan helper dependencies
+        if: matrix.distro == 'appimage'
+        shell: bash
+        run: |
+          apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils glslang-dev liblcms2-dev python3-jinja2 python3-mako
+          tooling/package/prepare-appimage.sh
+          echo "PKG_CONFIG_PATH=$PWD/target/appimage-deps/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/target/appimage-deps/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
       - name: Publish NativeAOT editor (Linux)
         if: matrix.platform == 'linux'
         shell: bash
@@ -353,7 +369,7 @@ jobs:
           python3 Oak.Desktop/verify.py artifacts/desktop ../quercus-engine/target/release
 
       - name: Package Debian-family release
-        if: matrix.distro == 'debian' || matrix.distro == 'openkylin'
+        if: matrix.distro == 'appimage' || matrix.distro == 'debian' || matrix.distro == 'openkylin'
         shell: bash
         run: |
           mkdir -p target/release
@@ -379,11 +395,10 @@ jobs:
           ! dpkg-deb -f "$package" Recommends | grep -q 'libggml-vulkan'
 
       - name: Package and smoke-test AppImage
-        if: matrix.distro == 'debian'
+        if: matrix.distro == 'appimage'
         shell: bash
         run: |
-          apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils
-          tooling/package/build-appimage.sh target/release/oak-editor_*+debian_amd64.deb
+          tooling/package/build-appimage.sh target/release/oak-editor_*+appimage_amd64.deb
 
       - name: Package Fedora release
         if: matrix.distro == 'fedora'
@@ -470,9 +485,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp target/release/*.deb dist/ 2>/dev/null || true
-          if [[ "${{ matrix.distro }}" == debian ]]; then
+          if [[ "${{ matrix.distro }}" == appimage ]]; then
             cp target/release/*.AppImage dist/
+          else
+            cp target/release/*.deb dist/ 2>/dev/null || true
           fi
           cp target/release/*.rpm dist/ 2>/dev/null || true
           # Keep the epoch in .PKGINFO, but colons are invalid in Actions artifacts.

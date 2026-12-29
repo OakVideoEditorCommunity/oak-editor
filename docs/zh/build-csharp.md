@@ -137,13 +137,22 @@ dotnet publish Oak.Desktop -c Release -p:RuntimeIdentifier=osx-arm64 -o artifact
 
 ## Linux AppImage（x86-64）
 
-CD 在 Debian 13 上用同一次构建的 NativeAOT 软件包生成 AppImage。若要在 Debian 13 amd64 上复现，把 CD 的 Debian 安装包放入 `target/release`，在仓库根目录执行以下命令。
+请在干净的 **Debian 12 amd64** 环境中构建 FFmpeg、Quercus 和 NativeAOT 编辑器。完成 Quercus 构建后，在仓库根目录运行以下命令。`+appimage` 包仅用于暂存文件，不能用 Debian 13 安装包代替。Debian testing 和 unstable 的软件源可能缺少 Debian 13 安装包需要的特定版本 ICU 和 libplacebo，推荐使用 AppImage。
 
 ```bash
-sudo apt-get install ./target/release/oak-editor_*+debian_amd64.deb curl squashfs-tools desktop-file-utils
-tooling/package/build-appimage.sh target/release/oak-editor_*+debian_amd64.deb
+sudo apt-get install squashfs-tools desktop-file-utils glslang-dev liblcms2-dev python3-jinja2 python3-mako
+tooling/package/prepare-appimage.sh
+export PKG_CONFIG_PATH="$PWD/target/appimage-deps/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export LD_LIBRARY_PATH="$PWD/target/appimage-deps/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QUERCUS_LIB="$PWD/quercus-engine/target/release"
+bash dotnet/Oak.Editor/publish.sh
+mkdir -p target/release
+ln -sf ../../dotnet/Oak.Editor/artifacts/aot/oak-editor target/release/
+ln -sf ../../quercus-engine/target/release/{quercus-worker,libquercus_engine.so} target/release/
+tooling/package/build-deb.sh 0.6.3 appimage
+tooling/package/build-appimage.sh target/release/oak-editor_*+appimage_amd64.deb
 ```
 
 脚本会校验固定版本的 AppImage 运行时和许可证，检查解包后的动态库，并通过查询项目库位置验证引擎能否加载。离线构建时，可将 `APPIMAGE_RUNTIME_DIR` 指向含有 `runtime` 和 `LICENSE-runtime` 的目录，文件摘要须与脚本一致。
 
-生成文件为 `target/release/Oak-<版本号>-x86_64.AppImage`。下载后用 `chmod +x` 添加执行权限。运行环境需要 Wayland、glibc 2.39 或更高版本、系统显卡驱动、Vulkan、ALSA 和 PipeWire。包内包含 libplacebo、VA-API、oneVPL 和 ICU。系统不支持 FUSE 时，可在 Oak 的启动参数前加 `--appimage-extract-and-run`。
+生成文件为 `target/release/Oak-<版本号>-x86_64.AppImage`。下载后用 `chmod +x` 添加执行权限。运行环境需要 Wayland、glibc 2.36 或更高版本、系统显卡驱动、Vulkan、ALSA 和 PipeWire。包内包含 libplacebo、VA-API、oneVPL 和 ICU。系统不支持 FUSE 时，可在 Oak 的启动参数前加 `--appimage-extract-and-run`。
