@@ -84,7 +84,7 @@ internal sealed partial class Workspace
             grid.Children.Remove(pane);
             var content = new DockContent { Content=pane, DataContext=view.Model };
             var group = effectsPanels[i] = i == 2
-                ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }))
+                ? new Panels((L.T(PanelTitles[i]),content),(L.T("Effects"),new DockContent { Content=effectsBrowser }),(Labels.Ai,effectsAssistant))
                 : i == 0 ? new Panels((L.T(PanelTitles[i]),content),(Labels.Project,effectsBin))
                 : new Panels((L.T(PanelTitles[i]),content));
             if (i == 1) grid = view.FlowSplit;

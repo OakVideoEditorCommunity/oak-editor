@@ -130,9 +130,9 @@ internal sealed partial class Panels : DockPanel
     private OakEffects.EffectsView? effectsOwner;
     internal bool IsOpen(int index) => !original[index].Closed;
     internal bool HasTabs => items.Count > 0;
-    internal void ShowFloating(bool visible)
+    internal void ShowFloating(bool visible, int? index = null)
     {
-        foreach (var tab in original)
+        foreach (var tab in index is int i ? new[] { original[i] }.AsEnumerable() : original)
         {
             if (tab.Floating is not { } window || tab.Closed) continue;
             if (visible && !window.IsVisible) window.Show(owner);
@@ -669,8 +669,9 @@ internal sealed partial class Workspace
         inspectorScroll = ListPanel(effectStack);
         var captions = BuildCaptions();
         AcceptEffects(captions, captionsOnly: true);
+        assistantHome.Children.Add(BuildAssistant());
         right = new Panels((Labels.Inspector, inspectorScroll), (Labels.History, ListPanel(historyPanel)),
-            (Labels.Captions, captions), (Labels.Ai, BuildAssistant()), (Labels.Properties, ListPanel(properties)));
+            (Labels.Captions, captions), (Labels.Ai, assistantHome), (Labels.Properties, ListPanel(properties)));
         // Colour the existing gaps so even two edge-to-edge black frames
         // have distinct panel boundaries, without shrinking either viewport.
         var layout = new Oak.Views.DockLayout();

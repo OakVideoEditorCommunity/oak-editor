@@ -108,6 +108,13 @@ public sealed partial class EffectsView
         {
             case "New composition": case "Import": case "Settings":
                 ProjectAction(new MenuItem { Tag=command },args); return;
+            case "solid": case "adjustment": case "null":
+                LayerAction(new MenuItem { Tag=command },args); return;
+            case "Handles":
+                HandleToggle.IsChecked=HandleToggle.IsChecked!=true;
+                UpdateHandles(); return;
+            case "Curves": vm.Graph=!vm.Graph; return;
+            case "Graph": ToggleGraph?.Invoke(); return;
             case "Text": AddText(this,args); return;
             case "Vector": AddVector(this,args); return;
             case "Media": AddMedia(this,args); return;
@@ -121,6 +128,8 @@ public sealed partial class EffectsView
         {
             case "Up": case "Down": case "Duplicate":
                 LayerAction(new MenuItem { Tag=command },args); break;
+            case "Precompose": GroupMenu.Flyout?.ShowAt(GroupMenu); break;
+            case "Mask": Structure(new MenuItem { Tag="rect" },args); break;
             case "Delete": DeleteLayer(); break;
             case "Properties": Properties(this,args); break;
             case "Visible": Change(() => vm.Edit(ls =>

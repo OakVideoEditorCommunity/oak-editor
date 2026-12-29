@@ -20,7 +20,11 @@ internal sealed partial class Workspace
         editHeadings = headings;
         foreach (var head in new[] { layout.CompositionCommands,layout.LayerCommands,layout.KeyCommands })
             foreach (var item in head.Items.OfType<MenuItem>())
-                item.Click += (_,_) => Try(() => effectsView?.RunCommand((string)item.Tag!));
+            {
+                var command=(string)item.Tag!;
+                if (EffectsView.Gestures.TryGetValue(command,out var gesture)) item.InputGesture=gesture;
+                item.Click += (_,_) => Try(() => effectsView?.RunCommand(command));
+            }
 
         var media = layout.MediaCommands.Items;
         media.Add(Item(Labels.Import,() => Pick(Operation.Import),"Ctrl+I"));
@@ -48,6 +52,11 @@ internal sealed partial class Workspace
         {
             effectsPanels[2].Select(1);
             effectsBrowser!.Search.Focus();
+        }));
+        layout.EffectsWindows.Items.Add(Item(Labels.Ai,() =>
+        {
+            effectsPanels[2].FocusPanel(2);
+            question.Focus();
         }));
         layout.EffectsWindows.Items.Add(new Separator());
         layout.EffectsWindows.Items.Add(Item(Local("重置面板布局","Reset panel layout"),() => effectsPanels[0].ResetGroups()));

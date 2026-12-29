@@ -329,7 +329,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         if (e.Handled || e.Source is TextBox ||
             e.Source is Visual source && source.GetVisualAncestors().Any(v=>v is TextBox))
             return;
-        if (TimelineShortcut(e)) { e.Handled=true; return; }
+        if (WorkspaceShortcut(e) || TimelineShortcut(e)) { e.Handled=true; return; }
         if ((e.KeyModifiers & KeyModifiers.Alt)!=0) return;
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
@@ -349,19 +349,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     break;
                 case Key.Z:
                     HostHistory(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-                    break;
-                case Key.Y:
-                    HostHistory(true);
-                    break;
-                case Key.D:
-                    if (vm.HasLayer)
-                        Change(vm.Duplicate);
-                    break;
-                case Key.I:
-                    ImportFootage(false,false);
-                    break;
-                case Key.O:
-                    ProjectAction(new MenuItem { Tag="Import" },e);
                     break;
                 default:
                     return;

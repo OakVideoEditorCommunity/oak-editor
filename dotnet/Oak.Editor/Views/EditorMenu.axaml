@@ -48,6 +48,11 @@
   </MenuItem>
   <MenuItem x:Name="LayerCommands" Header="{DynamicResource effects.layers}">
     <MenuItem Header="{DynamicResource effects.text}" Tag="Text"/>
+    <MenuItem Header="{DynamicResource effects.solid}" Tag="solid"/>
+    <MenuItem Header="{DynamicResource mg.adjust}" Tag="adjustment"/>
+    <MenuItem Header="{DynamicResource effects.null}" Tag="null"/>
+    <MenuItem Header="{DynamicResource motion.precompose}" Tag="Precompose"/>
+    <MenuItem Header="{DynamicResource motion.rect}" Tag="Mask"/>
     <MenuItem Header="{DynamicResource effects.vector}" Tag="Vector"/>
     <MenuItem Header="{DynamicResource effects.import_media}" Tag="Media"/>
     <MenuItem Header="{DynamicResource effects.import_audio}" Tag="Audio"/>
@@ -66,6 +71,9 @@
   <MenuItem x:Name="EffectCommands"  Header="{DynamicResource effects.effects}"/>
   <MenuItem x:Name="KeyCommands" Header="{DynamicResource effects.timeline}">
     <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key"/>
+    <MenuItem Header="{DynamicResource effects.handles}" Tag="Handles"/>
+    <MenuItem Header="{DynamicResource motion.graph}" Tag="Curves"/>
+    <MenuItem Header="{DynamicResource graph.title}" Tag="Graph"/>
     <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous"/>
     <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next"/>
     <Separator/>

@@ -95,6 +95,22 @@ internal sealed partial class Workspace
         if (sourceViewer.Id != item.Id) LoadFootage(item);
     }
 
+    private readonly PanelSlot assistantHome = new(), effectsAssistant = new();
+
+    private void MoveAssistant(bool effects)
+    {
+        var destination = effects ? effectsAssistant : assistantHome;
+        if (assistantView.Parent == destination) return;
+        bool follow = assistantView.IsEffectivelyVisible;
+        if (effects) right.ShowFloating(false,3);
+        (assistantView.Parent as Panel)?.Children.Remove(assistantView);
+        destination.Children.Add(assistantView);
+        if (!effects) right.ShowFloating(true,3);
+        if (!follow) return;
+        if (effects) effectsPanels[2].Select(2);
+        else right.Select(3);
+    }
+
     private void SetMediaPage(bool visible, bool effects)
     {
         Panel bin = visible ? BinSlot : effects ? effectsBin : binHome;
@@ -224,6 +240,7 @@ internal sealed partial class Workspace
             Refresh();
             compositionChanged = false;
         }
+        MoveAssistant(fx);
         SetMediaPage(id == "media",fx);
         shellBody.IsVisible = id == "edit";
         Delivery.IsVisible = id == "deliver";
@@ -414,6 +431,24 @@ internal sealed partial class Workspace
             Hotkey(Key.Home);
             timelineControl.SetExpanded(model,false);
             Console.WriteLine("PLAYHEAD_KEY_OK");
+            var originalGraph=model.Graph;
+            Hotkey(Key.F3,KeyModifiers.Shift);
+            if (model.Graph==originalGraph) throw new Exception("Curve shortcut");
+            Hotkey(Key.F3,KeyModifiers.Shift);
+            Hotkey(Key.OemPlus);
+            if (timelineControl.Viewport.Zoom<=1) throw new Exception("Timeline zoom");
+            Hotkey(Key.OemMinus);
+            var beforeLayers=model.Rows.Count;
+            var cmd=OperatingSystem.IsMacOS()?KeyModifiers.Meta:KeyModifiers.Control;
+            Hotkey(Key.Y,cmd);
+            if (model.Rows.Count!=beforeLayers+1 || model.Selected!["source"]?["solid"]==null) throw new Exception("Solid shortcut");
+            Hotkey(Key.PageDown,KeyModifiers.Shift);
+            Hotkey(Key.OemCloseBrackets,KeyModifiers.Alt);
+            if (Math.Abs(model.Rows[model.Selection].End*model.Fps-11)>0.01) throw new Exception("Trim out shortcut");
+            Hotkey(Key.Home);
+            document.Undo(); document.Undo(); effectsView.Synchronize();
+            if (model.Rows.Count!=beforeLayers) throw new Exception("Restore layer shortcuts");
+            Console.WriteLine("WORKSPACE_KEYS_OK");
         }
         var baseline = document.EffectsSnapshot;
         UpdateLayout();
