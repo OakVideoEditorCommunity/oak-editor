@@ -4,6 +4,36 @@ using Xunit;
 
 public sealed class ProjectPreferenceTests
 {
+    [Fact]
+    public void FreshAnd062ProfilesOfferSetupOnceAndPreserveOtherPreferences()
+    {
+        var defaults = new EditorPreferences();
+        Assert.True(defaults.NeedsSetup && defaults.AutoProxy && defaults.UseProxyMedia && defaults.EnableGenerated);
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(dir.FullName, "preferences.json");
+            File.WriteAllText(Path.Combine(dir.FullName, "assistant-setup-v1"), "1");
+            File.WriteAllText(file, """{"language":"fr","width":640,"height":360,"divider":1,"crf":20,"audio":true,"enabled":true,"grid":false,"autoProxy":false,"useProxyMedia":true}""");
+            var old = EditorPreferences.Read(file);
+            Assert.True(old.NeedsSetup);
+            Assert.Equal(2, old.PreviewDivisor);
+            Assert.Equal("fr", old.Language);
+            foreach (var divisor in new[] { 1, 2, 4 })
+            foreach (bool proxy in new[] { false, true })
+            {
+                var next = old.CompleteSetup(divisor, proxy);
+                next.Save(file);
+                var saved = EditorPreferences.Read(file);
+                Assert.False(saved.NeedsSetup);
+                Assert.Equal(old with { PreviewDivisor = divisor, AutoProxy = proxy, EnableGenerated = proxy,
+                    UseProxyMedia = proxy, SetupVersion = EditorPreferences.CurrentSetupVersion }, saved);
+            }
+            Assert.Throws<ArgumentException>(() => old.CompleteSetup(3, true).Save(file));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Theory]
     [InlineData(30, 1, 500, 8)]
     [InlineData(30000, 1001, 500, 7)]

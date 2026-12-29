@@ -13,8 +13,20 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     bool UseProxyMedia = true, string CacheRoot = "", int SnapshotSeconds = 600, decimal TransitionSeconds = 0.5m,
     bool UseDisplayProfile = true, string DisplayProfilePath = "",
     bool StartWithPostgres = false, string PostgresBookmark = "", string LibraryService = "", string LibraryUser = "",
-    string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = false)
+    string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = true,
+    int PreviewDivisor = PreviewSurface.DefaultDivisor, int SetupVersion = 0)
 {
+    // Independent of the old assistant-only marker. All pre-setup profiles,
+    // including 0.6.2, must be offered the playback choices once.
+    public const int CurrentSetupVersion = 1;
+    public bool NeedsSetup => SetupVersion < CurrentSetupVersion;
+
+    public EditorPreferences CompleteSetup(int divisor, bool proxy) => this with
+    {
+        PreviewDivisor = divisor, AutoProxy = proxy, UseProxyMedia = proxy,
+        EnableGenerated = proxy, SetupVersion = CurrentSetupVersion
+    };
+
     public static EditorPreferences Read(string file)
     {
         bool updates = true;
@@ -31,7 +43,8 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
                 (string?)json["displayProfilePath"] ?? "", (bool?)json["startWithPostgres"] ?? false,
                 (string?)json["postgresBookmark"] ?? "", (string?)json["libraryService"] ?? "",
                 (string?)json["libraryUser"] ?? "", (string?)json["libraryDatabase"] ?? "",
-                (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? false);
+                (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? true,
+                (int?)json["previewDivisor"] ?? PreviewSurface.DefaultDivisor, (int?)json["setupVersion"] ?? 0);
             settings.Validate();
             return settings;
         }
@@ -42,6 +55,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
 
     public void Validate()
     {
+        if (PreviewDivisor is not (1 or 2 or 4)) throw new ArgumentException("Invalid preview resolution");
         if (SnapshotSeconds is < 0 or > 86400 || TransitionSeconds is < 0 or > 60)
             throw new ArgumentException("Invalid project time settings");
         if (PostgresBookmark != "") PostgresLibrary.ValidateBookmark(PostgresBookmark);
@@ -81,7 +95,8 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
             ["useDisplayProfile"] = UseDisplayProfile, ["displayProfilePath"] = DisplayProfilePath,
             ["startWithPostgres"] = StartWithPostgres, ["postgresBookmark"] = PostgresBookmark,
             ["libraryService"] = LibraryService, ["libraryUser"] = LibraryUser,
-            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService, ["autoProxy"] = AutoProxy
+            ["libraryDatabase"] = LibraryDatabase, ["libraryUseService"] = LibraryUseService, ["autoProxy"] = AutoProxy,
+            ["previewDivisor"] = PreviewDivisor, ["setupVersion"] = SetupVersion
         };
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         string temp = file + "." + Guid.NewGuid().ToString("N");

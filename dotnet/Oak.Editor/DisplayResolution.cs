@@ -15,9 +15,18 @@ internal sealed partial class Viewer
         DiscardUpcoming();
         var (w, h) = proxySize ?? (inputWidth, inputHeight);
         divisor = (proxySize.HasValue ? proxyChoice : originalChoice)
-            ?? PreviewSurface.DefaultDivisor(w, h, proxySize.HasValue);
+            ?? App.Defaults.PreviewDivisor;
         (width, height) = PreviewSurface.Size(w, h, divisor);
         UpdatePlaneGeometry();
+    }
+
+    internal void ResetResolution()
+    {
+        originalChoice = proxyChoice = null;
+        if (document == null || !hasVideo) return;
+        DropRegion();
+        ConfigureRaster();
+        Redraw();
     }
 
     internal void ChangeProxy((int, int)? size)

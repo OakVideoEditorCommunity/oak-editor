@@ -190,7 +190,7 @@ internal sealed partial class Viewer : DockPanel
             };
             right.Children.Add(views);
         }
-        var transportArea = new StackPanel { Orientation = Orientation.Vertical, Children = { seek, controls } };
+        var transportArea = new StackPanel { Orientation = Orientation.Vertical, Children = { playbackHint, seek, controls } };
         SetDock(transportArea, Dock.Bottom);
         if (gridClick == null) Children.Add(transportArea);
         fit = new Viewbox { Stretch = Stretch.Uniform, Child = plane };
@@ -288,6 +288,7 @@ internal sealed partial class Viewer : DockPanel
         EndEyedropper();
         EndOverlay();
         transport.Stop(this);
+        recent = default;
         scope.Reset();
         ResetPresentationFps();
         play.IsEnabled = false;
@@ -358,6 +359,7 @@ internal sealed partial class Viewer : DockPanel
     internal void Playing(bool active)
     {
         ResetPresentationFps();
+        MonitorPlayback(active);
         DiscardUpcoming();
         if (active) EndOverlay();
         else if (document != null && (image?.Frame.External != null || image?.Frame.Bgra.IsEmpty == false || (sharedPreview || WindowBackend.SdrOnly) && request != null))

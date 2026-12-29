@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Quercus;
 
 /// <summary>Process-wide native engine binding and teardown.</summary>
-public static class EngineLifetime
+public static partial class EngineLifetime
 {
     public static bool SupportsPackedPreview { get; private set; }
 
@@ -27,6 +27,7 @@ public static class EngineLifetime
         // The old task functions have the same names but different signatures.
         // Check the companion exports before invoking even the first render.
         CheckExport("quercus_video_buffer_is_pq");
+        supportsPlaybackSample = NativeLibrary.TryGetExport(library, "quercus_render_take_playback_sample", out _);
         SupportsPackedPreview = NativeLibrary.TryGetExport(library, "quercus_video_buffer_copy_sdr_bgra", out _);
         if (OperatingSystem.IsLinux()) CheckExport("quercus_video_buffer_take_fd");
         NativeLibrary.SetDllImportResolver(assembly, (requested, _, _) => requested == name ? library : 0);

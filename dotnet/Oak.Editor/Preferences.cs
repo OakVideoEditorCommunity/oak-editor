@@ -79,8 +79,10 @@ internal sealed partial class Workspace
         var browseIcc = new Button { Content = T("preferences.color.browse", "浏览…", "Browse…"),
             IsEnabled = iccPath.IsEnabled };
         useIcc.IsCheckedChanged += (_, _) => browseIcc.IsEnabled = iccPath.IsEnabled = canMap && useIcc.IsChecked == true;
+        var resolution = PreviewResolutionPicker();
         var render = new TabItem { Header = T("preferences.section.render", "渲染", "Rendering"),
             Content = new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
+                Field(PreviewResolutionLabel, resolution),
                 useIcc, Field(T("preferences.color.custom", "自定义 ICC 配置", "Custom ICC profile"), iccPath), browseIcc,
                 Field(T("preferences.bit_depth.label", "显示位深", "Display bit depth"), depth),
                 new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Text = WindowBackend.SdrOnly
@@ -162,7 +164,7 @@ internal sealed partial class Workspace
                     transition.Value ?? throw new ArgumentException(Labels.NoData),
                     useIcc.IsChecked == true, iccPath.Text ?? "", backend.SelectedIndex == 1, bookmark.Text ?? "",
                     service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService,
-                    autoProxy.IsChecked == true);
+                    autoProxy.IsChecked == true, 1 << resolution.SelectedIndex, preferences.SetupVersion);
                 if (canMap && next.UseDisplayProfile && next.DisplayProfilePath.Length != 0 &&
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();

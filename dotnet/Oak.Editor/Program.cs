@@ -251,6 +251,8 @@ internal sealed class App : Avalonia.Application
         }
         bool smoke = desktop.Args is ["--smoke", _];
         Smoke = smoke;
+        // Non-proxy smoke fixtures must not start background encoding.
+        if (smoke) Defaults = Defaults with { AutoProxy = false };
         if (!smoke)
         {
             foreach (var failure in OakPaths.Current.Migrate()) Console.Error.WriteLine(failure);
@@ -269,6 +271,9 @@ internal sealed class App : Avalonia.Application
             window.Opened += async (_, _) =>
             {
                 Stage($"open workspace language={Labels.Packs.Active} sdr={SdrPreview} proxy={Defaults.UseProxyMedia}");
+                if (Defaults.NeedsSetup && desktop.Args is not ["--library-stdin", "--new-project"])
+                    await window.StartupSetup();
+                if (!window.IsVisible) return;
                 await window.StartProject(desktop.Args);
                 Stage("workspace ready");
                 StartupMonitor.Ready();
@@ -288,6 +293,7 @@ internal sealed class App : Avalonia.Application
                         if (OperatingSystem.IsWindows() && window.Icon is null)
                             throw new InvalidOperationException("Missing Oak title bar icon");
                         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
+                        await window.VerifyStartupSetup();
                         window.VerifyLanguageMenu();
                         window.Close();
                     }
@@ -658,6 +664,7 @@ internal sealed partial class Workspace : Window
             foreach (var (name, button) in sequenceViewer.TransportCommands())
                 playback.Items.Add(Linked(name, button));
             playback.Items.Add(sequenceViewer.ResolutionOptions());
+            playback.Items.Add(Item(DiagnosticsTitle, ShowPlaybackDiagnostics));
             menu.Items.Add(playback);
             var windowMenu = Group(Labels.WindowMenu);
             void Panel(string id, string label, Action select) =>

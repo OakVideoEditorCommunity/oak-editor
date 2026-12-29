@@ -27,15 +27,12 @@ public class PreviewSurfaceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => PreviewSurface.PrefetchDepth(0, 1080));
 
     [Theory]
-    [InlineData(1920, 1080, false, 1)]
-    [InlineData(1080, 1920, false, 1)]
-    [InlineData(1280, 720, false, 1)]
-    [InlineData(1921, 1080, false, 2)]
-    [InlineData(1081, 1920, false, 2)]
-    [InlineData(3840, 2160, false, 2)]
-    [InlineData(3840, 2160, true, 1)]
-    public void DefaultResolution(int width, int height, bool proxy, int expected) =>
-        Assert.Equal(expected, PreviewSurface.DefaultDivisor(width, height, proxy));
+    [InlineData(1920, 1080, 960, 540)]
+    [InlineData(1080, 1920, 540, 960)]
+    [InlineData(640, 360, 320, 180)]
+    [InlineData(3840, 2160, 1920, 1080)]
+    public void DefaultResolution(int width, int height, int w, int h) =>
+        Assert.Equal((w, h), PreviewSurface.Size(width, height, new EditorPreferences().PreviewDivisor));
 
     [Theory]
     [InlineData(1920, 1080, 1, 1920, 1080)]

@@ -20,10 +20,7 @@ public static class PreviewSurface
         return (int)Math.Clamp((1350L << 20) / (16L * width * height), 1, 10);
     }
 
-    // The FHD envelope rotates with portrait footage. No window, playback
-    // state or timing signal participates in choosing the render dimensions.
-    public static int DefaultDivisor(int width, int height, bool proxy) =>
-        !proxy && (Math.Max(width, height) > 1920 || Math.Min(width, height) > 1080) ? 2 : 1;
+    public const int DefaultDivisor = 2;
 
     public static (int Width, int Height) Size(int sourceWidth, int sourceHeight, int divisor = 1)
     {

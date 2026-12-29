@@ -4495,6 +4495,37 @@ internal sealed partial class Workspace
         }
     }
 
+    internal async Task VerifyStartupSetup()
+    {
+        var before = preferences;
+        var task = StartupSetup();
+        await Task.Delay(60);
+        var dialog = OwnedWindows.Single(w => Equals(w.Tag, "startup-setup"));
+        dialog.UpdateLayout();
+        T Field<T>(string tag) where T : Control =>
+            dialog.GetVisualDescendants().OfType<T>().Single(c => Equals(c.Tag, tag));
+        var resolution = Field<ComboBox>("preview-resolution");
+        var proxy = Field<CheckBox>("setup-proxy");
+        if (resolution.SelectedIndex != 1 || proxy.IsChecked != true) throw new Exception("Preview defaults");
+        resolution.SelectedIndex = 2;
+        proxy.IsChecked = false;
+        Field<Button>("setup-configure-ai").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(80);
+        var ai = OwnedWindows.Single(w => Equals(w.Tag, "assistant-setup"));
+        ai.UpdateLayout();
+        if (!ai.GetVisualDescendants().OfType<TextBox>().Any(c => Equals(c.Tag, "ai-base-url")))
+            throw new Exception("Missing AI configuration");
+        ai.Close();
+        await task;
+        if (preferences.PreviewDivisor != 4 || preferences.UseProxyMedia || preferences.AutoProxy || preferences.NeedsSetup)
+            throw new Exception("Setup choices were lost");
+        await StartupSetup().WaitAsync(TimeSpan.FromSeconds(1));
+        ApplyPreviewDefaults(before);
+        ShowPlaybackDiagnostics();
+        ShowPlaybackDiagnostics();
+        OwnedWindows.Single(w => Equals(w.Title, DiagnosticsTitle)).Close();
+    }
+
     internal async Task VerifyAssistant()
     {
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
@@ -5955,12 +5986,18 @@ internal sealed partial class Workspace
             throw new Exception("Missing test proxy " + status.Text);
         ApplyPreviewDefaults(preferences with { UseProxyMedia = true });
         await sequenceViewer.Pending;
-        await sourceViewer.VerifyRaster(640, 360);
+        await sourceViewer.VerifyRaster(320, 180);
+        await sourceViewer.VerifyRaster(640, 360, 0);
         await sourceViewer.VerifyRaster(320, 180, 1);
         await sourceViewer.VerifyRaster(160, 90, 2);
-        await sequenceViewer.VerifyRaster(3840, 2160);
+        await sequenceViewer.VerifyRaster(1920, 1080);
+        await sequenceViewer.VerifyRaster(3840, 2160, 0);
         await sequenceViewer.VerifyRaster(1920, 1080, 1);
         var proxy = await Read();
+        var telemetry = EngineLifetime.TakePlaybackSample();
+        Console.WriteLine($"PLAYBACK_SAMPLE {telemetry}");
+        if (telemetry.Frames > 0 && (telemetry.Microseconds <= 0 || string.IsNullOrEmpty(telemetry.Decoders)
+            || !telemetry.Media.HasFlag(PreviewMedia.Proxy))) throw new Exception("Missing proxy telemetry");
         if (original.Span.SequenceEqual(proxy.Span)) throw new Exception("Generated proxy was not used");
         await sequenceViewer.CacheFrames(0, 1, _ => { }, default);
         sequenceViewer.Seek(0);

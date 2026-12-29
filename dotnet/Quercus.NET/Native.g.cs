@@ -566,6 +566,8 @@ internal static unsafe partial class Native
     internal static partial double task_progress(ulong id);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_gpu_shutdown")]
     internal static partial byte render_gpu_shutdown();
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_render_take_playback_sample")]
+    internal static partial int render_take_playback_sample(byte *buf, nuint len);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_release_cached_decoders")]
     internal static partial void render_release_cached_decoders();
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_manager_shutdown")]
