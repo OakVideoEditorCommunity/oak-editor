@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [warp-ubuntu-latest-x64-4x, warp-windows-2025-vs2026-x64-4x, warp-macos-26-arm64-6x]
+        runner: [ubuntu-24.04, windows-2025-vs2026, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     defaults:
@@ -54,8 +54,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: windows, rid: win-x64, runner: warp-windows-2025-vs2026-x64-4x }
-          - { platform: macos, rid: osx-arm64, runner: warp-macos-26-arm64-6x }
+          - { platform: windows, rid: win-x64, runner: windows-2025-vs2026 }
+          - { platform: macos, rid: osx-arm64, runner: macos-26 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     defaults:
