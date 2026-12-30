@@ -13,10 +13,6 @@ internal sealed class WindowBackend
     public static bool SdrOnly => true;
     public AppBuilder Configure(AppBuilder builder)
     {
-        if (OperatingSystem.IsWindows())
-            NativeLibrary.SetDllImportResolver(typeof(LibrarySnapshot).Assembly,
-                (name, assembly, _) => name == "sqlite3"
-                    ? NativeLibrary.Load("winsqlite3.dll", assembly, DllImportSearchPath.System32) : 0);
         EditorSession.ResetColorConfig();
         return builder.UsePlatformDetect().UseHarfBuzz();
     }

@@ -474,6 +474,9 @@ internal unsafe struct QuercusEditResult
 
 internal static unsafe partial class Native
 {
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_storage_library_backup")]
+    internal static partial int storage_library_backup(byte* source, nuint sourceLen, byte* target, nuint targetLen,
+        delegate* unmanaged<nint, int, byte> progress, nint userData);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_core_log_set_sink")]
     internal static partial void core_log_set_sink(
         delegate* unmanaged<int, byte*, nuint, nint, void> sink, nint userData,
@@ -567,7 +570,7 @@ internal static unsafe partial class Native
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_gpu_shutdown")]
     internal static partial byte render_gpu_shutdown();
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_take_playback_sample")]
-    internal static partial int render_take_playback_sample(byte *buf, nuint len);
+    internal static partial int render_take_playback_sample(byte* buf, nuint len);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_release_cached_decoders")]
     internal static partial void render_release_cached_decoders();
     [LibraryImport("quercus_engine", EntryPoint = "quercus_render_manager_shutdown")]
