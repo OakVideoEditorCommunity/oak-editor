@@ -122,6 +122,8 @@ signature = ("uint64_t quercus_editor_edit_subscribe(void* session, void (* call
 if signature not in header.splitlines():
     raise ValueError("Edit callback signature changed")
 for declaration in (
+    "int32_t quercus_storage_library_backup(const uint8_t* source, size_t source_len, const uint8_t* target, "
+    "size_t target_len, uint8_t (* progress)(void*, int32_t), void* user_data);",
     "typedef void (*LogFn)(int32_t level, const uint8_t* message, size_t len, void* userdata);",
     "typedef void (*LogDropFn)(void* userdata);",
     "void quercus_core_log_set_sink(LogFn sink, void* userdata, LogDropFn drop_cb);",
@@ -133,6 +135,9 @@ for declaration in (
         raise ValueError("Callback signature changed: " + declaration)
 print("""internal static unsafe partial class Native
 {
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_storage_library_backup")]
+    internal static partial int storage_library_backup(byte* source, nuint sourceLen, byte* target, nuint targetLen,
+        delegate* unmanaged<nint, int, byte> progress, nint userData);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_core_log_set_sink")]
     internal static partial void core_log_set_sink(
         delegate* unmanaged<int, byte*, nuint, nint, void> sink, nint userData,

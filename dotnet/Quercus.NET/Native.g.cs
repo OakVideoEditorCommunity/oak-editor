@@ -475,6 +475,9 @@ internal unsafe struct QuercusEditResult
 
 internal static unsafe partial class Native
 {
+    [LibraryImport("quercus_engine", EntryPoint = "quercus_storage_library_backup")]
+    internal static partial int storage_library_backup(byte* source, nuint sourceLen, byte* target, nuint targetLen,
+        delegate* unmanaged<nint, int, byte> progress, nint userData);
     [LibraryImport("quercus_engine", EntryPoint = "quercus_core_log_set_sink")]
     internal static partial void core_log_set_sink(
         delegate* unmanaged<int, byte*, nuint, nint, void> sink, nint userData,

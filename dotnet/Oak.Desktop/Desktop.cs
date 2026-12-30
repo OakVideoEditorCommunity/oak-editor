@@ -10,14 +10,9 @@ using Quercus;
 internal sealed class WindowBackend
 {
     public static bool SdrOnly => true;
-    /// <summary>Configure platform detection and text shaping after installing the Windows system SQLite
-    /// resolver.</summary>
+    /// <summary>Configure platform detection, color and text shaping.</summary>
     public AppBuilder Configure(AppBuilder builder)
     {
-        if (OperatingSystem.IsWindows())
-            NativeLibrary.SetDllImportResolver(typeof(LibrarySnapshot).Assembly,
-                (name, assembly, _) => name == "sqlite3"
-                    ? NativeLibrary.Load("winsqlite3.dll", assembly, DllImportSearchPath.System32) : 0);
         EditorSession.ResetColorConfig();
         return builder.UsePlatformDetect().UseHarfBuzz();
     }
