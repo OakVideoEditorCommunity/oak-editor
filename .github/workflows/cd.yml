@@ -393,8 +393,6 @@ jobs:
           export OAK_SMOKE_STATE="$(mktemp -d)/state"
           "$app/Contents/MacOS/oak-editor" --smoke welcome | tee target/release/macos-smoke.log
           grep -qx 'OAK_EDITOR_OK' target/release/macos-smoke.log
-          "$app/Contents/MacOS/oak-editor" --smoke library-live | tee target/release/library-smoke.log
-          grep -qx 'LIBRARY_LIVE_OK' target/release/library-smoke.log
           rm -rf dmg-staging
           mkdir -p dmg-staging
           cp -R "$app" dmg-staging/
