@@ -171,7 +171,7 @@ env -u LD_LIBRARY_PATH ./Oak.Editor/smoke.sh '../Oak.SdkTests/artifacts/解码 �
 
 ### M2 项目库默认打开与数据库副本
 
-启动页和文件菜单提供“打开数据库副本”（Ctrl+L），用于显式打开本地 SQLite 文件的独立副本。Oak.Application 只用系统 libsqlite3（运行时依赖） 的在线备份接口读取源文件，按 256 页分批复制到私有临时目录。Quercus C ABI 负责验证副本、枚举项目和按 UUID 加载。独立副本的编辑会话从完整快照重新构造，另存只写新 .ove。单击 SQLite 或 PostgreSQL 项目默认取得写锁并自动保存，右键可打开独立副本，锁冲突时可重试或打开独立副本。新建项目默认放入当前或默认项目库，保留显式 OVE 导入、导出及另存。
+启动页和文件菜单提供“打开数据库副本”（Ctrl+L），用于显式打开本地 SQLite 文件的独立副本。Oak.Application 通过 Quercus 的 `quercus_storage_library_backup` 读取源文件。引擎用内置的 SQLite 在线备份接口按 256 页分批复制到私有临时目录，包含 WAL 中已提交的数据。桌面端无需另行加载系统 SQLite。Quercus C ABI 负责验证副本、枚举项目和按 UUID 加载。独立副本的编辑会话从完整快照重新构造，另存只写新 .ove。单击 SQLite 或 PostgreSQL 项目默认取得写锁并自动保存，右键可打开独立副本，锁冲突时可重试或打开独立副本。新建项目默认放入当前或默认项目库，保留显式 OVE 导入、导出及另存。
 
 * Esc 可以取消后台复制或列表加载，单次原生调用返回后检查取消状态。quercus_storage_library_list_json 每次调用只枚举一次，超过 64 KiB 时扩容重取。读取项目和捕获快照在后台执行，在窗口线程构造独立编辑会话。
 * SDK 测试保持 SQLite 读事务，写入中文项目到 WAL，再从备份打开并编辑，逐字节检查源主文件和 WAL。额外测试在复制途中取消、重试超过 64 KiB 的列表，并在 Linux 核对 quercus_storage_close_sqlite_copy 释放临时库的文件描述符。未对真实用户数据库做测试。
