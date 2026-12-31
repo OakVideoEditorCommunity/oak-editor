@@ -606,7 +606,12 @@ internal sealed partial class Workspace
             try
             {
                 var data = new DataTransfer();
-                data.Add(create());
+                var item = create();
+                // AppKit requires a pasteboard item for each drag image. In-process
+                // formats alone are invisible to it. Expose only a marker, not the payload.
+                if (OperatingSystem.IsMacOS())
+                    item.Set(DataFormat.CreateBytesApplicationFormat("org.oakvideoeditor.drag"), new byte[] { 1 });
+                data.Add(item);
                 await DragDrop.DoDragDropAsync(start.Event, data, effects);
             }
             catch (Exception ex) { status.Text = ex.Message; }
