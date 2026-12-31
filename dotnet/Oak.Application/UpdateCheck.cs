@@ -16,6 +16,11 @@ public sealed record ReleaseNotice(string Version, string Notes);
 /// ordered naturally ("rc2" &lt; "rc10", '-' and '.' both separate).</summary>
 public static class UpdateCheck
 {
+    /// <summary>Ignore tag prefixes and build metadata when matching a skipped release.</summary>
+    public static bool ShouldNotify(EditorPreferences preferences, string version) =>
+        preferences.CheckUpdates && ParseVersion(version) is { } candidate &&
+        candidate != ParseVersion(preferences.SkippedUpdate);
+
     private const string Latest = "https://www.oakvideoeditor.org/api/v1/update/latest";
     public static string Endpoint => EndpointFor(Current);
     internal static string EndpointFor(string version) =>

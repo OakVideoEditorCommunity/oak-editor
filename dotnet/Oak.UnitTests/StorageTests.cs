@@ -3,6 +3,21 @@ using Xunit;
 
 public sealed class StorageTests : IDisposable
 {
+    [Fact]
+    public void SkippingPersistsAndSuppressesOnlyTheSelectedRelease()
+    {
+        var file = Path.Combine(root.FullName, "preferences.json");
+        var defaults = EditorPreferences.Read(file);
+        Assert.True(UpdateCheck.ShouldNotify(defaults, "v0.6.5"));
+        (defaults with { SkippedUpdate = "v0.6.5" }).Save(file);
+        var saved = EditorPreferences.Read(file);
+        Assert.False(UpdateCheck.ShouldNotify(saved, "0.6.5+build"));
+        Assert.True(UpdateCheck.ShouldNotify(saved, "v0.6.6"));
+        Assert.True(UpdateCheck.ShouldNotify(saved with { SkippedUpdate = "v0.6.6-rc1" }, "0.6.6"));
+        (saved with { CheckUpdates = false }).Save(file);
+        Assert.False(UpdateCheck.ShouldNotify(EditorPreferences.Read(file), "v0.6.6"));
+    }
+
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     public void Dispose() => root.Delete(true);
 

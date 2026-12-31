@@ -14,7 +14,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     bool UseDisplayProfile = true, string DisplayProfilePath = "",
     bool StartWithPostgres = false, string PostgresBookmark = "", string LibraryService = "", string LibraryUser = "",
     string LibraryDatabase = "", bool LibraryUseService = true, bool AutoProxy = true,
-    int PreviewDivisor = PreviewSurface.DefaultDivisor, int SetupVersion = 0)
+    int PreviewDivisor = PreviewSurface.DefaultDivisor, int SetupVersion = 0, string SkippedUpdate = "")
 {
     // Independent of the old assistant-only marker. All pre-setup profiles,
     // including 0.6.2, must be offered the playback choices once.
@@ -30,10 +30,13 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
     public static EditorPreferences Read(string file)
     {
         bool updates = true;
+        string skipped = "";
         try
         {
             var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             updates = (bool?)json["checkUpdates"] ?? true;
+            if (json["skippedUpdate"] is JsonValue value && value.TryGetValue<string>(out var version))
+                skipped = version;
             var settings = new EditorPreferences((string)json["language"]!, (int)json["width"]!, (int)json["height"]!,
                 (int)json["divider"]!, (int)json["crf"]!, (bool)json["audio"]!, (bool)json["enabled"]!, (bool)json["grid"]!,
                 (bool?)json["light"] ?? false, (string?)json["outputDevice"] ?? "", (string?)json["inputDevice"] ?? "",
@@ -44,13 +47,13 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
                 (string?)json["postgresBookmark"] ?? "", (string?)json["libraryService"] ?? "",
                 (string?)json["libraryUser"] ?? "", (string?)json["libraryDatabase"] ?? "",
                 (bool?)json["libraryUseService"] ?? true, (bool?)json["autoProxy"] ?? true,
-                (int?)json["previewDivisor"] ?? PreviewSurface.DefaultDivisor, (int?)json["setupVersion"] ?? 0);
+                (int?)json["previewDivisor"] ?? PreviewSurface.DefaultDivisor, (int?)json["setupVersion"] ?? 0, skipped);
             settings.Validate();
             return settings;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
             or InvalidOperationException or ArgumentException or FormatException or OverflowException or NullReferenceException)
-        { return new(CheckUpdates: updates); }
+        { return new(CheckUpdates: updates, SkippedUpdate: skipped); }
     }
 
     public void Validate()
@@ -90,6 +93,7 @@ public sealed record EditorPreferences(string Language = "", int Width = 1280, i
             ["language"] = Language, ["width"] = Width, ["height"] = Height, ["divider"] = Divider,
             ["crf"] = Crf, ["audio"] = Audio, ["enabled"] = EnableGenerated, ["grid"] = Grid, ["light"] = Light,
             ["outputDevice"] = OutputDevice, ["inputDevice"] = InputDevice, ["checkUpdates"] = CheckUpdates,
+            ["skippedUpdate"] = SkippedUpdate,
             ["displayBits"] = DisplayBits, ["useProxyMedia"] = UseProxyMedia, ["cacheRoot"] = CacheRoot,
             ["snapshotSeconds"] = SnapshotSeconds, ["transitionSeconds"] = TransitionSeconds,
             ["useDisplayProfile"] = UseDisplayProfile, ["displayProfilePath"] = DisplayProfilePath,

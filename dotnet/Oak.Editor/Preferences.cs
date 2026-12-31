@@ -21,13 +21,13 @@ internal sealed partial class Workspace
             SelectedIndex = Math.Max(0, Array.IndexOf(codes, preferences.Language))
         };
         var grid = new CheckBox { Content = Labels.GridView, IsChecked = preferences.Grid };
-        var checkUpdates = new CheckBox { Content = T("preferences.check_updates", "启动时检查更新", "Check for updates on startup"),
-            IsChecked = preferences.CheckUpdates };
+        var disableUpdates = new CheckBox { Content = T("preferences.disable_updates", "不自动检查更新", "Disable automatic update checks"),
+            IsChecked = !preferences.CheckUpdates };
         var general = new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
             Field(T("preferences.language", "语言", "Language"), language),
             new TextBlock { Text = Labels.Translate("ui.Preferences.restart_to_apply_language_changes_personal", "Restart to apply language changes. Personal YAML directory") },
             new SelectableTextBlock { Text = LanguagePacks.PersonalDirectory, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-            grid, checkUpdates } };
+            grid, disableUpdates } };
         var size = new ComboBox
         {
             ItemsSource = new[] { T("proxydialog.resolution.custom", "自定义尺寸", "Custom size"),
@@ -158,13 +158,13 @@ internal sealed partial class Workspace
                 ai.Validate();
                 var next = new EditorPreferences(codes[language.SelectedIndex], Read(w), Read(h), 1 << size.SelectedIndex,
                     Read(crf), audio.IsChecked == true, use.IsChecked == true, grid.IsChecked == true, preferences.Light,
-                    devices.Output(), devices.Input(), checkUpdates.IsChecked == true,
+                    devices.Output(), devices.Input(), disableUpdates.IsChecked != true,
                     WindowBackend.SdrOnly ? preferences.DisplayBits : depth.SelectedIndex == 1 ? 8 : 10,
                     previewProxy.IsChecked == true, cacheRoot.Text ?? "", Read(snapshot),
                     transition.Value ?? throw new ArgumentException(Labels.NoData),
                     useIcc.IsChecked == true, iccPath.Text ?? "", backend.SelectedIndex == 1, bookmark.Text ?? "",
                     service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService,
-                    autoProxy.IsChecked == true, 1 << resolution.SelectedIndex, preferences.SetupVersion);
+                    autoProxy.IsChecked == true, 1 << resolution.SelectedIndex, preferences.SetupVersion, preferences.SkippedUpdate);
                 if (canMap && next.UseDisplayProfile && next.DisplayProfilePath.Length != 0 &&
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();
