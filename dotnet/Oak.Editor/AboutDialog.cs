@@ -189,8 +189,14 @@ internal sealed partial class Workspace
             if (!update.IsVisible || !update.GetVisualDescendants().OfType<TextBlock>().Any(block =>
                 block.Text?.Contains("v99.0.0") == true && block.Text.Contains(UpdateCheck.Current)))
                 throw new Exception("Update dialog versions");
+            var skip = update.GetVisualDescendants().OfType<Button>().Single(button =>
+                Equals(button.Content, Labels.Translate("update.skip", "skip")));
+            skip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (update.IsVisible || preferences.SkippedUpdate != "v99.0.0" ||
+                UpdateCheck.ShouldNotify(preferences, "99.0.0"))
+                throw new Exception("Skip this version");
         }
-        finally { update.Close(); }
+        finally { if (update.IsVisible) update.Close(); }
         Console.WriteLine("ABOUT_OK");
     }
 }

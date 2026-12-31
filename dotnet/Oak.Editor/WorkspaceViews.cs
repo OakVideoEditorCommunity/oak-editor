@@ -133,7 +133,7 @@ public sealed record PreferencesModel(string Title,string Accept,string Cancel,s
     public string? DisplayProfilePath { get; set; }
     public string? CacheRoot { get; set; }
     public bool GridEnabled {get;set;}
-    public bool UpdateEnabled {get;set;}
+    public bool UpdatesDisabled {get;set;}
 }
 public sealed record ParameterModel(string Key);
 

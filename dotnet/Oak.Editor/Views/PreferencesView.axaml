@@ -19,7 +19,7 @@
             <TextBlock Text="{Binding Restart}"/>
             <SelectableTextBlock Text="{Binding Directory}" TextWrapping="Wrap"/>
             <CheckBox x:Name="GridMode" Content="{Binding GridLabel}" IsChecked="{Binding GridEnabled, Mode=TwoWay}"/>
-            <CheckBox x:Name="AutomaticUpdates" Content="{Binding UpdatesLabel}" IsChecked="{Binding UpdateEnabled, Mode=TwoWay}"/>
+            <CheckBox x:Name="DisableAutomaticUpdates" Content="{Binding UpdatesLabel}" IsChecked="{Binding UpdatesDisabled, Mode=TwoWay}"/>
           </StackPanel>
         </TabItem>
         <TabItem Header="{Binding Proxy}">

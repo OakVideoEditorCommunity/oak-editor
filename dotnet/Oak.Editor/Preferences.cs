@@ -22,7 +22,7 @@ internal sealed partial class Workspace
             T("preferences.language", "语言", "Language"),
             codes.Select(code => code == "" ? Labels.Translate("ui.LanguageMenu.system_default", "System default") : packs.Name(code)).ToArray(),
             Labels.Translate("ui.Preferences.restart_to_apply_language_changes_personal", "Restart to apply language changes. Personal YAML directory"),
-            LanguagePacks.PersonalDirectory, Labels.GridView, T("preferences.check_updates","启动时检查更新","Check for updates on startup"))
+            LanguagePacks.PersonalDirectory, Labels.GridView, T("preferences.disable_updates","不自动检查更新","Disable automatic update checks"))
         {
             SelectedLanguage = Math.Max(0,Array.IndexOf(codes,preferences.Language)),
             UseProxyMedia = preferences.UseProxyMedia,
@@ -33,7 +33,7 @@ internal sealed partial class Workspace
             UseDisplayProfile = preferences.UseDisplayProfile,
             DisplayProfilePath = preferences.DisplayProfilePath,
             CacheRoot = preferences.CacheRoot,
-            GridEnabled = preferences.Grid, UpdateEnabled = preferences.CheckUpdates
+            GridEnabled = preferences.Grid, UpdatesDisabled = !preferences.CheckUpdates
         };
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         var dialog = new Oak.Views.PreferencesView { DataContext = model };
@@ -130,13 +130,13 @@ internal sealed partial class Workspace
                 ai.Validate();
                 var next = new EditorPreferences(codes[model.SelectedLanguage], Read(w), Read(h), 1 << size.SelectedIndex,
                     Read(crf), model.Audio, model.EnableGenerated, model.GridEnabled, preferences.Light,
-                    devices.Output(), devices.Input(), model.UpdateEnabled,
+                    devices.Output(), devices.Input(), !model.UpdatesDisabled,
                     WindowBackend.SdrOnly ? preferences.DisplayBits : depth.SelectedIndex == 1 ? 8 : 10,
                     model.UseProxyMedia, model.CacheRoot ?? "", Read(snapshot),
                     transition.Value ?? throw new ArgumentException(Labels.NoData),
                     model.UseDisplayProfile, model.DisplayProfilePath ?? "", backend.SelectedIndex == 1, bookmark.Text ?? "",
                     service.Text ?? "", preferences.LibraryUser, preferences.LibraryDatabase, preferences.LibraryUseService,
-                    model.AutoProxy, PreviewChoices.Divisor(model.ResolutionIndex), preferences.SetupVersion);
+                    model.AutoProxy, PreviewChoices.Divisor(model.ResolutionIndex), preferences.SetupVersion, preferences.SkippedUpdate);
                 if (canMap && next.UseDisplayProfile && next.DisplayProfilePath.Length != 0 &&
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();
