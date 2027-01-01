@@ -81,6 +81,7 @@ internal static partial class Shortcuts
     internal static ShortcutFile Load(string path)
     {
         var file = ShortcutFile.Read(path, Valid);
+        file.RestoreLegacyCut();
         _ = Build(file);
         return file;
     }

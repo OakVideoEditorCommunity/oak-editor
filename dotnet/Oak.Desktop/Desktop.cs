@@ -9,6 +9,7 @@ using Quercus;
 
 internal sealed class WindowBackend
 {
+    public bool DisplayUnavailable(Exception error) => false;
     public static bool SdrOnly => true;
     /// <summary>Configure platform detection, color and text shaping.</summary>
     public AppBuilder Configure(AppBuilder builder)

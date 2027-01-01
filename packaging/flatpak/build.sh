@@ -29,9 +29,10 @@ desktop=$share/applications/$id.desktop
 mv "$share/applications/oak.desktop" "$desktop"
 install -m755 "$(dirname "$0")/launch.sh" build/files/bin/oak-flatpak
 sed -i "/^TryExec=/d;s/^Icon=oak$/Icon=$id/;s/^Exec=oak-editor/Exec=oak-flatpak/" "$desktop"
-for icon in "$share"/icons/hicolor/*/apps/oak.*; do
-    mv "$icon" "${icon%/*}/$id.${icon##*.}"
-done
+# Use the packaged PNG even when the exporter has no SVG loader.
+icons="$share/icons/hicolor"
+mv "$icons/512x512/apps/oak.png" "$icons/512x512/apps/$id.png"
+rm -f "$icons/scalable/apps/oak.svg"
 mkdir -p "$share/metainfo"
 sed "s/@VERSION@/${tag#v}/;s/@DATE@/$(date -u +%F)/" \
     "$(dirname "$0")/oak.metainfo.xml.in" > "$share/metainfo/$id.metainfo.xml"

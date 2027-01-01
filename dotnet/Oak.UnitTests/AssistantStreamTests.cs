@@ -210,8 +210,10 @@ public sealed class AssistantStreamTests
     }
 
     /// <summary>Reassemble streamed tool arguments before resuming generation.</summary>
-    [Fact]
-    public async Task StreamsFragmentedToolCallsAndStreamsTheFinalAnswer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StreamsFragmentedToolCallsAndStreamsTheFinalAnswer(bool repeatHeaders)
     {
         var handler = new SseHandler((round, body) =>
         {
@@ -224,7 +226,7 @@ public sealed class AssistantStreamTests
                     ["role"] = "assistant",
                     ["tool_calls"] = new JsonArray(new JsonObject
                     {
-                        ["index"] = 0,
+                        ["index"] = repeatHeaders ? null : (int?)0,
                         ["id"] = "call_1",
                         ["type"] = "function",
                         ["function"] = new JsonObject
@@ -238,8 +240,14 @@ public sealed class AssistantStreamTests
                 {
                     ["tool_calls"] = new JsonArray(new JsonObject
                     {
-                        ["index"] = 0,
-                        ["function"] = new JsonObject { ["arguments"] = "}" }
+                        ["index"] = repeatHeaders ? null : (int?)0,
+                        ["id"] = repeatHeaders ? "call_1" : null,
+                        ["type"] = repeatHeaders ? "function" : null,
+                        ["function"] = new JsonObject
+                        {
+                            ["name"] = repeatHeaders ? "project_get_overview" : null,
+                            ["arguments"] = "}"
+                        }
                     })
                 }));
                 stream.Push(DeltaEvent(new JsonObject(), "tool_calls"));

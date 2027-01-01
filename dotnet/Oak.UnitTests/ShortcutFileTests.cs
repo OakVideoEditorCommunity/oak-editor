@@ -3,6 +3,21 @@ using Xunit;
 
 public sealed class ShortcutFileTests
 {
+    [Fact]
+    public void RestoreOnlyLegacyCutPair()
+    {
+        var file = ShortcutFile.Parse("newproj\tctrl-x\ncut\t\nother\tf12");
+        file.RestoreLegacyCut();
+        Assert.Equal("other\tf12", file.ToString());
+        foreach (var text in new[] { "cut\t", "newproj\tctrl-x\ncut\tf9", "# Oak shortcuts v1\nnewproj\tctrl-x\ncut\t" })
+        {
+            file = ShortcutFile.Parse(text);
+            var before = file.ToString();
+            file.RestoreLegacyCut();
+            Assert.Equal(before, file.ToString());
+        }
+    }
+
     /// <summary>Distinguish unbinding from restoring defaults across repeated overrides.</summary>
     [Fact]
     public void LastOverrideWinsAndAnEmptyBindingDiffersFromReset()

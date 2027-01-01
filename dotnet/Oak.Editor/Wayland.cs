@@ -13,6 +13,8 @@ internal sealed class WindowBackend
     public AppBuilder Configure(AppBuilder builder) => builder.With(options).UseWayland().UseSkia().UseHarfBuzz();
     /// <summary>Check the output mode for SDR presentation.</summary>
     internal static void CheckSdr() { }
+    public bool DisplayUnavailable(Exception error) =>
+        error is AvaloniaWaylandException && error.Message.Contains("Unable to connect to Wayland display", StringComparison.Ordinal);
     /// <summary>Stop Wayland presentation and release display resources.</summary>
     public void Stop() => options.ShutdownWorker();
 }

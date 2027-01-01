@@ -32,6 +32,13 @@ jobs:
             rid: linux-x64
             artifact: linux-debian
             container: '{"image":"debian:13","options":"--shm-size=8g"}'
+          - name: AppImage (glibc 2.36)
+            platform: linux
+            distro: appimage
+            runner: ubuntu-24.04
+            rid: linux-x64
+            artifact: linux-appimage
+            container: '{"image":"debian:12","options":"--shm-size=8g"}'
           - name: Fedora
             platform: linux
             distro: fedora
@@ -60,12 +67,21 @@ jobs:
             rid: linux-arm64
             artifact: linux-openkylin-arm64
             container: '{"image":"openkylin/openkylin:latest","options":"--shm-size=8g"}'
-          - name: macOS
+          - name: macOS Apple Silicon
             platform: macos
             distro: macos
             runner: macos-26
             rid: osx-arm64
+            arch: arm64
             artifact: macos
+            container: ''
+          - name: macOS Intel
+            platform: macos
+            distro: macos
+            runner: macos-26-intel
+            rid: osx-x64
+            arch: x86_64
+            artifact: macos-x64
             container: ''
           - name: Windows
             platform: windows
@@ -83,7 +99,7 @@ jobs:
           case "${{ matrix.distro }}" in
             fedora) dnf install -y --setopt=install_weak_deps=False --setopt=max_parallel_downloads=16 git curl wget which ;;
             arch) pacman -Syu --noconfirm git curl wget which ;;
-            debian|openkylin)
+            debian|appimage|openkylin)
               for attempt in 1 2 3 4 5; do
                 if apt-get update -o Acquire::Retries=10 &&
                   apt-get install -y -o Acquire::Retries=10 git curl ca-certificates wget; then
@@ -98,7 +114,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
 
       - name: Pin HOME for container toolchains
         if: matrix.container != ''
@@ -114,13 +130,42 @@ jobs:
         with:
           dotnet-version: '10.0.114'
 
+      - name: Verify Intel host and run managed tests
+        if: matrix.rid == 'osx-x64'
+        shell: bash
+        working-directory: dotnet
+        run: |
+          test "$(uname -m)" = x86_64
+          echo '{"sdk":{"version":"10.0.114","rollForward":"disable"}}' > global.json
+          dotnet restore Oak.UnitTests --locked-mode
+          dotnet test Oak.UnitTests -c Release --no-restore
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ matrix.platform == 'windows' && 'stable-x86_64-pc-windows-msvc' || 'stable' }}
 
+      # The Intel runner already ships CMake and Ninja. Use its Python for
+      # Meson and the pre-rendered PNG instead of building Homebrew's SVG stack.
+      - name: Install Intel Mac build tools
+        if: matrix.rid == 'osx-x64'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+        run: |
+          command -v nasm >/dev/null || brew install nasm
+          command -v pkg-config >/dev/null || brew install pkgconf
+          python3 -m venv "$RUNNER_TEMP/meson"
+          "$RUNNER_TEMP/meson/bin/python" -m pip install meson==1.9.1
+          echo "$RUNNER_TEMP/meson/bin" >> "$GITHUB_PATH"
+          cmake --version
+          ninja --version
+          nasm -v
+          pkg-config --version
+
       - name: Install dependencies
-        if: matrix.platform != 'windows'
+        if: matrix.platform != 'windows' && matrix.rid != 'osx-x64'
         shell: bash
         run: tooling/install-deps.sh
 
@@ -290,6 +335,15 @@ jobs:
           dotnet nuget locals http-cache --clear
           rm -rf "${NUGET_PACKAGES:-$HOME/.nuget/packages}/runtime.linux-arm64.microsoft.dotnet.ilcompiler"
 
+      - name: Build Bookworm-compatible Vulkan helper dependencies
+        if: matrix.distro == 'appimage'
+        shell: bash
+        run: |
+          apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils glslang-dev liblcms2-dev python3-jinja2 python3-mako
+          tooling/package/prepare-appimage.sh
+          echo "PKG_CONFIG_PATH=$PWD/target/appimage-deps/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/target/appimage-deps/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
       - name: Publish NativeAOT editor (Linux)
         if: matrix.platform == 'linux'
         shell: bash
@@ -309,7 +363,7 @@ jobs:
           python3 Oak.Desktop/verify.py artifacts/desktop ../quercus-engine/target/release
 
       - name: Package Debian-family release
-        if: matrix.distro == 'debian' || matrix.distro == 'openkylin'
+        if: matrix.distro == 'appimage' || matrix.distro == 'debian' || matrix.distro == 'openkylin'
         shell: bash
         run: |
           mkdir -p target/release
@@ -333,6 +387,12 @@ jobs:
           dpkg-deb -f "$package" Replaces | grep -qw 'oak-editor-nativeaot'
           dpkg-deb -f "$package" Recommends | grep -q 'libggml0-backend-vulkan'
           ! dpkg-deb -f "$package" Recommends | grep -q 'libggml-vulkan'
+
+      - name: Package and smoke-test AppImage
+        if: matrix.distro == 'appimage'
+        shell: bash
+        run: |
+          tooling/package/build-appimage.sh target/release/oak-editor_*+appimage_amd64.deb
 
       - name: Package Fedora release
         if: matrix.distro == 'fedora'
@@ -388,22 +448,40 @@ jobs:
           cp assets/app-icon.png "$app/Contents/Resources/app-icon.png"
           cp LICENSE quercus-engine/LICENSE "$app/Contents/Resources/"
           tooling/package/bundle-dylibs-macos.sh "$app"
+          for binary in "$app/Contents/MacOS/"* "$app/Contents/Frameworks/"*.dylib; do
+            [[ -f "$binary" ]] || continue
+            lipo "$binary" -verify_arch "${{ matrix.arch }}"
+          done
           # Test the signed bundle without the build machine's library search path.
           unset DYLD_LIBRARY_PATH
           export OAK_SMOKE_STATE="$(mktemp -d)/state"
           "$app/Contents/MacOS/oak-editor" --smoke welcome | tee target/release/macos-smoke.log
           grep -qx 'OAK_EDITOR_OK' target/release/macos-smoke.log
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Preserve executable bits and symlinks across the artifact transfer.
+            tar -cf app.tar -C target/release "Oak Video Editor.app"
+            exit 0
+          fi
           rm -rf dmg-staging
           mkdir -p dmg-staging
           cp -R "$app" dmg-staging/
           ln -s /Applications dmg-staging/Applications
-          hdiutil create -volname "Oak Video Editor" -srcfolder dmg-staging -ov -format UDZO target/release/Oak-macOS-arm64.dmg
+          hdiutil create -volname "Oak Video Editor" -srcfolder dmg-staging -ov -format UDZO target/release/Oak-macOS-${{ matrix.arch }}.dmg
+
+      - name: Transfer macOS app for signing
+        if: matrix.platform == 'macos' && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signing-input-${{ matrix.artifact }}
+          path: app.tar
+          if-no-files-found: error
+          retention-days: 3
 
       - name: Package Windows installer
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          rev="${GITHUB_SHA}"
+          rev=$(git rev-parse HEAD)
           dotnet/package/windows/make.sh "$rev" "$PWD" "$PWD/target/package"
 
       - name: Compute nightly artifact suffix
@@ -412,17 +490,28 @@ jobs:
         run: echo "NIGHTLY_SUFFIX=-nightly-$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
 
       - name: Stage artifacts
+        if: matrix.platform != 'macos' || github.event_name == 'schedule'
         shell: bash
         run: |
           mkdir -p dist
-          cp target/release/*.deb dist/ 2>/dev/null || true
+          if [[ "${{ matrix.distro }}" == appimage ]]; then
+            cp target/release/*.AppImage dist/
+          else
+            cp target/release/*.deb dist/ 2>/dev/null || true
+          fi
           cp target/release/*.rpm dist/ 2>/dev/null || true
-          cp target/arch/*.pkg.tar.zst dist/ 2>/dev/null || true
+          # Keep the epoch in .PKGINFO, but colons are invalid in Actions artifacts.
+          for pkg in target/arch/*.pkg.tar.zst; do
+            [[ -f "$pkg" ]] || continue
+            file=${pkg##*/}
+            cp "$pkg" "dist/${file/:/_}"
+          done
           cp target/release/*.dmg dist/ 2>/dev/null || true
           cp target/package/*-Setup.exe dist/ 2>/dev/null || true
           ls -la dist
 
       - name: Upload artifact
+        if: matrix.platform != 'macos' || github.event_name == 'schedule'
         uses: actions/upload-artifact@v7
         with:
           name: oak-${{ matrix.artifact }}${{ env.NIGHTLY_SUFFIX }}
@@ -430,24 +519,87 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'schedule' && 14 || 90 }}
 
-  release:
-    name: Publish GitHub release
+  sign-macos:
+    name: Sign and notarize macOS (${{ matrix.arch }})
     needs: [package]
     if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
+    environment: macos-signing
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-26, artifact: macos }
+          - { arch: x86_64, runner: macos-26-intel, artifact: macos-x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      DMG: Oak-macOS-${{ matrix.arch }}.dmg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tooling/package/macos
+      - uses: actions/download-artifact@v8
+        with:
+          name: signing-input-${{ matrix.artifact }}
+      - name: Restore app bundle
+        run: tar -xf app.tar
+      - name: Sign app and disk image with Developer ID
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: bash tooling/package/macos/sign.sh "Oak Video Editor.app" "$DMG"
+      - name: Notarize, staple and check Gatekeeper
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: bash tooling/package/macos/notarize.sh "$DMG"
+      - name: Smoke test hardened app after removing signing credentials
+        shell: bash
+        run: |
+          export OAK_SMOKE_STATE="$RUNNER_TEMP/signed-smoke"
+          "./Oak Video Editor.app/Contents/MacOS/oak-editor" --smoke welcome | tee signed-smoke.log
+          grep -qx 'OAK_EDITOR_OK' signed-smoke.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oak-${{ matrix.artifact }}
+          path: ${{ env.DMG }}
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Publish GitHub release
+    needs: [package, sign-macos]
+    if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: oak-*
           path: artifacts
           merge-multiple: true
+
+      - name: Preserve an already published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .draft')
+          echo "draft=${draft:-true}" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          draft: true
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
+          draft: ${{ steps.release.outputs.draft }}
           files: artifacts/*
 
   flatpak:
