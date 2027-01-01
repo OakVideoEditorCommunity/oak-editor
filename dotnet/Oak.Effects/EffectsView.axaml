@@ -644,7 +644,7 @@
               </Flyout>
             </Button.Flyout>
           </Button>
-        <TextBlock Foreground="#94DBBB" VerticalAlignment="Center" Text="{Binding Backend}" FontSize="11"/>
+        <TextBlock Foreground="#94DBBB" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Backend}" Text="{Binding Backend}" FontSize="11"/>
         </StackPanel>
       </Grid>
     </Border>

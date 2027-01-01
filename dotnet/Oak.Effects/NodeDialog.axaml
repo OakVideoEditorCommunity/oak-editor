@@ -11,7 +11,7 @@
       </Grid>
     </Border>
     <StackPanel Grid.Row="1" x:Name="FormulaTools" Spacing="7" Margin="12,8">
-      <TextBlock Classes="quiet" Text="{DynamicResource nodes.syntax}"/>
+      <TextBlock Classes="quiet" TextWrapping="Wrap" Text="{DynamicResource nodes.syntax}"/>
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
         <TextBox x:Name="Input" FontFamily="monospace" MaxLength="4096" MinHeight="32"/>
         <Button Grid.Column="1" Content="{DynamicResource nodes.build}" x:Name="BuildButton" Click="Build"/>

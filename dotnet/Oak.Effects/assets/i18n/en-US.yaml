@@ -325,7 +325,7 @@
 "nodes.sync": "Build the formula before editing nodes"
 "nodes.cycle": "Cyclic connection"
 "nodes.large": "Formula too large"
-"nodes.syntax": "time · value · sin(x) · cos(x) · loop(seconds) · property(id, x) · + - *"
+"nodes.syntax": "time · value · sin(x) · cos(x) · loop(seconds) · property(id, x) · Math.PI · wiggle(2, 5) · random() · valueAtTime(time - 0.5) · loopOut() · + - * /"
 "nodes.parameter": "Parameter"
 "nodes.finite": "A finite value is required"
 "display.title": "Preview display"

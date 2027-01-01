@@ -325,7 +325,7 @@
 "nodes.sync": "请先更新节点图再编辑节点"
 "nodes.cycle": "连接不能形成环路"
 "nodes.large": "表达式过长"
-"nodes.syntax": "time · value · sin(x) · cos(x) · loop(秒) · property(图层 ID, x) · + - *"
+"nodes.syntax": "time · value · sin(x) · cos(x) · loop(秒) · property(图层 ID, x) · Math.PI · wiggle(2, 5) · random() · valueAtTime(time - 0.5) · loopOut() · + - * /"
 "nodes.parameter": "节点参数"
 "nodes.finite": "请输入有限数值"
 "display.title": "预览显示"

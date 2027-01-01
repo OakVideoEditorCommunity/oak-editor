@@ -40,6 +40,15 @@ for f in "$src"/dotnet/artifacts/desktop/*; do
     esac
     cp "$f" "$stage/"
 done
+# Only stage explicitly supplied, architecture-matched runtime distributions.
+if [[ -n ${OAK_LLVM_RUNTIME:-} ]]; then
+    cp "$OAK_LLVM_RUNTIME/LLVM-C.dll" "$stage/"
+    cp "$OAK_LLVM_RUNTIME/LICENSE.txt" "$stage/LICENSE-LLVM.txt"
+fi
+if [[ -n ${OAK_DXC_RUNTIME:-} ]]; then
+    cp "$OAK_DXC_RUNTIME"/{dxcompiler,dxil}.dll "$stage/"
+    cp "$OAK_DXC_RUNTIME/LICENSE.txt" "$stage/LICENSE-DXC.txt"
+fi
 if [[ -n ${OAK_OPP_READER:-} ]]; then
     cp "$OAK_OPP_READER" "$stage/oak-opp-reader.exe"
 elif [[ ! -f "$stage/oak-opp-reader.exe" ]]; then

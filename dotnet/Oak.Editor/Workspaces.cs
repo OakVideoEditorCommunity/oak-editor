@@ -1195,7 +1195,7 @@ internal sealed partial class Workspace
         for(int slot=0;slot<3;slot++) stopEditor.RemoveStop(slot);
         Console.WriteLine("RAMP_STOPS_OK");
         foreach (var expression in new[] { "wiggle(5,100)", "loopOut()", "loopOut(\"pingpong\")",
-            "loopOut('offset')", "valueAtTime(time - 0.5)", "Math.sin(time / 2)", "seedRandom(8,true); random(-5,5)" })
+            "loopOut('offset')", "valueAtTime(time - 0.5)", "Math.sin(time / 2)", "wiggle(2, 5) + Math.sin(time * Math.PI * 2) * 10", "seedRandom(8,true); random(-5,5)" })
         {
             var tree = new Formula(expression).Parse();
             if (!System.Text.Json.Nodes.JsonNode.DeepEquals(tree,new Formula(Formula.Print(tree)).Parse()))
@@ -1240,6 +1240,10 @@ internal sealed partial class Workspace
             var pixelsB=new byte[player.FrameBytes];
             player.Render(0,1,pixelsA);
             player.Render(1,1,pixelsB);
+            Console.WriteLine("COMPOSITION_BACKEND " + player.Backend);
+            if (Environment.GetEnvironmentVariable("QUERCUS_WGSL_ONLY") != null &&
+                player.Backend != "CPU" && !player.Backend.StartsWith("wgpu · ", StringComparison.Ordinal))
+                throw new Exception("Unexpected portable compositor: " + player.Backend);
             if (pixelsA.SequenceEqual(pixelsB)) throw new Exception("Static animated effect");
             reopened.ChannelIndex=Array.FindIndex(reopened.AllSpecs,c=>c.Id=="fx:0:point0_in[0]");
             reopened.JumpKey(1);

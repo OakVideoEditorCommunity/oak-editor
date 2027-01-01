@@ -25,7 +25,7 @@ public sealed partial class NodeDialog : Window
         stack = vm.Selected!["effects"]?.DeepClone().AsArray() ?? [];
         tree = vm.Expression?.DeepClone() ?? tree;
         Input.Text = synced = vm.Expression == null ? "" : Formula.Print(tree);
-        Presets.ItemsSource = new[] { "Oscillate", "Spin", "Loop keys", "Pulse", "wiggle()", "loopOut()", "pingpong", "valueAtTime()" }.Select(L.T).ToArray();
+        Presets.ItemsSource = new[] { "Oscillate", "Spin", "Loop keys", "Pulse", "wiggle()", "loopOut()", "pingpong", "valueAtTime()", "wiggle + sin", "seedRandom()" }.Select(L.T).ToArray();
         Layers.ItemsSource = vm.PropertySources;
         Channels.ItemsSource = channels.Select(c => L.T(c.Name)).ToArray();
         Effects.ItemsSource = vm.EffectNames;
@@ -111,6 +111,8 @@ public sealed partial class NodeDialog : Window
         5 => "loopOut()",
         6 => "loopOut(\"pingpong\")",
         7 => "valueAtTime(time - 0.5)",
+        8 => "wiggle(2, 5) + Math.sin(time * Math.PI * 2) * 10",
+        9 => "seedRandom(8, true); value + random(-5, 5)",
         _ => "value * (0.8 + 0.2 * cos(time * 5))"
     }).Parse()));
     void Reference(object? s, RoutedEventArgs e) => Try(() =>

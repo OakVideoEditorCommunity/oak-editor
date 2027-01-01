@@ -64,6 +64,15 @@ collect() {
 	done
 }
 
+# Dynamically loaded libraries are invisible to otool on the host executable.
+if [ -n "${OAK_LLVM_RUNTIME:-}" ]; then
+	mkdir -p "$APP/Contents/Resources"
+	cp -L "$OAK_LLVM_RUNTIME/libLLVM-23.dylib" "$FW_DIR/libLLVM-23.dylib"
+	chmod u+w "$FW_DIR/libLLVM-23.dylib"
+	install_name_tool -id @rpath/libLLVM-23.dylib "$FW_DIR/libLLVM-23.dylib"
+	cp "$OAK_LLVM_RUNTIME/LICENSE.txt" "$APP/Contents/Resources/LICENSE-LLVM.txt"
+fi
+
 # Fixpoint over the executables plus whatever the previous round copied.
 prev=-1
 for round in 1 2 3 4 5; do

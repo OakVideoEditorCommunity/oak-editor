@@ -3,7 +3,7 @@ pkgname=oak-editor
 conflicts=('oak-editor-nativeaot')
 replaces=('oak-editor-nativeaot')
 pkgver=@VERSION@
-pkgrel=33
+pkgrel=34
 pkgdesc='Oak Video Editor'
 arch=('x86_64')
 url='https://github.com/OakVideoEditorCommunity/oak-editor'
@@ -13,7 +13,7 @@ depends=('glibc' 'libgcc' 'libstdc++' 'alsa-lib' 'libpipewire' 'libx11'
          'sndio' 'bzip2' 'numactl' 'libva' 'libvdpau' 'libdrm' 'libplacebo'
          'libxkbcommon' 'libglvnd' 'vulkan-icd-loader' 'wayland' 'icu'
          'fontconfig' 'freetype2' 'xz' 'zlib' 'dbus' 'libsecret')
-optdepends=('ffmpeg: proxy creation' 'xdg-desktop-portal: file selection')
+optdepends=('llvm-libs: LLVM 23 for native expression compilation' 'ffmpeg: proxy creation' 'xdg-desktop-portal: file selection')
 if [[ -f payload/usr/lib/oak-editor/libquercus_speech.so ]]; then
     depends+=(ggml)
     optdepends+=("ggml-vulkan: recommended Vulkan acceleration for Whisper transcription" "ggml-cuda: CUDA speech recognition")

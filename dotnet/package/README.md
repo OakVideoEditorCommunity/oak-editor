@@ -78,3 +78,12 @@ The agent can inspect it using `preview_frame` and place it on the timeline.
 Generated files live in the `generated` subdirectory of Oak's data directory
 (default on Linux `~/.local/share/oak/generated`). Undoing an import retains
 the file for redo. Include generated media when moving a project.
+
+### 合成加速运行库
+
+Linux 使用系统的 `/usr/lib/libLLVM-23.so`。Arch 的可选依赖为 `llvm-libs`。
+Windows 和 macOS 打包时可将 `OAK_LLVM_RUNTIME` 指向与目标架构一致、包含
+`LICENSE.txt` 和 LLVM 23 动态库的目录。Windows 使用 `LLVM-C.dll`，macOS
+使用 `libLLVM-23.dylib`。Windows 的 `OAK_DXC_RUNTIME` 目录应包含
+`dxcompiler.dll`、`dxil.dll` 和 `LICENSE.txt`。仅使用可信且允许再分发的运行库。
+不指定时不会下载运行库。缺少 LLVM 时继续解释求值，缺少 DXC 时 D3D12 可走 wgpu。

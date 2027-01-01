@@ -98,6 +98,7 @@ internal sealed class Formula(string text, Editor? editor = null, bool selector 
         {
             Expect('.');
             id = Word();
+            if (id == "PI") return Const(Math.PI);
             if (id is not ("sin" or "cos")) throw Error();
         }
         if (id == "thisComp" && editor != null)
@@ -231,7 +232,7 @@ internal sealed class Formula(string text, Editor? editor = null, bool selector 
             Skip();
             if (text.AsSpan(pos).StartsWith("index",StringComparison.Ordinal) && editor!=null)
             {
-                Word();
+                if (Word() != "index") throw Error();
                 seed=editor.Selection+1;
             }
             else seed=Number();

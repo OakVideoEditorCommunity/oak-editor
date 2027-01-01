@@ -162,11 +162,16 @@ public sealed unsafe partial class CompositionPlayer : SafeHandle
     {
         get
         {
-            var bytes = new byte[checked((int)Name(this, null, 0))];
-            fixed (byte* dst = bytes)
+            // Most labels fit on the stack. A concurrent render may add a second path.
+            Span<byte> bytes = stackalloc byte[256];
+            while (true)
             {
-                int length = checked((int)Name(this, dst, (nuint)bytes.Length));
-                return System.Text.Encoding.UTF8.GetString(bytes, 0, length);
+                int length;
+                fixed (byte* dst = bytes)
+                    length = checked((int)Name(this, dst, (nuint)bytes.Length));
+                if (length <= bytes.Length)
+                    return System.Text.Encoding.UTF8.GetString(bytes[..length]);
+                bytes = new byte[length];
             }
         }
     }

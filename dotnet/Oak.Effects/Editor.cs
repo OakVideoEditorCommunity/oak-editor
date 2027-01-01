@@ -154,6 +154,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     {
         get => backend; set
         {
+            if (backend == value) return;
             backend = value;
             Notify(nameof(Backend));
         }
