@@ -13,7 +13,7 @@ with open("src.tar.xz","rb") as f:
     if hashlib.sha256(f.read()).hexdigest() != "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c":
         raise SystemExit("LLVM digest mismatch")
 PY
-tar xf src.tar.xz --strip-components=1 --exclude='*/test/*' llvm-project-23.1.7.src/{llvm,cmake,third-party,libc}
+tar xf src.tar.xz --strip-components=1 --exclude='*/test/*' --exclude='*/mlgo-utils/*.py' llvm-project-23.1.7.src/{llvm,cmake,third-party,libc}
 target=LLVM
 option=LLVM_BUILD_LLVM_DYLIB
 case $(uname -s) in
