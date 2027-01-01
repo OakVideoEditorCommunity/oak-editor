@@ -46,12 +46,13 @@ public sealed class NodeBoard : Control
             {
                 "add" => "+",
                 "mul" => "×",
+                "div" => "÷",
                 _ => L.T(op)
             };
             Card[] inputs = op switch
             {
-                "sin" or "cos" => [Walk(n[op]!, level + 1)],
-                "add" or "mul" => [Walk(n[op]![0]!, level + 1), Walk(n[op]![1]!, level + 1)],
+                "sin" or "cos" or "value_at_time" => [Walk(n[op]!, level + 1)],
+                "add" or "mul" or "div" => [Walk(n[op]![0]!, level + 1), Walk(n[op]![1]!, level + 1)],
                 _ => []
             };
             var detail = inputs.Length == 0 ? Formula.Print(n) : op;

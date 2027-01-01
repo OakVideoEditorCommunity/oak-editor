@@ -109,7 +109,7 @@ public sealed partial class Editor
                 {
                     int i = keys.TakeWhile(k => Seconds(k!["time"]!) != t).Count();
                     var key = keys[i]!;
-                    if (command is "ease" or "in" or "out")
+                    if (command is "ease" or "in" or "out" or "smoothPath")
                     {
                         Ease(keys, i, command);
                         updated.Add((group.Key, t));
@@ -143,7 +143,16 @@ public sealed partial class Editor
             var adjacent = keys[i + sign]!;
             string side = sign < 0 ? "incoming" : "outgoing";
             double dt = (Seconds(adjacent["time"]!) - Seconds(k["time"]!)) / 3;
-            if (command == (sign < 0 ? "out" : "in"))
+            if (command == "smoothPath")
+            {
+                // A shared velocity on both sides preserves C1 continuity even at uneven times.
+                var left = keys[Math.Max(0, i - 1)]!;
+                var right = keys[Math.Min(keys.Count - 1, i + 1)]!;
+                double velocity = (Scalar(right["value"]) - Scalar(left["value"])) /
+                    (Seconds(right["time"]!) - Seconds(left["time"]!));
+                k[side] = new JsonArray(dt, dt * velocity);
+            }
+            else if (command == (sign < 0 ? "out" : "in"))
             {
                 if (k["mode"]?.ToString() != "bezier")
                     k[side] = new JsonArray(dt, (Scalar(adjacent["value"]) - Scalar(k["value"])) / 3);

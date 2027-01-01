@@ -306,6 +306,51 @@ public sealed partial class InspectorDialog : Window
             Number(o, "points", "Point size");
             Number(o, "spacing", "Tracking · em");
             Number(o, "leading", "Line height", 1.2);
+            Section(o, "selectors", "Text animator stack", () => new JsonArray(), stack =>
+                List(stack.AsArray(), "Range selector", () => LayerFactory.Fields(
+                    ("unit","Grapheme"), ("first",0), ("last",65536), ("reverse",false),
+                    ("delay",0), ("duration",500), ("stagger",60), ("smooth",true),
+                    ("x",0), ("y",24), ("rotation",0), ("scale",100), ("opacity",0),
+                    ("tint",0), ("color",new[] {255,212,0,255})), item =>
+                {
+                    var a = item.AsObject();
+                    Text(a, "unit", "Range selector", "Grapheme", "Grapheme", "Word", "Line");
+                    Number(a, "first", "First index");
+                    Number(a, "last", "End index · exclusive", 65536);
+                    Flag(a, "reverse", "Reverse");
+                    Flag(a, "smooth", "Smooth", true);
+                    Number(a, "delay", "Start delay · ms");
+                    Number(a, "duration", "Duration · ms");
+                    Number(a, "stagger", "Unit stagger · ms");
+                    Field("Selector expression %", a["expression"] is {} expr ? Formula.Print(expr) : "", text =>
+                    {
+                        if (string.IsNullOrWhiteSpace(text)) a.Remove("expression");
+                        else a["expression"]=new Formula(text, selector:true).Parse();
+                    });
+                    ButtonRow("Wiggly selector", "wiggle(2, 50)", () =>
+                    {
+                        a["expression"]=new Formula("50 + wiggle(2, 50) - selectorValue", selector:true).Parse();
+                        Refresh();
+                    });
+                    Number(a, "x", "Initial offset X");
+                    Number(a, "y", "Initial offset Y");
+                    Number(a, "rotation", "Initial rotation °");
+                    Number(a, "rotate_x", "Initial X rotation °");
+                    Number(a, "rotate_y", "Initial Y rotation °");
+                    Number(a, "depth", "Initial depth");
+                    Number(a, "blur", "Initial blur · px");
+                    Field("Cubic path · x,y × 4", a["path"] is JsonArray path ? Join(path) : "", value =>
+                    {
+                        if(string.IsNullOrWhiteSpace(value)) { a.Remove("path"); return; }
+                        var points = Numbers(value);
+                        if(points.Count!=8) throw new FormatException(L.T("Enter four coordinate pairs"));
+                        a["path"]=points;
+                    });
+                    Number(a, "scale", "Initial scale %");
+                    Number(a, "opacity", "Initial opacity %");
+                    Number(a, "tint", "Initial tint %");
+                    Tuple(a, "color", "Highlight RGBA");
+                }));
             Section(o, "animator", "Text animator", () => LayerFactory.Object(LayerFactory.Fields(("motion", "Fade"), ("unit", "Grapheme"), ("duration", 1000))), node =>
             {
                 var a = node.AsObject();

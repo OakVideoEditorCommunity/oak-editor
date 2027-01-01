@@ -15,11 +15,11 @@ public sealed partial class EffectsView
     {
         string Category(string effect) => effect switch
         {
-            "Gamma" or "Saturation" or "Invert" or "WhiteBalance" or "Grade" or "Clamp" or
+            "Tint" or "Vignette" or "Posterize" or "Gamma" or "Saturation" or "Invert" or "WhiteBalance" or "Grade" or "Clamp" or
                 "ThreeWayColor" or "ColorMatrix" or "ColorCorrect" => "Color correction",
             "Blur" or "Sharpen" or "DirBlur" => "Blur and sharpen",
             "ChromaKey" or "Despill" or "ColorDifferenceKey" or "Dilate" or "Erode" => "Keying and matte",
-            "Transform" or "Mirror" or "Flip" or "Swirl" or "Wave" or "Ripple" or "Tile" or "Crop" or "CornerPin" => "Distort and transform",
+            "Perspective" or "Transform" or "Mirror" or "Flip" or "Swirl" or "Wave" or "Ripple" or "Tile" or "Crop" or "CornerPin" => "Distort and transform",
             "Opacity" or "Merge" or "KeyMix" => "Blending and compositing",
             _ => "Generate and stylize"
         };

@@ -93,6 +93,16 @@ public sealed partial class EffectsView
         var command = (s as Control)?.Tag?.ToString();
         switch (command)
         {
+            case "camera":
+            case "light":
+                JsonArray Center(double v) => new(LayerFactory.Fields(("time",new[] {0,1}),("value",v)));
+                var settings = command == "camera" ? LayerFactory.Fields(("focal",1200),("depth",0)) :
+                    LayerFactory.Fields(("light",80),("depth",-800));
+                var controller = LayerFactory.Fields(("type_id","org.olivevideoeditor.Olive."+command),("params",settings));
+                vm.Add(LayerFactory.Fields(("id",vm.NextId),("name",L.T(command=="camera" ? "Camera" : "Point light")),
+                    ("source","null"),("effects",new JsonArray(controller)),("curves",LayerFactory.Fields(
+                        ("x",Center(vm.Width/2d)),("y",Center(vm.Height/2d))))));
+                return;
             case "Up":
                 vm.MoveLayer(1);
                 return;

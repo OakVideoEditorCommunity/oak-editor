@@ -25,10 +25,11 @@ public sealed partial class Editor
         const string prefix = "org.olivevideoeditor.Olive.";
         string id = type.StartsWith(prefix,StringComparison.Ordinal) ? type[prefix.Length..] : type;
         bool transform = type == prefix+"transform";
+        bool custom = id is "camera" or "light" or "tint" or "posterize" or "vignette" or "perspective" or "particles";
         if (!schemas.TryGetValue(type,out var schema))
         {
             schema = [];
-            if (!transform && type.StartsWith(prefix,StringComparison.Ordinal) &&
+            if (!transform && !custom && type.StartsWith(prefix,StringComparison.Ordinal) &&
                 Builtins.Any(n => n.Equals(id,StringComparison.OrdinalIgnoreCase)))
             {
                 try { schema = EditorSession.BuiltinParameters(type); }
@@ -71,7 +72,7 @@ public sealed partial class Editor
         }
         if (scalars != null)
             foreach (var (key,value) in scalars)
-                if (!known.Contains(key)) inputs.Add(new(index,key,value!.ToString(),transform));
+                if (!known.Contains(key)) inputs.Add(new(index,key,value!.ToString(),transform) { Caption=custom ? L.T(key) : null });
         foreach (var (key,node) in vectors)
         {
             if (node is not JsonArray data || (id=="ramp" && RampStops.IsSlot(key))) continue;
@@ -104,7 +105,7 @@ public sealed partial class Editor
                     stops.Add(new(i,at,Read(RampStops.ColorKey(i))));
         }
         if (mode == "2") colors.Remove("color1_in");
-        return new(index,EffectName(Effects.FirstOrDefault(name=>name.Equals(id,StringComparison.OrdinalIgnoreCase)) ?? id),
+        return new(index,id is "camera" or "light" ? L.T(id=="camera" ? "Camera" : "Point light") : EffectName(Effects.FirstOrDefault(name=>name.Equals(id,StringComparison.OrdinalIgnoreCase)) ?? id),
             effect["enabled"]?.GetValue<bool>() ?? true,inputs.ToArray(),vectors,colors) { Stops=stops, RampMode=mode=="2" ? 2 : mode=="1" ? 1 : 0 };
     }
 }

@@ -25,7 +25,7 @@ public sealed partial class NodeDialog : Window
         stack = vm.Selected!["effects"]?.DeepClone().AsArray() ?? [];
         tree = vm.Expression?.DeepClone() ?? tree;
         Input.Text = synced = vm.Expression == null ? "" : Formula.Print(tree);
-        Presets.ItemsSource = new[] { "Oscillate", "Spin", "Loop keys", "Pulse" }.Select(L.T).ToArray();
+        Presets.ItemsSource = new[] { "Oscillate", "Spin", "Loop keys", "Pulse", "wiggle()", "loopOut()", "pingpong", "valueAtTime()" }.Select(L.T).ToArray();
         Layers.ItemsSource = vm.PropertySources;
         Channels.ItemsSource = channels.Select(c => L.T(c.Name)).ToArray();
         Effects.ItemsSource = vm.EffectNames;
@@ -88,7 +88,7 @@ public sealed partial class NodeDialog : Window
         var text = Input.Text ?? "";
         if (text == synced)
             return;
-        Update(string.IsNullOrWhiteSpace(text) ? null : new Formula(text).Parse());
+        Update(string.IsNullOrWhiteSpace(text) ? null : new Formula(text, vm).Parse());
     }
     void Update(JsonNode? node)
     {
@@ -107,6 +107,10 @@ public sealed partial class NodeDialog : Window
         0 => "value + 40 * sin(time * 4)",
         1 => "value + time * 90",
         2 => "loop(2)",
+        4 => "wiggle(5, 10)",
+        5 => "loopOut()",
+        6 => "loopOut(\"pingpong\")",
+        7 => "valueAtTime(time - 0.5)",
         _ => "value * (0.8 + 0.2 * cos(time * 5))"
     }).Parse()));
     void Reference(object? s, RoutedEventArgs e) => Try(() =>
@@ -169,7 +173,7 @@ public sealed partial class NodeDialog : Window
             throw new InvalidOperationException(L.T("Formula too large"));
         Update(clone);
     }
-    void Replace(object? s, RoutedEventArgs e) => Try(() => ReplaceNode(Board.Selected!.Data!, new Formula(Fragment.Text ?? "").Parse()));
+    void Replace(object? s, RoutedEventArgs e) => Try(() => ReplaceNode(Board.Selected!.Data!, new Formula(Fragment.Text ?? "", vm).Parse()));
     void Move(int from, int to)
     {
         if (to < 0 || to >= stack.Count || from < 0)

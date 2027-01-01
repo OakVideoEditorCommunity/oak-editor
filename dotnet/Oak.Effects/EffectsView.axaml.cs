@@ -127,6 +127,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     public void Dispose()
     {
         closed = true;
+        tracking?.Cancel();
         vm.Playing=false;
             timer.Stop();
 
@@ -523,6 +524,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
         name = name.ToLowerInvariant();
         object values = name switch
         {
+            "tint" => LayerFactory.Fields(("amount",100)),
+            "posterize" => LayerFactory.Fields(("levels",6)),
+            "vignette" => LayerFactory.Fields(("amount",65),("radius",45)),
+            "particles" => LayerFactory.Fields(("spacing",90),("radius",4),("speed_x",10),("speed_y",60),
+                ("life",4),("seed",1),("gravity",0),("mix",0)),
+            "perspective" => LayerFactory.Fields(("rotate_x",0),("rotate_y",25),("depth",0),("focal",1200),
+                ("camera_x",0),("camera_y",0),("light",0),("ambient",100)),
             "transform" => LayerFactory.Fields(("x",0),("y",0),("scale_x",100),("scale_y",100),
                 ("rotation",0),("opacity",100),("anchor_x",0),("anchor_y",0)),
             "chromakey" => LayerFactory.Fields(("lower_tolerance_in", 0.05), ("upper_tolerance_in", 0.25), ("mask_only_in", 0), ("invert_in", 0)),
@@ -561,6 +569,10 @@ public sealed partial class EffectsView : UserControl, IDisposable
             else
                 fx["vectors"] = LayerFactory.Fields(("point0_in",new[] { -half,0d }),("point1_in",new[] { half,0d }));
         }
+        if (name == "particles")
+            fx["vectors"] = LayerFactory.Fields(("color_in",new[] {1d,1d,1d,1d}));
+        if (name == "tint")
+            fx["vectors"] = LayerFactory.Fields(("color0_in",new[] {0d,0d,0d,1d}),("color1_in",new[] {1d,1d,1d,1d}));
         if (name == "chromakey")
             fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));
         return fx;
@@ -568,6 +580,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void AddEffect(object? s, RoutedEventArgs e) => Change(() => vm.Edit(ls =>
     {
         var effects = (ls[vm.Index]!["effects"] ??= new JsonArray()).AsArray();
+        if (vm.Effects[vm.EffectIndex]=="Perspective" && effects.Any(e => e?["type_id"]?.ToString()=="org.olivevideoeditor.Olive.perspective"))
+            throw new InvalidOperationException(L.T("This layer already has a perspective plane"));
         effects.Add((JsonNode)NewEffect(vm.Effects[vm.EffectIndex], vm));
     }));
     void EffectValueKey(object? sender, KeyEventArgs e)

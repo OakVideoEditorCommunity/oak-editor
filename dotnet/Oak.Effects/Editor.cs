@@ -207,7 +207,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     public string? MediaKey => Selected?["source"] is JsonObject s ? (s["media"] ?? s["audio"])?["name"]?.ToString() : null;
     public string LayerName { get; set; } = "";
     public string Caption { get; set; } = "";
-    internal static readonly string[] Builtins = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix", "Transform"];
+    internal static readonly string[] Builtins = ["Gamma", "Blur", "Sharpen", "Saturation", "Invert", "EdgeDetect", "Mirror", "Flip", "MosaicFilter", "Dilate", "Erode", "Swirl", "WhiteBalance", "Wave", "Ripple", "DirBlur", "ChromaKey", "Despill", "Stroke", "Grade", "Clamp", "Opacity", "DropShadow", "ThreeWayColor", "ColorDifferenceKey", "ColorMatrix", "ColorCorrect", "Tile", "Crop", "CornerPin", "Ramp", "Noise", "Checkerboard", "Merge", "KeyMix", "Transform", "Tint", "Vignette", "Posterize", "Perspective", "Particles"];
     internal Dictionary<string,EffectType> Plugins { get; private set; } = [];
     public string[] Effects { get; private set; } = Builtins;
     internal void LoadPlugins()

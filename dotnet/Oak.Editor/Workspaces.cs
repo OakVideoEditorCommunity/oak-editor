@@ -1194,6 +1194,23 @@ internal sealed partial class Workspace
         }
         for(int slot=0;slot<3;slot++) stopEditor.RemoveStop(slot);
         Console.WriteLine("RAMP_STOPS_OK");
+        foreach (var expression in new[] { "wiggle(5,100)", "loopOut()", "loopOut(\"pingpong\")",
+            "loopOut('offset')", "valueAtTime(time - 0.5)", "Math.sin(time / 2)", "seedRandom(8,true); random(-5,5)" })
+        {
+            var tree = new Formula(expression).Parse();
+            if (!System.Text.Json.Nodes.JsonNode.DeepEquals(tree,new Formula(Formula.Print(tree)).Parse()))
+                throw new Exception("Expression round trip: " + expression);
+        }
+        var prevPatch = new byte[64*64*4];
+        var nextPatch = new byte[prevPatch.Length];
+        new Random(42).NextBytes(prevPatch);
+        for(int y=10;y<48;y++)
+            Array.Copy(prevPatch,(y*64+10)*4,nextPatch,((y-4)*64+17)*4,38*4);
+        var tracked = PatchTracker.Match(prevPatch,nextPatch,64,64,new Avalonia.Point(30,30)) ?? throw new Exception("Lost patch");
+        if(Math.Abs(tracked.X-37)>.1 || Math.Abs(tracked.Y-26)>.1) throw new Exception("Patch tracking");
+        var quad = PlaneTracker.Follow(prevPatch,nextPatch,64,64,[new(17,17),new(40,17),new(40,40),new(17,40)]);
+        if(Math.Abs(quad[2].X-47)>.2 || Math.Abs(quad[2].Y-36)>.2) throw new Exception("Plane tracking");
+        Console.WriteLine("MOTION_TRACK_OK");
         using (var animatedFx = new Editor())
         {
             animatedFx.Restore(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(model.SerializeProject())),null,false);

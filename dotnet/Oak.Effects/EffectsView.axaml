@@ -181,6 +181,8 @@
                     <Button Content="{DynamicResource effects.ellipse}" Tag="ellipse" Click="LayerAction"/>
                     <Button Content="{DynamicResource mg.adjust}" Tag="adjustment" Click="LayerAction"/>
                     <Button Content="{DynamicResource effects.null}" Tag="null" Click="LayerAction"/>
+                    <Button Content="{DynamicResource motionfx.cameraLayer}" Tag="camera" Click="LayerAction"/>
+                    <Button Content="{DynamicResource motionfx.lightLayer}" Tag="light" Click="LayerAction"/>
                     <ComboBox x:Name="NestChoice" ItemsSource="{Binding SceneNames}" SelectedIndex="0" HorizontalAlignment="Stretch"/>
                     <Button Content="{DynamicResource effects.nest_composition_copy}" Tag="Nest" Click="ProjectAction"/>
                   </StackPanel>
@@ -514,8 +516,15 @@
                   <MenuFlyout>
                     <MenuItem Header="{DynamicResource mg.speed}" Tag="speed" Click="MotionAction"/>
                     <MenuItem Header="{DynamicResource mg.trajectory}" Tag="trajectory" Click="MotionAction"/>
+                    <MenuItem Header="{DynamicResource track.motion}">
+                      <MenuItem Header="{DynamicResource track.one}" Tag="1" Click="TrackMotion"/>
+                      <MenuItem Header="{DynamicResource track.two}" Tag="2" Click="TrackMotion"/>
+                      <MenuItem Header="{DynamicResource track.four}" Tag="4" Click="TrackMotion"/>
+                      <MenuItem Header="{DynamicResource track.cancel}" Tag="cancel" Click="TrackMotion"/>
+                    </MenuItem>
                     <MenuItem Header="{DynamicResource ws.keys}">
                       <MenuItem Header="{DynamicResource mg.ease}" Tag="ease" Click="MotionAction"/>
+                      <MenuItem Header="{DynamicResource track.smooth}" Tag="smoothPath" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource mg.in}" Tag="in" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource mg.out}" Tag="out" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource mg.double}" Tag="double" Click="MotionAction"/>
