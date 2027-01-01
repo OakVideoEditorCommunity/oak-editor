@@ -8,7 +8,7 @@ SetCompressor /SOLID zlib
  !define VERSION "0.7.0.0"
 !endif
 !ifndef DISPLAY_VERSION
- !define DISPLAY_VERSION "0.7.0-rc1"
+ !define DISPLAY_VERSION "0.7.0-beta"
 !endif
 !ifndef STAGE
  !define STAGE "stage"

@@ -9,7 +9,7 @@ fi
 rev=$1
 src=$(realpath "${2:-$root}")
 work=$(realpath "${3:-$PWD}")
-version=${DISPLAY_VERSION:-0.7.0-rc1}
+version=${DISPLAY_VERSION:-0.7.0-beta}
 pe_version=${PE_VERSION:-0.7.0.0}
 [[ $pe_version =~ ^[0-9]+(\.[0-9]+){3}$ ]]
 if [[ -n ${OAK_OPP_READER:-} && ! -f $OAK_OPP_READER ]]; then
