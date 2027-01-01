@@ -14,6 +14,7 @@ app=$work/Oak.AppDir
 dpkg-deb -x "$deb" "$app"
 lib=$app/usr/lib/oak-editor
 doc=$app/usr/share/doc
+tooling/package/stage-llvm.sh "$lib" "$doc"
 
 # Ship versioned multimedia libraries and ICU. Leave glibc, display and audio
 # servers, Vulkan loader and GPU drivers with the host.

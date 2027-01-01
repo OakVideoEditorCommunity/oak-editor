@@ -16,6 +16,7 @@ flatpak build-init build "$id" org.freedesktop.Platform org.freedesktop.Platform
 cp -a "$tmp/usr/." build/files/
 lib=build/files/lib/oak-editor
 share=build/files/share
+tooling/package/stage-llvm.sh "$lib" "$share/doc"
 # Use the runtime's graphics stack and ICU. Only these two SONAMEs are absent.
 root=${DEBIAN_ROOT:-}
 for pair in libplacebo349:libplacebo.so.349 libvpl2:libvpl.so.2; do

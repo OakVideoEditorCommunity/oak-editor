@@ -41,10 +41,9 @@ for f in "$src"/dotnet/artifacts/desktop/*; do
     cp "$f" "$stage/"
 done
 # Only stage explicitly supplied, architecture-matched runtime distributions.
-if [[ -n ${OAK_LLVM_RUNTIME:-} ]]; then
-    cp "$OAK_LLVM_RUNTIME/LLVM-C.dll" "$stage/"
-    cp "$OAK_LLVM_RUNTIME/LICENSE.txt" "$stage/LICENSE-LLVM.txt"
-fi
+python3 "$root/tooling/package/check-llvm.py" "${OAK_LLVM_RUNTIME:?LLVM 23 runtime required}"
+cp "$OAK_LLVM_RUNTIME/LLVM-C.dll" "$stage/"
+cp "$OAK_LLVM_RUNTIME/LICENSE.txt" "$stage/LICENSE-LLVM.txt"
 if [[ -n ${OAK_DXC_RUNTIME:-} ]]; then
     cp "$OAK_DXC_RUNTIME"/{dxcompiler,dxil}.dll "$stage/"
     cp "$OAK_DXC_RUNTIME/LICENSE.txt" "$stage/LICENSE-DXC.txt"

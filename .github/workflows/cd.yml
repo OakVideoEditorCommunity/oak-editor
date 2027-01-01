@@ -20,7 +20,7 @@ jobs:
     name: Package (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container != '' && fromJSON(matrix.container) || '' }}
-    timeout-minutes: 150
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
@@ -344,6 +344,42 @@ jobs:
           echo "PKG_CONFIG_PATH=$PWD/target/appimage-deps/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$PWD/target/appimage-deps/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
+      - name: Cache native LLVM runtime
+        if: matrix.distro == 'appimage' || matrix.platform != 'linux'
+        id: llvm
+        uses: actions/cache@v4
+        with:
+          path: target/llvm-runtime
+          key: llvm-${{ matrix.rid }}-${{ hashFiles('tooling/package/llvm.sh') }}
+
+      - name: Prepare LLVM for portable packages
+        if: matrix.distro == 'appimage' || matrix.platform != 'linux'
+        shell: bash
+        run: |
+          export OAK_LLVM_RUNTIME="$PWD/target/llvm-runtime"
+          echo "OAK_LLVM_RUNTIME=$OAK_LLVM_RUNTIME" >> "$GITHUB_ENV"
+          if [[ "${{ steps.llvm.outputs.cache-hit }}" != true ]]; then
+            if [[ "${{ matrix.platform }}" == windows ]]; then
+              export PATH="$(cygpath -u "$VCToolsInstallDir")/bin/Hostx64/x64:$PATH"
+              export TMPDIR=/d/a/tmp
+              mkdir -p "$TMPDIR"
+            elif [[ "${{ matrix.distro }}" == appimage ]]; then
+              apt-get install -y cmake ninja-build xz-utils
+            elif ! command -v ninja >/dev/null; then
+              brew install ninja
+            fi
+            tooling/package/llvm.sh
+          fi
+          python3 tooling/package/check-llvm.py "$OAK_LLVM_RUNTIME"
+
+      - name: Share Bookworm LLVM with Flatpak
+        if: matrix.distro == 'appimage' && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: flatpak-llvm
+          path: target/llvm-runtime
+          if-no-files-found: error
+
       - name: Publish NativeAOT editor (Linux)
         if: matrix.platform == 'linux'
         shell: bash
@@ -622,6 +658,10 @@ jobs:
         with:
           name: oak-linux-debian
           path: packages
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak-llvm
+          path: target/llvm-runtime
       - name: Install repository tools and the Flatpak runtime
         run: |
           sudo apt-get update
@@ -638,6 +678,7 @@ jobs:
             apt-get install -y --no-install-recommends libplacebo349 libvpl2 >&2
             tar -chf - -C / usr/lib/x86_64-linux-gnu/{libplacebo.so.349,libvpl.so.2} usr/share/doc/{libplacebo349,libvpl2}/copyright
           ' | tar xf - -C deps
+          export OAK_LLVM_RUNTIME="$PWD/target/llvm-runtime"
           DEBIAN_ROOT="$PWD/deps" packaging/flatpak/build.sh packages/*+debian_amd64.deb "$GITHUB_REF_NAME"
       - name: Sign the repository
         env:

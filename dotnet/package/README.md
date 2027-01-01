@@ -81,9 +81,15 @@ the file for redo. Include generated media when moving a project.
 
 ### 合成加速运行库
 
-Linux 使用系统的 `/usr/lib/libLLVM-23.so`。Arch 的可选依赖为 `llvm-libs`。
-Windows 和 macOS 打包时可将 `OAK_LLVM_RUNTIME` 指向与目标架构一致、包含
-`LICENSE.txt` 和 LLVM 23 动态库的目录。Windows 使用 `LLVM-C.dll`，macOS
-使用 `libLLVM-23.dylib`。Windows 的 `OAK_DXC_RUNTIME` 目录应包含
-`dxcompiler.dll`、`dxil.dll` 和 `LICENSE.txt`。仅使用可信且允许再分发的运行库。
-不指定时不会下载运行库。缺少 LLVM 时继续解释求值，缺少 DXC 时 D3D12 可走 wgpu。
+Windows、macOS、AppImage 和 Flatpak 必须捆绑 LLVM 23。发布工作流按目标架构缓存
+运行库，Flatpak 复用同一次发布的 AppImage 构建所用的 Debian 12 产物。
+本地打包前在仓库根目录执行以下命令，或将环境变量指向已有的匹配目录。
+
+```sh
+export OAK_LLVM_RUNTIME="$PWD/target/llvm-runtime"
+tooling/package/llvm.sh
+```
+
+目录须包含 LICENSE.txt 和对应的 LLVM-C.dll、libLLVM-23.dylib 或 libLLVM-23.so。
+打包会检查 ORC 接口和初始化。Linux 原生包仍使用可选的系统 LLVM，Arch 对应 llvm-libs。
+Windows 可另设 OAK_DXC_RUNTIME 指向包含 dxcompiler.dll、dxil.dll 和 LICENSE.txt 的目录。
