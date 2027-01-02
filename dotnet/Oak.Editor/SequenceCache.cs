@@ -357,11 +357,11 @@ internal sealed partial class Workspace
             transport.Stop();
             sequenceViewer.EndOverlay();
             string label = Labels.Translate("ui.SequenceCache.sequence_cache", "Sequence cache");
-            await sequenceViewer.CacheFrames(start, end, n => status.Text = $"{label}   {n}/{end - start}   Esc", cancel.Token);
-            status.Text = $"{label}   {end - start}";
+            await sequenceViewer.CacheFrames(start, end, n => ReportActivity($"{label}   {n}/{end - start}   Esc", Notice.Task), cancel.Token);
+            ReportActivity($"{label}   {end - start}", Notice.Task);
         }
         catch (OperationCanceledException) { if (!windowClosed) status.Text = Labels.Cancelled; }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         finally { caching = null; }
     }
 }

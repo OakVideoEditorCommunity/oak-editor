@@ -111,6 +111,19 @@ public sealed partial class EffectsView
                 }
             });
         }
+        box.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            if (!box.IsFocused || pointer != null || !Current(box.Tag) || e.Delta.Y == 0 ||
+                !double.TryParse(box.Text, CultureInfo.InvariantCulture, out double value)) return;
+            if (field != box.Tag) Begin();
+            double step = field is EffectInput && Math.Abs(value) <= 1 ? .01 : 1;
+            value += Math.Sign(e.Delta.Y) * step * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? .1 : 1);
+            if (field is Channel { ShowSlider:true } bounded) value = Math.Clamp(value, bounded.Min, bounded.Max);
+            box.Text = value.ToString("0.######", CultureInfo.InvariantCulture);
+            e.Handled = true;
+            Finish(true);
+            Begin();
+        }, RoutingStrategies.Tunnel);
         box.GotFocus += (_,_)=>Begin();
         box.LostFocus += (_,_)=>Finish(true);
         box.AddHandler(KeyDownEvent,(_,e)=>

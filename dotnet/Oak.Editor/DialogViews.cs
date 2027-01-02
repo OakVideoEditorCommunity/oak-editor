@@ -163,6 +163,11 @@ public sealed partial class TimelineConfirmationView : Window
     public TimelineConfirmationView() => InitializeComponent();
 }
 
+public sealed partial class ActivityView : Window
+{
+    public ActivityView() => InitializeComponent();
+}
+
 public sealed partial class CommandPaletteView : Window
 {
     public CommandPaletteView() => InitializeComponent();

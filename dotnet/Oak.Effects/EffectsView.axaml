@@ -15,7 +15,7 @@
         <TextBox Grid.Column="2" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
                  Loaded="NumberLoaded" Tag="{Binding}" Padding="6,4"/>
         <Button Grid.Column="3" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
-                ToolTip.Tip="{Binding KeyHelp}" IsEnabled="{Binding Editable}"/>
+                AutomationProperties.Name="{Binding KeyHelp}" ToolTip.Tip="{Binding KeyHelp}" IsEnabled="{Binding Editable}"/>
         <Slider Grid.Column="1" Width="72" Minimum="{Binding Min}" Maximum="{Binding Max}"
                 Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding ShowSlider}" IsEnabled="{Binding Editable}"
                 Tag="{Binding}" Height="24" Classes="effect-slider" KeyUp="SliderKey" Loaded="SliderLoaded"/>
@@ -215,7 +215,7 @@
               <ToggleButton Grid.Column="3" Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
-              <Button Content="▦" ToolTip.Tip="{DynamicResource p2.guides}">
+              <Button Content="▦" AutomationProperties.Name="{DynamicResource p2.guides}" ToolTip.Tip="{DynamicResource p2.guides}">
                 <Button.Flyout><Flyout>
                   <StackPanel Width="228" Spacing="4">
                     <CheckBox x:Name="Checker" Content="{DynamicResource p2.check}" Click="GuideChange"/>
@@ -359,7 +359,7 @@
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
                     <ComboBox ItemsSource="{Binding MaskNames}" SelectedIndex="{Binding MaskIndex,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                     <Button Grid.Column="1" Content="{DynamicResource motion.toggle_path}" Tag="key" Click="Structure"/>
-                    <Button Grid.Column="2" ToolTip.Tip="{DynamicResource effects.remove}" Content="×" Tag="remove" Click="Structure"/>
+                    <Button Grid.Column="2" AutomationProperties.Name="{DynamicResource effects.remove}" ToolTip.Tip="{DynamicResource effects.remove}" Content="×" Tag="remove" Click="Structure"/>
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                     <TextBlock Text="{DynamicResource effects.feather_px}" Classes="quiet" VerticalAlignment="Center"/>
@@ -480,7 +480,7 @@
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <ComboBox x:Name="EffectChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding EffectNames}"
                           SelectedIndex="{Binding EffectIndex,Mode=TwoWay}"/>
-                <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
+                <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" AutomationProperties.Name="{DynamicResource effects.add_effect}" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
               </Grid>
               <WrapPanel>
                 <Button Content="{DynamicResource p2.saveStack}" Click="SavePreset"/>
@@ -491,10 +491,10 @@
                   <DataTemplate x:DataType="local:EffectRow">
                     <Expander HorizontalAlignment="Stretch" Header="{Binding Name}" IsExpanded="{Binding Expanded,Mode=TwoWay}">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
-                      <Button Grid.Column="1" Content="↑" Click="EffectUp" Tag="{Binding}"/>
-                      <Button Grid.Column="2" Content="↓" Click="EffectDown" Tag="{Binding}"/>
+                      <Button Grid.Column="1" Content="↑" Click="EffectUp" AutomationProperties.Name="{DynamicResource effects.up}" ToolTip.Tip="{DynamicResource effects.up}" Tag="{Binding}"/>
+                      <Button Grid.Column="2" Content="↓" Click="EffectDown" AutomationProperties.Name="{DynamicResource effects.down}" ToolTip.Tip="{DynamicResource effects.down}" Tag="{Binding}"/>
                       <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled,Mode=OneWay}" Click="ToggleEffect" Tag="{Binding}"/>
-                      <Button Classes="flat" Grid.Column="3" Content="×" Tag="{Binding}" Click="RemoveEffect" ToolTip.Tip="{DynamicResource effects.remove_effect}"/>
+                      <Button Classes="flat" Grid.Column="3" Content="×" Tag="{Binding}" Click="RemoveEffect" AutomationProperties.Name="{DynamicResource effects.remove_effect}" ToolTip.Tip="{DynamicResource effects.remove_effect}"/>
                       <StackPanel Grid.Row="1" Grid.ColumnSpan="4">
                         <WrapPanel>
                           <Button Content="{DynamicResource p2.saveOne}" Tag="{Binding}" Click="SavePreset"/>
@@ -513,10 +513,10 @@
                                 <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates"
                                         IsVisible="{Binding CanPick}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
                               </Grid>
-                              <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" Loaded="NumberLoaded"/>
+                              <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" Loaded="NumberLoaded" AutomationProperties.Name="{Binding Label}"/>
                               <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                               <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleEffectInput" Padding="4,0"
-                                      ToolTip.Tip="{Binding KeyHelp}"/>
+                                      AutomationProperties.Name="{Binding KeyHelp}" ToolTip.Tip="{Binding KeyHelp}"/>
                               <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput" IsVisible="{Binding Choice}"/>
                             </Grid>
                           </DataTemplate>
@@ -543,17 +543,18 @@
     <Border x:Name="TimelinePane" Classes="panel" Grid.Row="3">
       <Grid RowDefinitions="40,*">
         <Border Classes="bar">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasLayer}">
-              <ToggleButton x:Name="Magnet" Content="⊢⊣" IsChecked="True" ToolTip.Tip="{DynamicResource p2.snap}"/>
+              <ToggleButton x:Name="Magnet" Content="⊢⊣" AutomationProperties.Name="{DynamicResource p2.snap}" IsChecked="True" ToolTip.Tip="{DynamicResource p2.snap}"/>
               <TextBox x:Name="TrackFilter" Width="106" PlaceholderText="{DynamicResource p2.tracks}"/>
               <ComboBox Width="154" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex,Mode=TwoWay}"/>
-              <Button Content="‹" Click="PrevKey" ToolTip.Tip="{DynamicResource effects.previous_key}"/>
+              <Button Content="‹" Click="PrevKey" AutomationProperties.Name="{DynamicResource effects.previous_key}" ToolTip.Tip="{DynamicResource effects.previous_key}"/>
               <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
                        Tag="{Binding SelectedChannel}" Loaded="NumberLoaded" x:Name="LaneValue"/>
-              <Button x:Name="DeleteKeys" Content="−" Click="RemoveKeys" ToolTip.Tip="{DynamicResource mg.remove}"/>
+              <Button x:Name="DeleteKeys" Content="−" Click="RemoveKeys" AutomationProperties.Name="{DynamicResource mg.remove}" ToolTip.Tip="{DynamicResource mg.remove}"/>
               <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{Binding SelectedChannel.KeyHelp}"/>
-              <Button Content="›" Click="NextKey" ToolTip.Tip="{DynamicResource effects.next_key}"/>
+              <Button Content="›" Click="NextKey" AutomationProperties.Name="{DynamicResource effects.next_key}" ToolTip.Tip="{DynamicResource effects.next_key}"/>
               <Button Content="{Binding ModeName}" IsEnabled="{Binding OnKey}" Click="CycleMode" ToolTip.Tip="{DynamicResource effects.cycle_linear_hold_and_b_zier}"/>
               <ToggleButton Classes="motion" x:Name="GraphToggle" IsChecked="{Binding Graph,Mode=TwoWay}">
                   <StackPanel Orientation="Horizontal" Spacing="7">
@@ -610,7 +611,7 @@
               <CheckBox IsVisible="{Binding !Graph}" Content="{DynamicResource effects.animated_only}" IsChecked="{Binding AnimatedOnly,Mode=TwoWay}"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal">
-              <Button Content="⌨" ToolTip.Tip="{DynamicResource p1.shortcuts}">
+              <Button Content="⌨" AutomationProperties.Name="{DynamicResource p1.shortcuts}" ToolTip.Tip="{DynamicResource p1.shortcuts}">
                 <Button.Flyout>
                   <Flyout>
                     <StackPanel Width="240" Spacing="6">
@@ -625,6 +626,7 @@
               <TextBlock Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>
             </StackPanel>
           </Grid>
+          </ScrollViewer>
         </Border>
         <local:CurveView Grid.Row="1" ClipToBounds="True" x:Name="Curves" Focusable="True" IsVisible="{Binding Graph}">
           <local:CurveView.ContextMenu>

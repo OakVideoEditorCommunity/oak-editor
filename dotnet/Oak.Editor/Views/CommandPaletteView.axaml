@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="using:Oak.Views" x:Class="Oak.Views.CommandPaletteView"
         x:DataType="v:DialogHeading" Title="{Binding Title}"
-        Width="440" Height="420" WindowStartupLocation="CenterOwner">
+        Width="590" Height="420" WindowStartupLocation="CenterOwner">
   <DockPanel x:Name="LayoutRoot" Margin="10">
-    <ScrollViewer x:Name="Scroller"/>
+    <ContentControl x:Name="Scroller" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
   </DockPanel>
 </Window>

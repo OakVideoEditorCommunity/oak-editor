@@ -190,6 +190,15 @@ internal sealed partial class Workspace
         // detached panel handlers retain their normal focus and enabled checks.
         window.AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (e != redirected && !picking && !e.Handled && document != null &&
+                DisplayGesture(new(Key.P, KeyModifiers.Control | KeyModifiers.Shift)) is { } palette &&
+                palette.Key == e.Key && palette.KeyModifiers == e.KeyModifiers &&
+                (palette.KeyModifiers != KeyModifiers.None || e.Source is not TextBox))
+            {
+                e.Handled = true;
+                ShowCommands();
+                return;
+            }
             if (e == redirected || e.Handled || picking || redirects.Count == 0 ||
                 e.Source is not Control source ||
                 !redirects.TryGetValue(new(e.Key, e.KeyModifiers), out var target)) return;

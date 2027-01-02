@@ -347,9 +347,13 @@ internal sealed partial class Workspace
         {
             var dialog = new Oak.Views.EffectsWarningView { DataContext = new Oak.Views.DialogHeading("OpenFX") };
             dialog.Message2.Text = Labels.PluginNote;
-            dialog.Fields.Children.Insert(1, ActionButton(Labels.TrustPlugins, () =>
+            dialog.Fields.Children.Insert(1, ActionButton(Labels.TrustPlugins, () => _ = RetryAsync()));
+            async Task RetryAsync()
+            {
+                dialog.Close();
+                if (!await ProbeAll() || windowClosed || !App.CanRetryOpenFx) return;
+                Try(() =>
                 {
-                    dialog.Close();
                     transport.Stop();
                     if (exports.Count > 0 || document != null && document.PreviewPending) throw new InvalidOperationException(Labels.Reading);
                     int count = App.EnablePlugins();
@@ -367,7 +371,8 @@ internal sealed partial class Workspace
                         foreach (var menu in new[] { fx.LayerList.ContextMenu!, fx.Tracks.ContextMenu! })
                             fx.PopulateEffects(menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "Effects")));
                     }
-                }));
+                });
+            }
             _ = dialog.ShowDialog(this);
         });
         button.Content = new TextBlock { Text = Labels.TrustPlugins, TextWrapping = TextWrapping.Wrap };

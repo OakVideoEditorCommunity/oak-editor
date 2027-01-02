@@ -9,6 +9,10 @@
       </ResourceDictionary>
     </DockPanel.Resources>
     <DockPanel.Styles>
+      <Style Selector="Button:focus-visible">
+        <Setter Property="BorderBrush" Value="{StaticResource PageAccent}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+      </Style>
       <Style Selector="ToggleButton.page">
         <Setter Property="Width" Value="74"/>
         <Setter Property="Height" Value="38"/>
@@ -30,8 +34,9 @@
     </Border>
     <Border DockPanel.Dock="Bottom" Background="{StaticResource StatusBackground}" Padding="10,4" MinHeight="25">
       <DockPanel>
+        <Button x:Name="ActivityButton" DockPanel.Dock="Right" Padding="8,1" Margin="6,0,0,0"/>
         <Button x:Name="CancelTransfer" DockPanel.Dock="Right" IsVisible="False" Padding="8,1"/>
-        <TextBlock x:Name="Status" Foreground="{StaticResource StatusForeground}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Status" Foreground="{StaticResource StatusForeground}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Background="{StaticResource NavigationBackground}" IsVisible="{Binding #Pages.IsVisible}">

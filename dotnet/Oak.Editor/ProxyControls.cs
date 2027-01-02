@@ -113,7 +113,7 @@ internal sealed partial class Workspace
             if (file?.TryGetLocalPath() is not string path || current != document || windowClosed) return;
             SetProxyFile(id,path);
         }
-        catch (Exception ex) { status.Text = ex.Message; }
+        catch (Exception ex) { ReportActivity(OperationError(ex), Notice.Error); }
     }
 
     private void SetProxyFile(ulong id,string? path)
@@ -247,11 +247,12 @@ internal sealed partial class Workspace
                     if (!windowClosed) document.ObserveProxy();
                 }
             }
-            if (!windowClosed) status.Text = failures.Count > 0 ? $"({failures.Count}) {string.Join(" · ", failures.Take(3))}" :
-                skippedProxies.Count > 0 ? $"{Labels.ProxyCancelled} ({skippedProxies.Count})" : Labels.ProxyReady;
+            if (!windowClosed) ReportActivity(failures.Count > 0 ? $"({failures.Count}) {string.Join(" · ", failures.Take(3))}" :
+                skippedProxies.Count > 0 ? $"{Labels.ProxyCancelled} ({skippedProxies.Count})" : Labels.ProxyReady,
+                failures.Count > 0 ? Notice.Error : Notice.Task);
         }
         catch (OperationCanceledException) { if (!windowClosed) status.Text = Labels.ProxyCancelled; }
-        catch (Exception error) { if (!windowClosed) status.Text = error.Message; }
+        catch (Exception error) { if (!windowClosed) ReportActivity(OperationError(error), Notice.Error); }
         finally
         {
             proxyQueue.Clear();

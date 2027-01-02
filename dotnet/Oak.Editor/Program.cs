@@ -52,23 +52,49 @@ internal sealed class App : Avalonia.Application
     private const int ProbeSuccess = 42;
     internal static int? ProbeFailureCode { get; private set; }
     /// <summary>Check recovery state before initializing OpenFX.</summary>
-    private static void CheckOpenFxStartup()
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string,int> ProbeResults = new();
+    internal static void CheckOpenFxStartup(string? only = null)
     {
         var start = Workspace.EditorProcess();
         start.ArgumentList.Add("--probe-ofx");
         start.RedirectStandardInput = true;
+        start.RedirectStandardError = true;
+        start.Environment["QUERCUS_OFX_PROBE"] = "1";
+        if (only != null) start.Environment["QUERCUS_OFX_PROBE_ONLY"] = only;
+        else start.Environment.Remove("QUERCUS_OFX_PROBE_ONLY");
         using var child = System.Diagnostics.Process.Start(start) ?? throw new IOException("OpenFX probe");
         Stage($"preflight pid={child.Id}");
         child.StandardInput.Close();
-        if (!child.WaitForExit(15000))
+        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        child.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data == null) { drained.TrySetResult(); return; }
+            if (!e.Data.StartsWith("OAK_OFX_", StringComparison.Ordinal)) { Console.Error.WriteLine(e.Data); return; }
+            if (e.Data.Length > 32768) return;
+            var parts = e.Data.Split(' ');
+            int count = -1;
+            if (parts is not ["OAK_OFX_BEGIN", _] &&
+                !(parts is ["OAK_OFX_END", _, _] && int.TryParse(parts[1],out count) && count >= 0)) return;
+            try
+            {
+                var path = System.Text.Encoding.UTF8.GetString(Convert.FromHexString(parts[^1]));
+                if (Path.IsPathFullyQualified(path) && (only == null || only == path))
+                    ProbeResults[path] = count;
+            }
+            catch (FormatException) { }
+        };
+        child.BeginErrorReadLine();
+        bool timeout = !child.WaitForExit(15000);
+        if (timeout)
         {
             try { child.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) when (child.HasExited) { }
-            throw new TimeoutException("OpenFX discovery timed out");
         }
+        drained.Task.Wait(500);
+        if (timeout) throw new TimeoutException("OpenFX discovery timed out");
         if (child.ExitCode != ProbeSuccess)
         {
-            ProbeFailureCode = child.ExitCode;
+            if (only == null) ProbeFailureCode = child.ExitCode;
             throw new IOException($"OpenFX discovery failed ({child.ExitCode})");
         }
     }
@@ -119,7 +145,7 @@ internal sealed class App : Avalonia.Application
         }
         if (StartupStatus.Monitor(args)) StartupMonitor.Arm(args.Contains("--ofx-worker"));
         // The library worker and automation protocols own their standard streams.
-        if (!args.Contains("--smoke") && args is not ["--library-add", ..] and not ["--sqlite-location"])
+        if (!args.Contains("--smoke") && args is not ["--probe-ofx"] and not ["--library-add", ..] and not ["--sqlite-location"])
             DesktopLog.Start(args.Any(a => a is "--no-ofx" or "--safe-mode" or "--ofx-worker"), recovery.HasValue);
 #if OAK_DESKTOP
         if (args is ["--smoke", "surface"])
@@ -412,6 +438,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
     public Workspace()
     {
         status = Status;
+        InstallActivity();
         CancelTransfer.Content = Local("取消", "Cancel") + " (Esc)";
         CancelTransfer.Click += (_, _) => copying?.Cancel();
         LeaseWarning.Text = Local("工程库写入已中断。后续编辑仅保存在本机，请另存副本。", "Library writes stopped. Further edits stay local. Save a separate copy.");
@@ -426,7 +453,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         if (!App.Smoke && File.Exists(ShortcutPath))
         {
             try { SetShortcuts(Shortcuts.Load(ShortcutPath)); }
-            catch (Exception error) { status.Text = error.Message; }
+            catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         }
         revertItem = Item(Labels.Translate("menu.file.revert", "Revert"), () => SwitchProject(true), "F12");
         chooseFile = ChooseFile;
@@ -502,9 +529,11 @@ internal sealed partial class Workspace : Oak.Views.Shell
                 }
                 if (!HasWriterLease) SaveLocal();
                 document.Flush();
+                if (effectsPanels.Length > 0) DockState(effectsPanels[0].SaveGroups, false, "effects");
+                right.SwitchWorkspace(3, right);
                 DockState(left.SaveGroups, false);
             }
-            catch (Exception error) { status.Text = error.Message; e.Cancel = true; }
+            catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); e.Cancel = true; }
         };
         Closed += (_, _) => StopClients();
     }
@@ -517,7 +546,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             message = App.ProbeFailureCode is int code
                 ? $"OpenFX 插件探测进程异常退出（{code}）。可用「{Labels.TrustPlugins}」重试。"
                 : $"OpenFX 启动失败，可用「{Labels.TrustPlugins}」重试。";
-        status.Text = string.IsNullOrWhiteSpace(status.Text) ? message : $"{status.Text} · {message}";
+        ReportActivity(message, Notice.Warning);
     }
 
     /// <summary>Drain preview work during shutdown.</summary>
@@ -537,7 +566,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         picking = true;
         menu.IsEnabled = shellBody.IsEnabled = false;
         try { await DrainPreview(); }
-        catch (Exception error) { status.Text = error.Message; return; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); return; }
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
         if (!windowClosed) Close();
     }
@@ -574,13 +603,14 @@ internal sealed partial class Workspace : Oak.Views.Shell
     private void Try(Action action)
     {
         try { action(); }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
     }
 
     /// <summary>Create a button for a synchronous workspace command.</summary>
     private Button ActionButton(string label, Action action, string? shortcut = null)
     {
         var button = new Button { Content = label };
+        Avalonia.Automation.AutomationProperties.SetName(button, shortcut ?? label);
         if (shortcut != null) ToolTip.SetTip(button, shortcut);
         button.Click += (_, _) => Try(action);
         return button;
@@ -732,7 +762,11 @@ internal sealed partial class Workspace : Oak.Views.Shell
             var toolsMenu = layout.ToolsMenu;
             toolsMenu.Header = Labels.ToolsMenu;
             layout.HelpMenu.Header = Labels.HelpMenu;
-            ConfigureItem(layout.ActionSearch,Labels.ActionSearch,ShowCommands);
+            ConfigureItem(layout.ActionSearch,Labels.ActionSearch,ShowCommands,"Ctrl+Shift+P");
+            layout.HelpMenu.Items.Add(Item(Local("重新打开设置向导…","Run setup again…"), () => _ = StartupSetup(true)));
+            layout.HelpMenu.Items.Add(Item(Local("任务与消息…","Tasks and messages…"), ShowActivity));
+            InstallPresets(windowMenu, left, "edit");
+            InstallPresets(layout.EffectsWindows, null, "effects");
             BindCommand("bugreport",ConfigureItem(layout.Report,Labels.Translate("menu.help.bug_report","Report a Bug…"),()=>OpenWeb(AboutBugReportUrl)));
             BindCommand("feedback",ConfigureItem(layout.Feedback,Labels.Translate("menu.help.feedback","Send Feedback…"),()=>OpenWeb(AboutFeedbackUrl)));
             BindCommand("about",ConfigureItem(layout.About,Labels.About,ShowAbout));
@@ -1082,7 +1116,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             Begin(EditorSession.RestoreOve(bytes), snapshot.Projects[index].Name);
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         finally
         {
             copying = null;
@@ -1141,7 +1175,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
                     RememberLibrary(path);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                { status.Text = error.Message; }
+                { ReportActivity(OperationError(error), Notice.Error); }
             }
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
@@ -1344,7 +1378,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             }
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
@@ -1390,7 +1424,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
             RememberProject(path);
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         finally
         {
             picking = previous;

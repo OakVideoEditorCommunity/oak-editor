@@ -1908,6 +1908,7 @@ internal sealed partial class Workspace
             string copy = Path.Combine(folder.FullName, "替换.mkv");
             File.Copy(original, copy);
             await VerifyTracks(copy, original);
+            await VerifyWorkspaceTools();
             await ReleaseMedia();
             await VerifyProjectSwitch(Path.Combine(folder.FullName, "还原.ove"));
         }
@@ -1918,6 +1919,29 @@ internal sealed partial class Workspace
             throw;
         }
         folder.Delete(true);
+    }
+
+    private async Task VerifyWorkspaceTools()
+    {
+        ReportActivity("P2 smoke", Notice.Warning);
+        ShowActivity();
+        await Task.Delay(40);
+        if (activity == null || !messages[0].Contains("P2 smoke") || activity.Messages.ItemCount == 0)
+            throw new Exception("Missing activity history");
+        activity.Close();
+        SendKey(this, Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+        await Task.Delay(40);
+        var dialog = OwnedWindows.OfType<Oak.Views.CommandPaletteView>().Single();
+        var search = dialog.LayoutRoot.Children.OfType<TextBox>().Single();
+        var list = (ListBox)dialog.Scroller.Content!;
+        if (list.ItemCount < 4) throw new Exception("Empty command palette");
+        search.Text = Local("工作区", "Workspace");
+        await Task.Delay(50);
+        if (list.ItemCount < 4) throw new Exception("Workspace search");
+        SendKey(search, Key.Down, KeyModifiers.None);
+        if (list.SelectedIndex != 1) throw new Exception("Command navigation");
+        SendKey(search, Key.Escape, KeyModifiers.None);
+        Console.WriteLine("WORKSPACE_TOOLS_OK");
     }
 
     /// <summary>Verify that project switching releases old session state.</summary>

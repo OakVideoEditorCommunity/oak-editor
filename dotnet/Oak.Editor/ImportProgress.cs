@@ -37,6 +37,7 @@ internal sealed partial class Workspace
         importing = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Window? dialog = null;
         bool cancelled = false, finished = false;
+        stopImport = () => cancelled = true;
         try
         {
             EnsureApplied();
@@ -89,7 +90,7 @@ internal sealed partial class Workspace
             }
             RefreshInspectorEdit(RefreshScope.Project);
             if (showSource && target == null && items.Length == 1) ShowSource(items[0]);
-            status.Text = $"{Labels.Imported}   {count}";
+            ReportActivity($"{Labels.Imported}   {count}", Notice.Task);
             if (skipped > 0) status.Text += Labels.Format("avalonia.ImportSkipped", " · Skipped {0}", skipped);
             if (previous != null)
                 _ = QueueProxies(document.Sources.Where(s => !previous.Contains(s.Id) && s.Width > 0 && !s.IsStill)
@@ -97,13 +98,14 @@ internal sealed partial class Workspace
             return items;
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { ReportActivity(OperationError(error), Notice.Error); }
         finally
         {
             finished = true;
             dialog?.Close();
             picking = wasPicking;
             importing.SetResult();
+            stopImport = null;
             importing = null;
         }
         return [];

@@ -26,7 +26,9 @@ namespace Oak.Views
         public string ResolutionLabel => PreviewChoices.Label;
         public string[] Resolutions => PreviewChoices.Options;
         public int ResolutionIndex { get; set; } = PreviewChoices.Index(current.PreviewDivisor ?? 2);
-        public string PreviewHint => Labels.Translate("setup.preview", "Lower resolutions improve playback without changing export quality.");
+        public string PreviewHint => Labels.Chinese
+            ? "播放卡顿时可试用 1/2 或 1/4 分辨率。剪辑 4K 多轨素材时可生成代理。预览分辨率不会自动改变，也不影响导出。"
+            : "Try 1/2 or 1/4 for smoother playback and proxies for multitrack 4K. Preview resolution stays under your control and does not affect exports.";
         public string UseLabel => Labels.Translate("preferences.proxy.enable", "Use proxy media");
         public string GenerateLabel => Labels.Translate("avalonia.AutoProxy", "Generate proxies on import");
         public string EnableLabel => Labels.Translate("ui.Preferences.enable_newly_generated_proxies", "Enable newly generated proxies");
@@ -41,9 +43,9 @@ namespace Oak.Views
 
 internal sealed partial class Workspace
 {
-    internal async Task StartupSetup()
+    internal async Task StartupSetup(bool force = false)
     {
-        if (!preferences.NeedsSetup) return;
+        if (!force && !preferences.NeedsSetup) return;
         var model = new StartupSetupModel(preferences);
         var dialog = new StartupSetupView
         {
@@ -64,7 +66,7 @@ internal sealed partial class Workspace
             }
             catch (Exception ex)
             {
-                dialog.Error.Text = ex.Message;
+                dialog.Error.Text = OperationError(ex);
                 dialog.Error.IsVisible = true;
             }
         }

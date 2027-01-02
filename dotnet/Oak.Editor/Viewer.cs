@@ -14,6 +14,7 @@ internal sealed partial class Viewer : DockPanel
 
     private readonly TextBlock output = new() { FontSize = 11, Foreground = Brushes.Silver,
         VerticalAlignment = VerticalAlignment.Center };
+    internal int PreviewDepth { get; private set; }
     internal string? PreviewSignal => output.Text;
     private readonly TextBlock counter = TimeLabel(Labels.CurrentTime, Brush.Parse("#E9B02A"));
     private readonly TextBlock duration = TimeLabel(Labels.Duration, Brushes.LightGray);

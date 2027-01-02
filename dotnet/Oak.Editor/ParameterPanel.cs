@@ -713,6 +713,14 @@ internal sealed partial class Workspace
             // Group slider movement into a single editing gesture.
             void WireSliderGesture(Slider target)
             {
+                target.AddHandler(PointerWheelChangedEvent, (_, e) =>
+                {
+                    if (!target.IsKeyboardFocusWithin || gesturing || view.Locked || e.Delta.Y == 0) return;
+                    double step = target.SmallChange;
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && !target.IsSnapToTickEnabled) step *= .1;
+                    target.Value = Math.Clamp(target.Value + Math.Sign(e.Delta.Y) * step, target.Minimum, target.Maximum);
+                    e.Handled = true;
+                }, RoutingStrategies.Tunnel);
                 IPointer? pointer = null;
                 target.AddHandler(PointerPressedEvent, (_, e) =>
                 {
@@ -826,6 +834,68 @@ internal sealed partial class Workspace
                 continue;
             }
             var row = ParameterRow(label, "Property");
+            if ((numeric || components != null) && !view.Locked && row.Children[0] is TextBlock caption)
+            {
+                ToolTip.SetTip(caption, label + Local(" · 双击恢复默认值", " · Double-click to reset"));
+                caption.DoubleTapped += (_, e) =>
+                {
+                    e.Handled = true;
+                    Try(() =>
+                    {
+                        var original = EditorSession.BuiltinParameters(node.Type)
+                            .FirstOrDefault(p => p.Id == field.Id && p.Element == field.Element);
+                        if (original == null)
+                        {
+                            ReportActivity(Local("此参数没有可用的默认值", "No default available for this parameter"), Notice.Warning);
+                            return;
+                        }
+                        SetText(original.Value);
+                        Commit(true);
+                    });
+                };
+                if (numeric && slider != null)
+                {
+                    caption.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+                    IPointer? scrub = null;
+                    double origin = 0, initial = 0;
+                    caption.PointerPressed += (_, e) =>
+                    {
+                        if (e.ClickCount != 1 || !e.GetCurrentPoint(caption).Properties.IsLeftButtonPressed ||
+                            !TryNumber(Value(),out initial)) return;
+                        origin = e.GetPosition(this).X;
+                        scrub = e.Pointer;
+                        scrub.Capture(caption);
+                    };
+                    caption.PointerMoved += (_, e) =>
+                    {
+                        if (e.Pointer != scrub) return;
+                        double delta = e.GetPosition(this).X - origin;
+                        if (!gesturing && Math.Abs(delta) < 3) return;
+                        if (!gesturing && field.Keys.Count == 0) BeginGesture();
+                        double step = slider.SmallChange;
+                        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) step *= .1;
+                        double value = Math.Clamp(initial + step * delta, slider.Minimum, slider.Maximum);
+                        if (field.Kind == ParameterKind.Integer) value = Math.Round(value);
+                        SetText(value.ToString("R", CultureInfo.InvariantCulture));
+                        if (gesturing) ValueChanged();
+                    };
+                    caption.PointerReleased += (_, e) =>
+                    {
+                        if (scrub != e.Pointer) return;
+                        scrub = null;
+                        e.Pointer.Capture(null);
+                        if (gesturing) EndGesture(true);
+                        else if (Value() != committed) Commit(true);
+                    };
+                    caption.PointerCaptureLost += (_, _) =>
+                    {
+                        if (scrub == null) return;
+                        scrub = null;
+                        if (gesturing) EndGesture(false);
+                        else SetText(committed);
+                    };
+                }
+            }
             var editorColumn = row.Children.OfType<StackPanel>().Single();
             editorColumn.Children.Add(editor);
             if (components is { Length: 2 } && HasPositionAxes(node.Type, field.Id))

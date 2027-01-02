@@ -181,6 +181,6 @@ internal static partial class Shortcuts
         new("multicamswitch8nosplit", "multicam.switch_8", "secondary-8"),
         new("multicamswitch9nosplit", "multicam.switch_9", "secondary-9"),
         new("prefs", "menu.view.preferences", "secondary-,"),
-        new("actionsearch", "menu.help.action_search", "/"),
+        new("actionsearch", "menu.help.action_search", "/", "ctrl-shift-p"),
     ];
 }

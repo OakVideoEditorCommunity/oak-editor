@@ -45,6 +45,7 @@ struct gpu_plane {
     unsigned next_slot;
     bool half, srgb, editor, prefer_sdr;
     int output;
+    int output_depth;
     int logged;
 };
 
@@ -161,6 +162,10 @@ static int output_mode(bool editor, bool prefer_sdr, int depth, struct pl_color_
     return 0;
 }
 
+int gpu_output_depth(const struct gpu_plane *p) {
+    return p->output_depth;
+}
+
 int gpu_output_mode(const struct gpu_plane *p) {
     return p->output;
 }
@@ -254,7 +259,7 @@ static int draw(struct gpu_plane *p, int index, const float *data, int stride, i
         record(&p->render, rendered - acquired);
         record(&p->submit, timestamp() - rendered);
     }
-    if (ok) p->output = mode;
+    if (ok) { p->output = mode; p->output_depth = depth; }
     return ok ? 0 : -7;
 }
 

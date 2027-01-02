@@ -221,6 +221,7 @@ internal sealed partial class Workspace
             };
             compositor.Content=effectsView=view;
             InstallEffectsDock(view);
+            DockState(effectsPanels[0].LoadGroups, true, "effects");
             view.RevealInspector = () => effectsPanels[2].Select(0);
         }
         if(!fx) effectsView?.Deactivate();

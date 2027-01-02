@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -51,7 +52,7 @@ internal sealed partial class Workspace
         {
             foreach (var command in group.Items.OfType<MenuItem>())
             {
-                if (Equals(command.Header, Labels.ActionSearch)) continue;
+                if (!command.IsVisible || !command.IsEnabled || Equals(command.Header, Labels.ActionSearch)) continue;
                 string name = $"{prefix}  ›  {command.Header}";
                 if (command == exportSubtitleMenu || command == recentMenu)
                 {
@@ -76,7 +77,47 @@ internal sealed partial class Workspace
     private void ShowCommands(MenuItem? only)
     {
         var search = new TextBox { PlaceholderText = Labels.ActionSearch };
-        var list = new StackPanel { Spacing = 2 };
+        var list = new ListBox();
+        var commands = SearchCommands().Where(c => only == null || only.Items.Contains(c.Command)).ToList();
+        if (only == null)
+            foreach (var page in pageStrip.Children.OfType<Avalonia.Controls.Primitives.ToggleButton>())
+                if (page.Tag is string id && page.IsVisible)
+                {
+                    string label = ToolTip.GetTip(page)?.ToString() ?? id;
+                    commands.Add((Local("工作区", "Workspace") + " › " + label, Item(label, () => SelectPage(id))));
+                }
+        if (only == null && menuPage == "edit")
+        {
+            var focused = FocusManager?.GetFocusedElement() as Control;
+            var target = focused is null or TextBox ? this : focused;
+            foreach (var entry in Shortcuts.Registry)
+            {
+                if (entry.Id == "actionsearch" || !CommandHasFocus(entry.Id) ||
+                    commandItems.ContainsKey(entry.Id) || entry.Keys.Length == 0) continue;
+                if (Shortcuts.Parse(entry.Keys[0]) is not { } gesture) continue;
+                var binding = DisplayGesture(gesture);
+                if (binding != null && commands.Any(c => binding.Equals(c.Command.InputGesture))) continue;
+                var item = Item(entry.ToString(), () =>
+                {
+                    if (!target.IsEffectivelyEnabled || !target.IsEffectivelyVisible) return;
+                    redirected = new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = gesture.Key, KeyModifiers = gesture.KeyModifiers };
+                    try { target.RaiseEvent(redirected); }
+                    finally { redirected = null; }
+                });
+                item.InputGesture = binding;
+                commands.Add(($"{Labels.EditMenu}  ›  {entry}", item));
+            }
+        }
+        if (only == null && menuPage == "effects" && effectsView is { } fx)
+        {
+            foreach (var context in new[] { fx.LayerList.ContextMenu, fx.Tracks.ContextMenu })
+                if (context != null)
+                    foreach (var item in context.Items.OfType<MenuItem>())
+                        if (item.Tag is string id && item.Items.Count == 0 && item.IsEnabled && item.IsVisible &&
+                            !commands.Any(c => Equals(c.Command.Tag, id)))
+                            commands.Add(($"{Labels.Effects}  ›  {item.Header}", item));
+        }
+        var matches = new List<MenuItem>();
         var dialog = new Oak.Views.CommandPaletteView { DataContext = new Oak.Views.DialogHeading(Labels.ActionSearch) };
         DockPanel.SetDock(search, Dock.Top);
         dialog.LayoutRoot.Children.Insert(0, search);
@@ -84,25 +125,46 @@ internal sealed partial class Workspace
         // Update matches after the query changes.
         void Filter()
         {
-            list.Children.Clear();
-            foreach (var (name, command) in SearchCommands())
+            matches.Clear();
+            var names = new List<string>();
+            var terms = (search.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var (name, command) in commands)
             {
-                if (only != null && !only.Items.Contains(command)) continue;
-                if (!name.Contains(search.Text?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)) continue;
-                var run = ActionButton(name, () =>
-                {
-                    dialog.Close();
-                    if (command.IsEnabled)
-                        command.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
-                });
-                run.HorizontalAlignment = HorizontalAlignment.Stretch;
-                run.IsEnabled = command.IsEnabled;
-                list.Children.Add(run);
+                var title = command.InputGesture is { } key ? $"{name}    {key}" : name;
+                if (!command.IsEnabled || !terms.All(t => title.Contains(t, StringComparison.OrdinalIgnoreCase))) continue;
+                matches.Add(command);
+                names.Add(title);
             }
+            list.ItemsSource = names;
+            list.SelectedIndex = names.Count == 0 ? -1 : 0;
+        }
+        void Run()
+        {
+            if (list.SelectedIndex < 0) return;
+            var command = matches[list.SelectedIndex];
+            dialog.Close();
+            if (command.IsEnabled)
+                command.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
         }
         Filter();
         search.TextChanged += (_, _) => Filter();
-        dialog.KeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.Close(); };
+        list.PointerReleased += (_, e) =>
+        {
+            if (e.InitialPressMouseButton == MouseButton.Left && e.Source is Control c &&
+                (c is ListBoxItem || c.FindAncestorOfType<ListBoxItem>() != null)) Run();
+        };
+        dialog.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Escape) dialog.Close();
+            else if (e.Key == Key.Enter) Run();
+            else if (e.Key is Key.Up or Key.Down && matches.Count > 0)
+            {
+                list.SelectedIndex = Math.Clamp(list.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, matches.Count - 1);
+                list.ScrollIntoView(list.SelectedIndex);
+            }
+            else return;
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         dialog.Opened += (_, _) => search.Focus();
         _ = dialog.ShowDialog(this);
     }

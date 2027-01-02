@@ -625,7 +625,7 @@ internal sealed partial class Workspace
         var sequence = plans[0].Sequence;
         // Check that the selection still matches the proposal’s target.
         bool Current() => selectionAtSend == selectionRevision && selected?.Id == sequence.Id && document.Revision == revision;
-        if (!Current()) { status.Text = Labels.AiStale; return; }
+        if (!Current()) { ReportActivity(Labels.AiStale, Notice.Warning); return; }
         if (YoloEnabled)
         {
             Change(() => document.ApplyProposals(plans, revision));
@@ -654,7 +654,7 @@ internal sealed partial class Workspace
             suggestion.Children.Clear();
             try
             {
-                if (!Current()) { status.Text = Labels.AiStale; return; }
+                if (!Current()) { ReportActivity(Labels.AiStale, Notice.Warning); return; }
                 Change(() => document.ApplyProposals(plans, revision));
             }
             finally { ResumeAssistantQueue(); }
@@ -1142,7 +1142,7 @@ internal sealed partial class Workspace
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or
                         InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException)
                     {
-                        status.Text = Labels.Translate("ui.AssistantPanel.chat_could_not_be_saved", "Chat could not be saved.");
+                        ReportActivity(Labels.Translate("ui.AssistantPanel.chat_could_not_be_saved", "Chat could not be saved."), Notice.Error);
                     }
                 }
                 assistantCancel = null;

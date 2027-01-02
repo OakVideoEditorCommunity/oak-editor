@@ -182,7 +182,7 @@ internal sealed partial class Workspace
                 throw new InvalidOperationException(Local("任务已开始或已取消", "Job started or cancelled"));
             job.Gate = new ExportStartGate(job.Cancel, editing?.Gate);
         }
-        catch (Exception error) { status.Text = $"{name} · {error.Message}"; return; }
+        catch (Exception error) { ReportActivity($"{name} · {OperationError(error)}", Notice.Error); return; }
 
         using var cancel = job.Cancel;
         var row = ActionButton($"{Labels.ExportWaiting} · {name} · {Labels.CancelExport}", () => CancelJob(job));
@@ -236,7 +236,7 @@ internal sealed partial class Workspace
             await work;
             job.State = ExportState.Completed;
             job.Progress = 1;
-            if (!windowClosed) status.Text = $"{Labels.Exported}   {path}";
+            if (!windowClosed) ReportActivity($"{Labels.Exported}   {path}", Notice.Task);
         }
         catch (OperationCanceledException)
         {
@@ -247,7 +247,7 @@ internal sealed partial class Workspace
         {
             job.State = ExportState.Failed;
             job.Error = error.Message;
-            if (!windowClosed) status.Text = $"{name} · {error.Message}";
+            if (!windowClosed) ReportActivity($"{name} · {OperationError(error)}", Notice.Error);
         }
         finally
         {

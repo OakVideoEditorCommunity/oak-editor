@@ -77,7 +77,8 @@ internal sealed partial class Viewer
         [LibraryImport("oakgpu")] private static partial nint gpu_open_preview(nint display, nint surface, int sdr);
         /// <summary>Query the native output mode.</summary>
         [LibraryImport("oakgpu")] private static partial int gpu_output_mode(nint handle);
-        private int mode;
+        private int mode, submittedDepth;
+        [LibraryImport("oakgpu")] private static partial int gpu_output_depth(nint handle);
         /// <summary>Read the presentation frame counter.</summary>
         [LibraryImport("oakgpu")] private static partial long gpu_frame_count(nint handle);
         /// <summary>Query the latest presentation feedback from the native surface.</summary>
@@ -185,12 +186,14 @@ internal sealed partial class Viewer
                 if (result != 0) throw new InvalidOperationException($"Vulkan submission failed ({result})");
             }
             int actual = gpu_output_mode(handle);
-            if (mode != actual)
+            int depth = gpu_output_depth(handle);
+            if (mode != actual || submittedDepth != depth)
             {
                 mode = actual;
+                submittedDepth = depth;
                 string signal = actual == 10 ? "HDR10" : "SDR";
                 Console.WriteLine($"PREVIEW_SIGNAL={signal}");
-                Dispatcher.UIThread.Post(() => owner.output.Text = signal);
+                Dispatcher.UIThread.Post(() => { owner.PreviewDepth = depth; owner.output.Text = signal; });
             }
             Volatile.Write(ref owner.presentationCount, gpu_frame_count(handle));
             Volatile.Write(ref owner.presented, gpu_presented(handle));
@@ -205,7 +208,7 @@ internal sealed partial class Viewer
             Volatile.Write(ref owner.shown, null);
             Volatile.Write(ref owner.presentationCount, 0);
             Volatile.Write(ref owner.presented, 0);
-            Dispatcher.UIThread.Post(() => owner.output.Text = "");
+            Dispatcher.UIThread.Post(() => { owner.PreviewDepth = 0; owner.output.Text = ""; });
             gpu_close(handle);
         }
     }

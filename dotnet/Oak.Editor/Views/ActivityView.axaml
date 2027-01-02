@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Oak.Views.ActivityView" Width="610" Height="440" MinWidth="340" MinHeight="240"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,*,2*" Margin="12" RowSpacing="8">
+    <TextBlock x:Name="Signal" TextWrapping="Wrap"/>
+    <WrapPanel Grid.Row="1">
+      <TextBlock x:Name="Plugins" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <Button x:Name="Scan" Margin="0,0,6,0"/>
+      <ContentControl x:Name="Retry"/>
+    </WrapPanel>
+    <ScrollViewer Grid.Row="2">
+      <StackPanel Spacing="4">
+        <StackPanel x:Name="Jobs" Spacing="4"/>
+        <StackPanel x:Name="Bundles" Spacing="4"/>
+      </StackPanel>
+    </ScrollViewer>
+    <ListBox Grid.Row="3" x:Name="Messages"/>
+  </Grid>
+</Window>

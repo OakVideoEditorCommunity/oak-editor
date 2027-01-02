@@ -13,9 +13,10 @@ public sealed class DockLayoutTests
         try
         {
             var file = Path.Combine(directory.FullName, "state", "panels-v1.json");
-            var layout = new DockLayout(1, [[], [B, A]]);
+            var layout = new DockLayout(1, [[], [B, A]]) { Tracks = [22, 51, 27, 53, 47] };
             layout.Save(file, [1, 1]);
             var loaded = DockLayout.Load(file, [1, 1]);
+            Assert.Equal(layout.Tracks, loaded.Tracks);
             Assert.Empty(loaded.Groups[0]);
             Assert.Equal(new[] { B, A }, loaded.Groups[1]);
             new DockLayout(1, [[A], [B]]).Save(file, [1, 1]);
@@ -38,6 +39,8 @@ public sealed class DockLayoutTests
         new DockLayout(1, [[A with { Active = false, Closed = true }], [B with { Closed = true }]]).Validate([1, 1]);
         Reject(new(1, [[A with { Closed = true }], [B]]));
         Reject(new(2, [[A], [B]]));
+        Reject(new(1, [[A], [B]]) { Tracks = [1,2,3] });
+        Reject(new(1, [[A], [B]]) { Tracks = [1,2,3,4,double.NaN] });
         Reject(new(1, null!));
         Reject(new(1, [[A]]));
         Reject(new(1, [null!, [B]]));

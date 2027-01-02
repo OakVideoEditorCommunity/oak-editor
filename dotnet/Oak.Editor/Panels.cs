@@ -362,6 +362,7 @@ internal sealed partial class Panels : DockPanel
             group.Select(0);
             group.scroll.Offset = default;
         }
+        writeTracks?.Invoke(defaults);
     }
 
     // A shared tab has one header, content and floating window. Only its return
@@ -784,6 +785,7 @@ internal sealed partial class Workspace
         container.Children.Remove(shellBody);
         container.Children.Insert(0, layout);
         shellBody = layout;
+        left.TrackSizes((Grid)layout.Children[0],layout,0);
         foreach (var page in new Control[] { compositor, MediaWorkspace, Delivery, pageStrip })
             page.Bind(IsEnabledProperty, shellBody.GetObservable(IsEnabledProperty));
         shellBody.Children.Add(lower);

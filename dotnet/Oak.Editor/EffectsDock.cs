@@ -167,5 +167,6 @@ internal sealed partial class Workspace
         };
         graph.ClosePanel(0);
         Resize();
+        effectsPanels[0].TrackSizes(view.DockTop,view.DockRoot,1,view.FlowSplit);
     }
 }

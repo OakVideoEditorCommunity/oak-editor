@@ -12,12 +12,17 @@ public sealed record DockTab(int Home, int Panel, bool Active, int Width = 0, in
 
 public sealed record DockLayout(int Version, DockTab[][] Groups)
 {
+    // Positive tracks are star weights, negative tracks are pixels. Zero denotes a hidden pane.
+    public double[]? Tracks { get; init; }
+
     // Reject the entire snapshot before moving any control. In particular, a
     // partially written layout must never strand a viewer in an invisible host.
     /// <summary>Check the layout version and panel references against the available dock groups.</summary>
     public void Validate(int[] counts)
     {
         if (Version != 1 || Groups == null || Groups.Length != counts.Length) throw new InvalidDataException();
+        if (Tracks != null && (Tracks.Length is not (5 or 7) ||
+            Tracks.Any(n => !double.IsFinite(n) || Math.Abs(n) > 65536))) throw new InvalidDataException();
         var seen = new HashSet<(int, int)>();
         foreach (var group in Groups)
         {

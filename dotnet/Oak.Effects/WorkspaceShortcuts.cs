@@ -29,6 +29,50 @@ public sealed partial class EffectsView
         : command=="solid" && ShortcutPreset==1 ? new(Key.Y,Cmd) : Gestures.GetValueOrDefault(command);
     static string PresetPath => Path.Combine(OakPaths.Current.Config,"effects-keys.txt");
 
+    internal static (int Preset, Dictionary<string,KeyGesture> Keys) ReadBindings()
+    {
+        int preset = 0;
+        var bindings = new Dictionary<string,KeyGesture>(Gestures) { ["solid"]=new(Key.F6,Shift) };
+        if (!App.Smoke && File.Exists(PresetPath))
+            try
+            {
+                var data=File.ReadAllLines(PresetPath);
+                if (data.Length>0 && int.TryParse(data[0],out int index) && index is >=0 and <=2)
+                {
+                    var loaded=new Dictionary<string,KeyGesture>(bindings);
+                    foreach (var line in data.Skip(1))
+                    {
+                        var pair=line.Split('=',2);
+                        if (pair.Length==2 && bindings.ContainsKey(pair[0])) loaded[pair[0]]=KeyGesture.Parse(pair[1]);
+                    }
+                    if (loaded.Values.Distinct().Count()==loaded.Count)
+                        foreach (var pair in loaded) bindings[pair.Key]=pair.Value;
+                    preset=index;
+                }
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); }
+        return (preset, bindings);
+    }
+
+    private bool applyingBindings;
+    internal void ApplyBindings(Dictionary<string,KeyGesture> bindings)
+    {
+        foreach (var pair in bindings) custom[pair.Key] = pair.Value;
+        applyingBindings = true;
+        try
+        {
+            ShortcutPreset = 2;
+            PresetBox.SelectedIndex = 2;
+            BindCommand.Content = custom.Values.Reverse().ElementAt(Math.Max(0, CommandBox.SelectedIndex)).ToString();
+        }
+        finally { applyingBindings = false; }
+    }
+
+    internal static bool ReservedBinding(KeyGesture e) =>
+                e.Key is Key.Delete or Key.Back || e.KeyModifiers==KeyModifiers.None ||
+                e.KeyModifiers==Cmd && e.Key is Key.Z or Key.C or Key.V or Key.S or Key.A or Key.Y ||
+                e.KeyModifiers==(Cmd|Shift) && e.Key is Key.Z or Key.S;
+
     void SetupPresets()
     {
         PresetBox.ItemsSource=new[]{"Oak","After Effects",L.T("Custom binding")};
@@ -39,24 +83,9 @@ public sealed partial class EffectsView
             "Graph"=>"Node graph",_=>id
         })).ToArray();
         CommandBox.SelectedIndex=0;
-        if (!App.Smoke && File.Exists(PresetPath))
-            try
-            {
-                var data=File.ReadAllLines(PresetPath);
-                if (data.Length>0 && int.TryParse(data[0],out int index) && index is >=0 and <=2)
-                {
-                    var loaded=new Dictionary<string,KeyGesture>(custom);
-                    foreach (var line in data.Skip(1))
-                    {
-                        var pair=line.Split('=',2);
-                        if (pair.Length==2 && custom.ContainsKey(pair[0])) loaded[pair[0]]=KeyGesture.Parse(pair[1]);
-                    }
-                    if (loaded.Values.Distinct().Count()==loaded.Count)
-                        foreach (var pair in loaded) custom[pair.Key]=pair.Value;
-                    ShortcutPreset=index;
-                }
-            }
-            catch (Exception ex) { vm.Status=ex.Message; }
+        var saved = ReadBindings();
+        ShortcutPreset = saved.Preset;
+        foreach (var pair in saved.Keys) custom[pair.Key] = pair.Value;
         string Command()=>commands[Math.Max(0,CommandBox.SelectedIndex)];
         void Update()
         {
@@ -66,7 +95,7 @@ public sealed partial class EffectsView
         void Save()
         {
             Update();
-            if (!App.Smoke) Change(()=>
+            if (!App.Smoke && !applyingBindings) Change(()=>
             {
                 Directory.CreateDirectory(OakPaths.Current.Config);
                 File.WriteAllLines(PresetPath,custom.Select(pair=>pair.Key+"="+pair.Value).Prepend(ShortcutPreset.ToString()));
@@ -83,9 +112,7 @@ public sealed partial class EffectsView
             if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
             var gesture=new KeyGesture(e.Key,e.KeyModifiers);
             if (custom.Any(pair=>pair.Key!=Command() && pair.Value.Equals(gesture)) ||
-                e.Key is Key.Delete or Key.Back || e.KeyModifiers==KeyModifiers.None ||
-                e.KeyModifiers==Cmd && e.Key is Key.Z or Key.C or Key.V or Key.S or Key.A or Key.Y ||
-                e.KeyModifiers==(Cmd|Shift) && e.Key is Key.Z or Key.S)
+                ReservedBinding(gesture))
             {
                 BindCommand.Content=vm.Status=L.T("Shortcut unavailable");
                 return;
