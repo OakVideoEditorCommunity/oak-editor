@@ -11,6 +11,9 @@
         </Border>
       </StackPanel>
     </ScrollViewer>
-    <Button Grid.Row="2" x:Name="CopyReport" HorizontalAlignment="Right"/>
+    <WrapPanel Grid.Row="2" HorizontalAlignment="Right">
+      <Button x:Name="ResetSamples" Margin="0,0,8,0"/>
+      <Button x:Name="CopyReport"/>
+    </WrapPanel>
   </Grid>
 </Window>

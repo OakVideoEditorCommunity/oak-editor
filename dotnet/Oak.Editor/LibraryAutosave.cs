@@ -66,7 +66,13 @@ internal sealed partial class Workspace
             // the revision and bytes from the same fresh snapshot, while
             // retaining the row identity originally selected by the user.
             var original = snapshot.Revision(index);
-            using var latest = await LibrarySnapshot.CreateAsync(target.Path, cancel.Token);
+            var progress = new Progress<int>(pages =>
+            {
+                if (copying == cancel && !cancel.IsCancellationRequested && pages > 0)
+                    status.Text = $"{Labels.Opening}   {entry.Name}   " + Local($"剩余 {pages} 页", $"{pages} pages left");
+            });
+            using var latest = await LibrarySnapshot.CreateAsync(target.Path, cancel.Token, progress);
+            status.Text = $"{Labels.Opening}   {entry.Name}";
             int row = latest.Projects.ToList().FindIndex(item => item.Uuid == entry.Uuid);
             var token = row < 0 ? default : latest.Revision(row);
             if (token.Row != original.Row)

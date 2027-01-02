@@ -1,0 +1,15 @@
+<StackPanel xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Class="Oak.Views.AudioDevicesView" Margin="12" Spacing="10">
+  <TextBlock x:Name="OutputLabel"/>
+  <ComboBox x:Name="Output" Tag="output-device" MinWidth="260" HorizontalAlignment="Stretch"
+            AutomationProperties.LabeledBy="{Binding #OutputLabel}"/>
+  <TextBlock x:Name="InputLabel"/>
+  <ComboBox x:Name="Input" Tag="input-device" MinWidth="260" HorizontalAlignment="Stretch"
+            AutomationProperties.LabeledBy="{Binding #InputLabel}"/>
+  <WrapPanel>
+    <Button x:Name="RefreshDevices" Margin="0,0,8,0"/>
+    <Button x:Name="Defaults"/>
+  </WrapPanel>
+  <ProgressBar x:Name="Discovering" IsVisible="False" IsIndeterminate="True" Height="3"/>
+  <TextBlock x:Name="Note" TextWrapping="Wrap"/>
+</StackPanel>

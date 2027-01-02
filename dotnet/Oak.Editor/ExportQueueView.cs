@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Quercus;
 
@@ -101,6 +102,28 @@ internal sealed partial class Workspace
         var right = window.DetailsPanel;
         var empty = window.EmptyMessage;
         ExportJob? Selection() => (list.SelectedItem as ListBoxItem)?.Tag as ExportJob;
+        window.ClearCompleted.Content = Local("清除已完成", "Clear completed");
+        ToolTip.SetTip(window.ClearCompleted, Local("仅移除成功记录，保留输出文件", "Remove successful entries only. Keep output files."));
+        window.ClearCompleted.Click += (_, _) =>
+        {
+            exportHistory.RemoveAll(j => j.Done && j.State == ExportState.Completed);
+            UpdateExportQueue();
+        };
+        window.ShowOutput.Content = Local("打开输出目录", "Open output folder");
+        window.ShowOutput.Click += (_, _) => Try(() =>
+        {
+            if (Selection() is not { } job) return;
+            var folder = Path.GetDirectoryName(Path.GetFullPath(job.Path))!;
+            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        });
+        window.CopyFailure.Content = Local("复制错误", "Copy error");
+        window.CopyFailure.Click += async (_, _) =>
+        {
+            if (Selection()?.Error is not { } message || Clipboard is not { } clipboard) return;
+            try { await clipboard.SetTextAsync(message); }
+            catch (Exception error) { status.Text = error.Message; }
+        };
         var import = window.ImportResult;
         import.Content = Local("导回素材库", "Import to bin");
         import.Click += (_, _) => Try(() =>
@@ -149,6 +172,8 @@ internal sealed partial class Workspace
                 cancel.IsVisible = !job.Done;
                 cancel.IsEnabled = job.State != ExportState.Stopping;
                 remove.IsVisible = job.Done;
+                window.ShowOutput.IsVisible = job.State == ExportState.Completed;
+                window.CopyFailure.IsVisible = !string.IsNullOrWhiteSpace(job.Error);
                 import.IsVisible = job.State == ExportState.Completed;
             }
             bar.Value = job.State == ExportState.Completed ? 1 : job.Progress;
@@ -191,7 +216,7 @@ internal sealed partial class Workspace
                     }
                     var edit = Item(Local("编辑任务（使用当前序列版本）", "Edit job using current sequence"), () =>
                     {
-                        if (!job.Parked || job.Scheduled || selected?.Id != source) return;
+                        if (editingJob != null || !job.Parked || job.Scheduled || selected?.Id != source) return;
                         captureDelivery?.Invoke();
                         BuildDelivery(job);
                     });
@@ -201,7 +226,7 @@ internal sealed partial class Workspace
                         Item(Local("复制到队列（当前序列版本）", "Queue copy with current sequence"), () => QueueCopy(null)),
                         edit, retry
                     } };
-                    item.ContextMenu.Opening += (_, _) => edit.IsEnabled = job.Draft != null && job.Parked && !job.Scheduled && selected?.Id == source;
+                    item.ContextMenu.Opening += (_, _) => edit.IsEnabled = editingJob == null && job.Draft != null && job.Parked && !job.Scheduled && selected?.Id == source;
                     item.ContextMenu.Opening += (_, _) => retry.IsEnabled = job.State is ExportState.Failed or ExportState.Cancelled;
                 }
                 var earlier = Item(Local("上移", "Move up"), () => MoveQueuedJob(job, -1));
@@ -239,7 +264,9 @@ internal sealed partial class Workspace
                 AutomationProperties.SetHelpText(row.Item, row.Status.Text);
             }
             summary.Text = Labels.Format("ui.ExportQueueView.0_jobs_1_running_2_queued", "{0} jobs    ·    {1} running    ·    {2} queued", rows.Count, running, waiting);
-            start.IsEnabled = exportHistory.Any(job => job.Parked && !job.Scheduled);
+            start.IsEnabled = editingJob == null && exportHistory.Any(job => job.Parked && !job.Scheduled);
+            ToolTip.SetTip(start, editingJob == null ? null : Local("请先更新任务或取消修改", "Update or cancel the job edit first"));
+            window.ClearCompleted.IsEnabled = exportHistory.Any(j => j.Done && j.State == ExportState.Completed);
             empty.IsVisible = rows.Count == 0;
             list.IsVisible = rows.Count != 0;
             if (rows.Count != 0)

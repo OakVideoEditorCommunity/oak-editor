@@ -315,7 +315,7 @@
           </Border>
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll">
             <StackPanel Margin="10" Spacing="7" IsVisible="{Binding HasLayer}">
-              <TextBox Text="{Binding InspectorQuery,Mode=TwoWay}" PlaceholderText="{DynamicResource p2.inspect}"/>
+              <TextBox x:Name="InspectorFilter" Text="{Binding InspectorQuery,Mode=TwoWay}" PlaceholderText="{DynamicResource p2.inspect}"/>
               <StackPanel x:Name="LayerTools" Spacing="7">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                   <TextBox Text="{Binding LayerName,Mode=TwoWay}" PlaceholderText="{DynamicResource effects.layer_name}"/>
@@ -726,6 +726,7 @@
                     <ComboBoxItem>256 MiB</ComboBoxItem><ComboBoxItem>512 MiB</ComboBoxItem><ComboBoxItem>1024 MiB</ComboBoxItem>
                   </ComboBox>
                   <CheckBox x:Name="DiskCache" Content="{DynamicResource mg.disk}"/>
+                  <TextBlock Text="{DynamicResource p2.coverageLegend}" TextWrapping="Wrap" Classes="quiet"/>
                   <Button HorizontalAlignment="Stretch" Content="{DynamicResource nodes.clear}" Click="ResetPreview"/>
                 </StackPanel>
               </Flyout>

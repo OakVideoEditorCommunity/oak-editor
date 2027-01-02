@@ -21,9 +21,12 @@ internal sealed partial class Workspace
         int Range, int Mode, string[] Values, int Rate, bool Sound, bool Captions);
     private readonly Dictionary<ulong,DeliveryDraft> deliveryDrafts = [];
     private Action? captureDelivery;
+    private ExportJob? editingJob;
 
     private void BuildDelivery(ExportJob? editing = null)
     {
+        editingJob = editing;
+        UpdateExportQueue();
         if (selected is not { } seq)
         {
             ExportSlot.Content = new TextBlock { Text = Labels.Select,

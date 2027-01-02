@@ -1093,7 +1093,8 @@ internal sealed partial class Workspace
         mediaSearch.Text = "no matching media";
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         if (rows.Children.Count != 0 || posters.Count != 0) throw new Exception("Project filter");
-        mediaSearch.Text = "";
+        SendKey(mediaSearch, Key.Escape, KeyModifiers.None);
+        if (!string.IsNullOrEmpty(mediaSearch.Text)) throw new Exception("Media search escape");
         listMode.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if (mediaSelection.Count != 0) throw new Exception("Filtered media remained a drag target");
         SelectAllMedia(true);
@@ -2121,6 +2122,29 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Exercise track operations with the supplied fixture.</summary>
+    // Consume 1,200 frames, then fail the next poll as a disconnected device would.
+    private sealed class InterruptedOutput : IPlaybackOutput
+    {
+        public long Underruns => 0;
+        public Task Finished => Task.CompletedTask;
+        public readonly List<int> Starts = [];
+        public int Releases;
+        int polls;
+        public void Dispose() { }
+        public void Stop(bool release = false) { if (release) Releases++; }
+        public Task<long> Exchange(float[]? block, bool restart, EditorPreferences? select, CancellationToken cancel)
+        {
+            if (restart)
+            {
+                if (select == null || block == null) throw new Exception("Device not reselected");
+                Starts.Add(block.Length / 2);
+                return Task.FromResult((long)block.Length / 2);
+            }
+            if (++polls == 2) throw new IOException("Lost device");
+            return Task.FromResult(polls == 1 ? 3600L : 0L);
+        }
+    }
+
     private async Task VerifyTracks(string copy, string original)
     {
         Console.WriteLine($"UI_LANG={System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}");
@@ -2440,6 +2464,17 @@ internal sealed partial class Workspace
         left.Select(0);
         UpdateLayout();
         Console.WriteLine("AUDIO_PANEL_OK");
+        var device = new InterruptedOutput();
+        using (var playback = new PreviewTransport(device))
+        {
+            long position = sequenceViewer.Position;
+            playback.Start(sequenceViewer, document, seq.Id, 0, seq.FrameRate, 4800, true, _ => { });
+            await playback.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+            sequenceViewer.Seek(position);
+            if (device.Releases != 1 || !device.Starts.SequenceEqual([4800, 3600]))
+                throw new Exception("Reconnect did not resume at the audible sample");
+        }
+        Console.WriteLine("AUDIO_RECONNECT_OK");
         VerifyLoudnessScope();
         await VerifyLinkMenu(seq.Id);
         var programFrame = sequenceViewer.RequestedTag;
@@ -4925,6 +4960,16 @@ internal sealed partial class Workspace
         for (int i = 0; i < 100 && activeChat == null; i++) await Task.Delay(20);
         if (answer.Text != "测试回复" || activeChat?.Id != saved.Id)
             throw new Exception("Chat restore");
+        ShowChatHistory();
+        var historyWindow = OwnedWindows.OfType<Oak.Views.AssistantSessionsView>().Single();
+        historyWindow.HistorySearch.Text = "测试回复";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (historyWindow.Scroller.Content is not StackPanel results || !results.Children.OfType<DockPanel>().Any())
+            throw new Exception("Missing reply in chat search");
+        historyWindow.HistorySearch.Text = "not-found-42-zz";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (results.Children.OfType<DockPanel>().Any()) throw new Exception("Ignored chat filter");
+        historyWindow.Close();
         Console.WriteLine("ASSISTANT_HISTORY_OK");
         if (conversation.Children.Count != 2 || !string.IsNullOrEmpty(question.Text))
             throw new Exception("Chat transcript or composer did not update");
@@ -5718,6 +5763,8 @@ internal sealed partial class Workspace
                 throw new Exception("Default H264 export did not start");
             var originalJob = exportHistory.Last();
             BuildDelivery(originalJob);
+            StartQueue();
+            if (!originalJob.Parked || JobQueue.Start.IsEnabled) throw new Exception("Started while editing queue");
             UpdateLayout();
             dialog = (Oak.Views.SequenceExportView)ExportSlot.Content!;
             Tagged<TextBox>(dialog, "export-quality-value").Text = "21";
@@ -5899,6 +5946,11 @@ internal sealed partial class Workspace
             await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
             if (waiting.State != ExportState.Cancelled || File.Exists(waiting.Path))
                 throw new Exception("Cancel queued job");
+            Press(queueWindow.ClearCompleted);
+            if (!exportHistory.Contains(waiting) || !exportHistory.Contains(failed) ||
+                exportHistory.Any(job => job.State == ExportState.Completed) || !File.Exists(video))
+                throw new Exception("Clearing successful history affected other jobs or files");
+            Console.WriteLine("QUEUE_CLEANUP_OK");
             SelectPage("edit");
             await VerifyHandles(id);
             Console.WriteLine("EXPORT_UI_OK");
@@ -6004,6 +6056,12 @@ internal sealed partial class Workspace
         await WriteLibrary(target.Path, "delete", copyId, expected: title + " (copy)", confirmed: copyHead);
         button = projects.Children.OfType<Button>().Single(b => Equals(b.Tag, uuid));
         var token = await RemoteRead(target, "head", uuid, r => new LibraryRevision(uuid, r.ReadInt64(), r.ReadInt64()));
+        var cancelled = OpenRemote(target, new(uuid, title), true);
+        SendKey(this, Key.Escape, KeyModifiers.None);
+        await cancelled;
+        if (HasWriterLease || document != null || picking || CancelTransfer.IsVisible || status.Text != Labels.Cancelled)
+            throw new Exception("Cancelled PostgreSQL checkout retained state");
+        Console.WriteLine("PG_CANCEL_OPEN_OK");
         var competitor = Guid.NewGuid();
         await LeaseRequest(target, token, competitor, "acquire");
         button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

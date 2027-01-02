@@ -142,6 +142,11 @@ public sealed partial class ProjectPropertiesView : Window
     public ProjectPropertiesView() => InitializeComponent();
 }
 
+public sealed partial class AudioDevicesView : StackPanel
+{
+    public AudioDevicesView() => InitializeComponent();
+}
+
 public sealed partial class PreferencesView : Window
 {
     public PreferencesView() => InitializeComponent();

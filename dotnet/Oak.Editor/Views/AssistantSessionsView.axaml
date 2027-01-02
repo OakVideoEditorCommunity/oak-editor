@@ -3,6 +3,7 @@
         x:DataType="v:DialogHeading" Title="{Binding Title}"
         Width="510" Height="450" WindowStartupLocation="CenterOwner">
   <DockPanel x:Name="LayoutRoot" Margin="16">
+    <TextBox x:Name="HistorySearch" DockPanel.Dock="Top" Margin="0,0,0,10"/>
     <ScrollViewer x:Name="Scroller"/>
   </DockPanel>
 </Window>

@@ -11,6 +11,10 @@ public sealed partial class EffectsView
     ulong? rangeAnchor;
     void SetupLayerTools()
     {
+        PanelSearch.Attach(LayersPane, LayerFilter, () => LayerList.ItemCount > 0 ? LayerList : null);
+        PanelSearch.Attach(TimelinePane, TrackFilter, () => Tracks);
+        PanelSearch.Attach(InspectorPane, InspectorFilter);
+        InspectorFilter.TextChanged += (_,_) => InspectorScroll.Offset = default;
         vm.PropertyChanged+=(_,e)=>
         {
             if (e.PropertyName==nameof(Editor.Rows)) RefreshLayers();

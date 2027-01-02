@@ -7,15 +7,18 @@ internal sealed partial class Workspace
     /// <summary>Present audio device selection using the current preferences draft.</summary>
     private (TabItem Tab, Func<string> Output, Func<string> Input) AudioPreferences()
     {
-        var output = new ComboBox { Tag = "output-device", MinWidth = 260 };
-        var input = new ComboBox { Tag = "input-device", MinWidth = 260 };
-        var note = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var refresh = new Button { Content = Labels.Translate("ui.AudioPreferences.refresh_devices", "Refresh devices") };
-        var tab = new TabItem { Header = Labels.Translate("preferences.section.audio", "Audio"),
-            Content = new StackPanel { Margin = new Thickness(12), Spacing = 10, Children = {
-                Field(Labels.Translate("preferences.audio.output", "Audio output device"), output),
-                Field(Labels.Translate("preferences.audio.input", "Audio input device"), input),
-                refresh, note } } };
+        var view = new Oak.Views.AudioDevicesView();
+        var output = view.Output;
+        var input = view.Input;
+        var note = view.Note;
+        var refresh = view.RefreshDevices;
+        refresh.Content = Labels.Translate("ui.AudioPreferences.refresh_devices", "Refresh devices");
+        view.OutputLabel.Text = Labels.Translate("preferences.audio.output", "Audio output device");
+        view.InputLabel.Text = Labels.Translate("preferences.audio.input", "Audio input device");
+        view.Defaults.Content = Local("恢复默认设备", "Reset devices");
+        view.Defaults.IsEnabled = false;
+        view.Defaults.Click += (_, _) => output.SelectedIndex = input.SelectedIndex = 0;
+        var tab = new TabItem { Header = Labels.Translate("preferences.section.audio", "Audio"), Content = view };
         // Resolve the stored name corresponding to the selected device.
         string Selected(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string ??
             (box == output ? preferences.OutputDevice : preferences.InputDevice);
@@ -44,16 +47,18 @@ internal sealed partial class Workspace
         {
             if (!refresh.IsEnabled) return;
             refresh.IsEnabled = false;
+            view.Discovering.IsVisible = true;
             note.Text = Labels.Reading;
             try
             {
                 var devices = await Task.Run(() => (AudioOutput.DeviceNames(true), AudioOutput.DeviceNames(false)));
                 Fill(output, devices.Item1);
                 Fill(input, devices.Item2);
+                view.Defaults.IsEnabled = true;
                 note.Text = Labels.Translate("ui.AudioPreferences.changing_devices_stops_playback_unavailable_outputs", "Changing devices stops playback. Unavailable outputs fall back to the system default.");
             }
             catch (Exception error) { note.Text = error.Message; }
-            finally { refresh.IsEnabled = true; }
+            finally { refresh.IsEnabled = true; view.Discovering.IsVisible = false; }
         }
         refresh.Click += (_, _) => Discover();
         tab.PropertyChanged += (_, e) =>

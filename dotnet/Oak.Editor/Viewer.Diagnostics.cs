@@ -58,6 +58,8 @@ internal sealed partial class Viewer
             Title = DiagnosticTitle + " · " + Avalonia.Automation.AutomationProperties.GetName(this)
         };
         panel.Closed += (_, _) => diagnostics = null;
+        panel.ResetSamples.Content = Labels.Chinese ? "重置统计" : "Reset statistics";
+        panel.ResetSamples.Click += (_, _) => ResetDiagnostics();
         panel.CopyReport.Content = DiagnosticLabel("copy", "Copy report");
         panel.CopyReport.Click += async (_, _) =>
         {

@@ -129,7 +129,12 @@ internal sealed partial class Workspace
             ActionButton(Labels.ExportProject, () => Pick(Operation.Save), "Ctrl+Shift+S"), listMode, gridMode ];
         for (int i=0;i<actions.Length;i++) panel.Actions.Children.Insert(i,actions[i]);
         AutomationProperties.SetName(mediaSearch, Labels.SearchMedia);
-        mediaSearch.TextChanged += (_, _) => Try(DrawBrowser);
+        PanelSearch.Attach(panel, mediaSearch, () => rows.Children.OfType<Button>().FirstOrDefault());
+        mediaSearch.TextChanged += (_, _) =>
+        {
+            mediaScroll.Offset = default;
+            Try(DrawBrowser);
+        };
         bins.SelectionChanged += (_, _) => { if (!loadingBins) Try(DrawBrowser); };
         mediaScroll.ScrollChanged += (_, _) => RefreshPosters();
         panel.Tools.Children.Insert(2, BuildBinNavigation());
@@ -406,6 +411,15 @@ internal sealed partial class Workspace
             mediaButtons.Add(item.Id, entry);
             rows.Children.Add(entry);
         }
+        if (rows.Children.Count == 0)
+            surface.Children.Add(new TextBlock
+            {
+                IsHitTestVisible = false, Margin = new Thickness(12), Foreground = Panels.Muted,
+                TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center,
+                Text = query.Length == 0
+                    ? Local("文件夹为空，可将素材拖到这里", "Empty folder. Drop media here to import.")
+                    : Local("没有匹配的素材，按 Esc 清空搜索", "No matches. Press Esc in search to clear.")
+            });
         mediaCount.Text = $"  {rows.Children.Count}";
         selectedSequences.IntersectWith(sequenceButtons.Keys);
         mediaSelection.IntersectWith(mediaButtons.Keys);

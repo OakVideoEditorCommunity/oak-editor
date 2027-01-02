@@ -1355,7 +1355,17 @@ internal sealed partial class Workspace : Oak.Views.Shell
         status.Text = $"{Labels.Opening}   {Path.GetFileName(path)}";
         try
         {
-            var bytes = await File.ReadAllBytesAsync(path, cancel.Token);
+            await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (input.Length > Array.MaxLength) throw new IOException(Local("工程文件过大", "Project file too large"));
+            var bytes = new byte[(int)input.Length];
+            for (int offset = 0; offset < bytes.Length;)
+            {
+                int count = Math.Min(bytes.Length - offset, 1024 * 1024);
+                await input.ReadExactlyAsync(bytes.AsMemory(offset, count), cancel.Token);
+                offset += count;
+                status.Text = $"{Labels.Opening}   {Path.GetFileName(path)}   {offset / (double)bytes.Length:P0}";
+            }
             cancel.Token.ThrowIfCancellationRequested();
             return bytes;
         }

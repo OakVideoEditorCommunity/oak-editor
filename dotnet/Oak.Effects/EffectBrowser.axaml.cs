@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Quercus;
 using Oak.Application;
 using System.Text.Json.Nodes;
@@ -78,8 +79,10 @@ public sealed partial class EffectBrowser : UserControl
         InitializeComponent();
         Filter.ItemsSource = new[] { L.T("All effects"),L.T("Built-in effects"),"OpenFX",L.T("Starred effects"),L.T("Recent effects") };
         Filter.SelectedIndex = 0;
-        Search.TextChanged += (_,_) => RefreshResults();
-        Filter.SelectionChanged += (_,_) => RefreshResults();
+        PanelSearch.Attach(this, Search, () => Groups.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && b.Classes.Contains("flat")));
+        Search.TextChanged += (_,_) => { ResultsScroll.Offset = default; RefreshResults(); };
+        Filter.SelectionChanged += (_,_) => { ResultsScroll.Offset = default; RefreshResults(); };
     }
 
     internal void SetCatalog(LibraryEffect[] entries)

@@ -14,7 +14,8 @@ internal sealed class PreviewTransport : IDisposable
     internal long Queued { get; private set; }
     public Viewer? Active { get; private set; }
     private CancellationTokenSource? current;
-    private AudioThread? output;
+    private IPlaybackOutput? output;
+    internal PreviewTransport(IPlaybackOutput? output = null) => this.output = output;
     private sealed class DeviceFailure(string message, Exception? inner = null) : IOException(message, inner);
     internal Task Completion { get; private set; } = Task.CompletedTask;
 

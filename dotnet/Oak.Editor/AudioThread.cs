@@ -2,19 +2,27 @@ using System.Collections.Concurrent;
 using Oak.Application;
 using Quercus;
 
+internal interface IPlaybackOutput : IDisposable
+{
+    long Underruns { get; }
+    Task Finished { get; }
+    Task<long> Exchange(float[]? block, bool restart, EditorPreferences? select, CancellationToken cancel);
+    void Stop(bool release = false);
+}
+
 /// <summary>Own the native singleton on one thread. CPAL may open or close a
 /// stream inside Push, so moving just enumeration off the UI thread is insufficient.
 /// Stop requests and the next start are ordered even if the UI moves on immediately.</summary>
-internal sealed class AudioThread : IDisposable
+internal sealed class AudioThread : IPlaybackOutput
 {
     private readonly BlockingCollection<Action> queue = new();
     private readonly Thread owner;
     private PreviewDevice? output;
     private bool disposed;
     private long underruns;
-    internal long Underruns => Interlocked.Read(ref underruns);
+    public long Underruns => Interlocked.Read(ref underruns);
     private readonly TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    internal Task Finished => finished.Task;
+    public Task Finished => finished.Task;
 
     /// <summary>Serialize device access on one background thread and signal completion after the queue
     /// drains.</summary>
@@ -35,7 +43,7 @@ internal sealed class AudioThread : IDisposable
 
     /// <summary>Optionally switch devices, restart or push audio, then report queued frames without
     /// blocking the dispatcher.</summary>
-    internal Task<long> Exchange(float[]? block, bool restart,
+    public Task<long> Exchange(float[]? block, bool restart,
         EditorPreferences? select, CancellationToken cancel)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -69,7 +77,7 @@ internal sealed class AudioThread : IDisposable
     }
 
     /// <summary>Queue a stop behind earlier writes, releasing the device only when requested.</summary>
-    internal void Stop(bool release = false)
+    public void Stop(bool release = false)
     {
         if (disposed) return;
         queue.Add(() =>

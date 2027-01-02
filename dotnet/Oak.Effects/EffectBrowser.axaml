@@ -4,7 +4,7 @@
     <TextBox x:Name="Search" PlaceholderText="{DynamicResource effects.search_library}" />
     <ComboBox x:Name="Filter" Grid.Row="1" HorizontalAlignment="Stretch"/>
     <TextBlock Grid.Row="2" Classes="quiet" TextWrapping="Wrap" x:Name="Hint"/>
-    <ScrollViewer Grid.Row="3">
+    <ScrollViewer Grid.Row="3" x:Name="ResultsScroll">
       <ItemsControl x:Name="Groups">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="local:EffectGroup">

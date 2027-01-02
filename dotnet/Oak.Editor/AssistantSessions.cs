@@ -127,11 +127,21 @@ internal sealed partial class Workspace
             dialog.LayoutRoot.Children.Insert(0, note);
             dialog.Scroller.Content = list;
             var deleted = new HashSet<string>();
+            var threads = store.List();
+            var search = dialog.HistorySearch;
+            search.PlaceholderText = Local("搜索对话标题、提问或回答", "Search titles, prompts or answers");
+            Avalonia.Automation.AutomationProperties.SetName(search, search.PlaceholderText);
+            Button? first = null;
+            PanelSearch.Attach(dialog, search, () => first);
             void Populate()
             {
                 list.Children.Clear();
-                foreach (var thread in store.List())
+                first = null;
+                var query = search.Text?.Trim() ?? "";
+                bool Matches(string text) => text.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                foreach (var thread in threads)
                 {
+                    if (!Matches(thread.Title) && !thread.Turns.Any(t => Matches(t.Prompt) || Matches(t.Answer))) continue;
                     if (deleted.Contains(thread.Id))
                     {
                         list.Children.Add(ActionButton(Local("撤销删除（关闭后生效）", "Undo deletion before closing") + " · " + thread.Title, () =>
@@ -146,6 +156,7 @@ internal sealed partial class Workspace
                         dialog.Close();
                         if (scope == ChatScope() && assistantCancel == null) RestoreChat(thread);
                     });
+                    first ??= open;
                     open.HorizontalAlignment = HorizontalAlignment.Stretch;
                     open.HorizontalContentAlignment = HorizontalAlignment.Left;
                     open.Content = new StackPanel { Children =
@@ -174,8 +185,13 @@ internal sealed partial class Workspace
                     DockPanel.SetDock(remove, Dock.Right);
                     list.Children.Add(new DockPanel { Children = { remove, rename, open } });
                 }
-                if (list.Children.Count == 0) list.Children.Add(new TextBlock { Text = Labels.Translate("ui.AssistantSessions.no_saved_chats", "No saved chats") });
+                if (list.Children.Count == 0) list.Children.Add(new TextBlock { Text = query.Length == 0 ? Labels.Translate("ui.AssistantSessions.no_saved_chats", "No saved chats") : Local("没有匹配的对话", "No matching chats") });
             }
+            search.TextChanged += (_, _) =>
+            {
+                dialog.Scroller.Offset = default;
+                Populate();
+            };
             Populate();
             await dialog.ShowDialog(this);
             foreach (string id in deleted)

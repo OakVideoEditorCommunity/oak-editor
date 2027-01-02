@@ -121,6 +121,7 @@ internal sealed partial class Workspace
     /// <summary>Start waiting jobs without restarting completed entries.</summary>
     private void StartQueue()
     {
+        if (editingJob != null) return;
         foreach (var job in exportHistory)
             if (job.Parked) job.Scheduled = true;
         AdvanceQueue();
@@ -152,6 +153,7 @@ internal sealed partial class Workspace
     {
         if (job.Done || job.State == ExportState.Stopping) return;
         job.State = ExportState.Stopping;
+        if (editingJob == job) BuildDelivery();
         job.Cancel.Cancel();
         UpdateExportQueue();
     }

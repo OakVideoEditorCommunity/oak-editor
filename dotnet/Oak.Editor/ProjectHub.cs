@@ -59,6 +59,7 @@ internal sealed partial class Workspace
         projectCount = managerView.ProjectCount;
         projectHub = managerView.FilterBar;
         projectSearch = managerView.Search;
+        PanelSearch.Attach(managerView, projectSearch, () => visibleProjectRows.FirstOrDefault()?.Button);
         projectSort = managerView.Sort;
         AutomationProperties.SetName(projects, Labels.Translate("ui.ProjectHub.projects", "Projects"));
 

@@ -235,6 +235,7 @@ internal sealed partial class Workspace
         shellBody.IsVisible = id == "edit";
         captureDelivery?.Invoke();
         captureDelivery = null;
+        editingJob = null;
         Delivery.IsVisible = id == "deliver";
         if (!Delivery.IsVisible) ExportSlot.Content = null;
         compositor.IsVisible=fx;

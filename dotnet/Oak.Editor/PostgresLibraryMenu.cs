@@ -525,9 +525,11 @@ internal sealed partial class Workspace
             // Fetch project bytes and their corresponding revision.
             async Task<byte[]> Read()
             {
+                status.Text = Local("正在下载工程", "Downloading project") + " · " + entry.Name;
                 var (version, bytes) = await RemoteRead(target, "read", entry.Uuid, r =>
                     (Revision(r), r.ReadBytes(checked((int)(r.BaseStream.Length - r.BaseStream.Position)))), cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                status.Text = $"{Labels.Opening}   {entry.Name}   {bytes.Length / 1048576.0:0.##} MiB";
                 if (!live) return bytes;
                 if (version != head) throw new IOException(Labels.Translate("ui.PostgresLibraryMenu.project_changed", "Project changed"));
                 string folder = Path.Combine(WorkspaceState, "library-backups");

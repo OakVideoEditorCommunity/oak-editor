@@ -2,7 +2,10 @@
         xmlns:v="using:Oak.Views" x:Class="Oak.Views.RenderQueueView"
         x:DataType="v:QueueModel">
   <DockPanel Margin="12">
-    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,10"/>
+    <DockPanel DockPanel.Dock="Top" Margin="0,2,0,10">
+      <Button x:Name="ClearCompleted" DockPanel.Dock="Right" Padding="6,3"/>
+      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
     <Button DockPanel.Dock="Bottom" x:Name="Start" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
             Margin="0,10,0,0" Classes="accent" Tag="export-queue-start" Content="{Binding Start}"/>
     <TextBlock DockPanel.Dock="Top" x:Name="Summary" Margin="0,0,0,10" TextWrapping="Wrap"/>
@@ -18,6 +21,8 @@
         <WrapPanel DockPanel.Dock="Bottom">
           <Button x:Name="CancelJob" Tag="export-queue-cancel" Content="{Binding Cancel}"/>
           <Button x:Name="ImportResult"/>
+          <Button x:Name="ShowOutput"/>
+          <Button x:Name="CopyFailure"/>
           <Button x:Name="RemoveJob" Tag="export-queue-remove" Content="{Binding Remove}"/>
         </WrapPanel>
         <ScrollViewer x:Name="Details" Margin="0,12"/>

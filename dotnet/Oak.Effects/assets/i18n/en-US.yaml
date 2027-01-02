@@ -703,3 +703,4 @@
 "p2.resetBase": "Reset base values"
 "p2.clearFxKeys": "Clear effect keyframes"
 "p2.referenceSearch": "Search layers or properties"
+"p2.coverageLegend": "Blue marks recent previews. Green estimates cached frames from the memory budget."
