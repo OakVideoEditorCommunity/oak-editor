@@ -60,6 +60,6 @@ umask 022
 mkdir -m 755 "$work/staging"
 ditto "$app" "$work/staging/Oak Video Editor.app"
 ln -s /Applications "$work/staging/Applications"
-hdiutil create -volname "Oak Video Editor" -srcfolder "$work/staging" -format UDZO "$dmg"
+hdiutil create -size "$(( $(du -sk "$work/staging" | cut -f1) / 1024 + 192 ))m" -volname "Oak Video Editor" -srcfolder "$work/staging" -format UDZO "$dmg"
 "${sign[@]}" "$dmg"
 codesign --verify --verbose "$dmg"
