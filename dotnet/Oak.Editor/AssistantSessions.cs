@@ -126,11 +126,21 @@ internal sealed partial class Workspace
             DockPanel.SetDock(note, Dock.Top);
             dialog.LayoutRoot.Children.Insert(0, note);
             dialog.Scroller.Content = list;
+            var deleted = new HashSet<string>();
             void Populate()
             {
                 list.Children.Clear();
                 foreach (var thread in store.List())
                 {
+                    if (deleted.Contains(thread.Id))
+                    {
+                        list.Children.Add(ActionButton(Local("撤销删除（关闭后生效）", "Undo deletion before closing") + " · " + thread.Title, () =>
+                        {
+                            deleted.Remove(thread.Id);
+                            Populate();
+                        }));
+                        continue;
+                    }
                     var open = ActionButton(thread.Title, () =>
                     {
                         dialog.Close();
@@ -158,14 +168,8 @@ internal sealed partial class Workspace
                     remove.Click += (_, _) =>
                     {
                         if (!armed) { armed = true; remove.Content = Labels.Translate("ui.AssistantSessions.confirm", "Confirm"); return; }
-                        try
-                        {
-                            store.Delete(thread.Id);
-                            if (activeChat?.Id == thread.Id) ClearAssistantChat();
-                            Populate();
-                        }
-                        catch (IOException) { note.Text = Labels.Translate("ui.AssistantSessions.delete_failed", "Delete failed"); }
-                        catch (UnauthorizedAccessException) { note.Text = Labels.Translate("ui.AssistantSessions.permission_denied", "Permission denied"); }
+                        deleted.Add(thread.Id);
+                        Populate();
                     };
                     DockPanel.SetDock(remove, Dock.Right);
                     list.Children.Add(new DockPanel { Children = { remove, rename, open } });
@@ -174,6 +178,11 @@ internal sealed partial class Workspace
             }
             Populate();
             await dialog.ShowDialog(this);
+            foreach (string id in deleted)
+            {
+                store.Delete(id);
+                if (scope == ChatScope() && activeChat?.Id == id) ClearAssistantChat();
+            }
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {

@@ -294,6 +294,11 @@ internal sealed partial class Workspace
         if (snapshot != null)
             AddNames(Local("合成", "Compositions"),binScenes.Where(s=>scenes!.Contains(s.Key)).Select(s=>s.Name).ToArray());
         var confirm = new Button { Content = confirmLabel };
+        if (snapshot != null && document.CompositionsInUse(scenes!))
+        {
+            confirm.IsEnabled = false;
+            body.Children.Add(Paragraph(Local("合成仍被引用，请先在合成菜单中查找引用。", "Composition still in use. Check Find uses in its menu.")));
+        }
         cancel.Click += (_, _) => dialog.Close();
         confirm.Click += (_, _) =>
         {

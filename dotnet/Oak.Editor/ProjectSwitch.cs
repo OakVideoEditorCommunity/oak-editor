@@ -57,7 +57,7 @@ internal sealed partial class Workspace
     {
         if (switching || picking || document == null || windowClosed ||
             Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
-        if (exports.Count != 0) { status.Text = Labels.ExportBusy; return; }
+        if (exports.Count != 0) { ShowExportQueue(); status.Text = Labels.ExportBusy; return; }
         if (proxyCancel != null) { status.Text = Labels.CancelProxy; return; }
         var path = revert ? RevertPath : null;
         if (revert && path == null) return;
@@ -93,10 +93,15 @@ internal sealed partial class Workspace
             if (picking || exports.Count != 0 || proxyCancel != null) return;
             transport.Stop();
             sequenceViewer.EndOverlay();
-            if (EditorSession.OpenFxEnabled && document.PreviewPending)
+            if (effectsView?.Model.Playing == true) effectsView.Model.Playing = false;
+            if (EditorSession.OpenFxEnabled && document.PreviewPending || effectsView?.PreviewPending == true || scenePreview?.PreviewPending == true)
             {
-                status.Text = Labels.Translate("ui.ProjectSwitch.wait_for_preview_to_finish_and", "Wait for preview to finish and retry");
-                return;
+                status.Text = Local("正在等待预览结束…", "Waiting for preview to finish…");
+                await DrainPreview();
+                if (windowClosed || picking || exports.Count != 0 || proxyCancel != null) return;
+                EnsureApplied();
+                if (HasWriterLease) { if (!await FinishLibraryEdits()) return; }
+                else SaveLocal();
             }
             pending = path == null ? null : EditorSession.RestoreOve(opened = File.ReadAllBytes(path));
             picking = true;

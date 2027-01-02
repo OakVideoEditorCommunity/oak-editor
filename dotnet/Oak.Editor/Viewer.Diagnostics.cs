@@ -20,6 +20,7 @@ internal sealed partial class Viewer
     private readonly ulong[] decodeStart = new ulong[6], decoded = new ulong[6];
     private long audioStart, audioLost;
     private double nextDiagnosticSample;
+    private readonly Queue<double> recentFps = new();
     private ViewerFpsReading? measured;
     private string adapter = "";
     private (ulong Id, bool Enabled, int Total, int Ready, int Active, int Missing) proxyReport;
@@ -74,6 +75,7 @@ internal sealed partial class Viewer
         pressure.Reset();
         diagnosticHint.IsVisible = false;
         measured = null;
+        recentFps.Clear();
         audioLost = 0;
         nextDiagnosticSample = 0;
         Array.Clear(decoded);
@@ -113,6 +115,11 @@ internal sealed partial class Viewer
         if (now < nextDiagnosticSample) return;
         nextDiagnosticSample = now + .5;
         measured = reading;
+        if (reading is {} sample)
+        {
+            recentFps.Enqueue(sample.FramesPerSecond);
+            if (recentFps.Count > 20) recentFps.Dequeue();
+        }
         pressure.Observe(now, TargetFps, reading);
         diagnosticHint.IsVisible = pressure.Slow && (divisor < 4 || ProxyAdviceAvailable);
         if (diagnostics == null) return;
@@ -155,6 +162,11 @@ internal sealed partial class Viewer
             $"{DiagnosticLabel("proxy", "Proxies enabled / video sources")}   {proxies}",
             $"{DiagnosticLabel("decode", "FFmpeg · process frames this run")}   {decode}",
             $"{DiagnosticLabel("audio", "Audio underrun")}   {audio}");
+        if (recentFps.Count > 1)
+        {
+            var trend = string.Concat(recentFps.Select(f => "▁▂▃▄▅▆▇█"[(int)Math.Clamp(Math.Round(7*f/Math.Max(1,TargetFps)),0,7)]));
+            panel.Details.Text += $"\nFPS · {recentFps.Count*.5:0.#} s   {trend}   {recentFps.Min():0.#} – {recentFps.Max():0.#}";
+        }
         var advice = new List<string>();
         if (pressure.Slow)
         {

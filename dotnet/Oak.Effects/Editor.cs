@@ -22,6 +22,13 @@ public record LayerRow(int Index, string Name, string Kind, IBrush Color, IBrush
 public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs, JsonObject Vectors, IReadOnlyDictionary<string,string> Colors)
 {
     internal List<RampStops.Stop>? Stops { get; init; }
+    internal Action<bool>? ExpansionChanged { get; init; }
+    bool expanded = true;
+    public bool Expanded
+    {
+        get => expanded;
+        set { expanded = value; ExpansionChanged?.Invoke(value); }
+    }
     internal int RampMode { get; init; }
 }
 public sealed class EffectInput(int effect, string key, string value, bool transform = false) : INotifyPropertyChanged
@@ -205,7 +212,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     public Geometry PlayIcon => Geometry.Parse(Playing ? "M0,0 H4 V14 H0 Z M9,0 H13 V14 H9 Z" : "M2,0 L14,7 L2,14 Z");
     public IReadOnlyList<LayerRow> Rows { get; private set; } = [];
     public IReadOnlyList<EffectRow> Stack { get; private set; } = [];
-    public string LayerCount => Layers.Count.ToString();
+    public string LayerCount => SelectedNodes.Count > 1 ? $"{SelectedNodes.Count} / {Layers.Count}" : Layers.Count.ToString();
     public bool HasLayer => Selected != null;
     public bool Empty => !HasLayer;
     public bool IsVector => Selected?["source"] is JsonObject s && s["vector"] != null;
@@ -349,6 +356,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         TextFields();
         StructureFields();
 
+        Notify(nameof(ShowText), nameof(ShowVector), nameof(ShowSolid));
         Notify(nameof(Empty), nameof(HasLayer), nameof(IsVector), nameof(IsText), nameof(IsSolid), nameof(SolidHex), nameof(IsMedia), nameof(LayerName), nameof(Caption));
 
     }

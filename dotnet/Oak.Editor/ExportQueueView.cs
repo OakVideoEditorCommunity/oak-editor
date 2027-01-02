@@ -182,6 +182,32 @@ internal sealed partial class Workspace
                     Tag = job, Padding = new Thickness(12, 10), HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Content = new StackPanel { Spacing = 6, Children = { name, info, progress } }
                 };
+                if (job.SourceSequence is { } source)
+                {
+                    void QueueCopy(string? target)
+                    {
+                        if (!exportHistory.Contains(job) || !document.Sequences.Any(s => s.Id == source)) return;
+                        _ = StartSequenceExport(source, job.Preset, job.Captions, job.Quality, job.Settings, target, true);
+                    }
+                    var retry = Item(Local("重新排队（当前序列版本）", "Retry with current sequence"), () => QueueCopy(job.Path));
+                    item.ContextMenu = new ContextMenu { Items =
+                    {
+                        Item(Local("复制到队列（当前序列版本）", "Queue copy with current sequence"), () => QueueCopy(null)),
+                        retry
+                    } };
+                    item.ContextMenu.Opening += (_, _) => retry.IsEnabled = job.State is ExportState.Failed or ExportState.Cancelled;
+                }
+                var earlier = Item(Local("上移", "Move up"), () => MoveQueuedJob(job, -1));
+                var later = Item(Local("下移", "Move down"), () => MoveQueuedJob(job, 1));
+                var actions = item.ContextMenu ??= new ContextMenu();
+                actions.Items.Add(earlier);
+                actions.Items.Add(later);
+                actions.Opening += (_, _) =>
+                {
+                    bool Peer(ExportJob j) => j.Parked && j.Scheduled == job.Scheduled;
+                    earlier.IsEnabled = job.Parked && exportHistory.TakeWhile(j => j != job).Any(Peer);
+                    later.IsEnabled = job.Parked && exportHistory.SkipWhile(j => j != job).Skip(1).Any(Peer);
+                };
                 ToolTip.SetTip(item, job.Path);
                 AutomationProperties.SetName(item, job.Path);
                 rows.Add((job, item, info, progress, null));
@@ -206,7 +232,7 @@ internal sealed partial class Workspace
                 AutomationProperties.SetHelpText(row.Item, row.Status.Text);
             }
             summary.Text = Labels.Format("ui.ExportQueueView.0_jobs_1_running_2_queued", "{0} jobs    ·    {1} running    ·    {2} queued", rows.Count, running, waiting);
-            start.IsEnabled = exportHistory.Any(job => job.State == ExportState.Waiting && !job.Gate.Task.IsCompleted);
+            start.IsEnabled = exportHistory.Any(job => job.Parked && !job.Scheduled);
             empty.IsVisible = rows.Count == 0;
             list.IsVisible = rows.Count != 0;
             if (rows.Count != 0)

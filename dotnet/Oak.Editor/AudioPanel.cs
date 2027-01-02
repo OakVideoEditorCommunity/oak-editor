@@ -9,6 +9,9 @@ using Quercus;
 
 internal sealed partial class Workspace
 {
+    private static bool SameKeyTime(Rational a, Rational b) =>
+        (Int128)a.Numerator * b.Denominator == (Int128)b.Numerator * a.Denominator;
+
     private const ulong ClipMixTarget = ulong.MaxValue;
 
     /// <summary>Edit clip-wide gain, pan and fades separately from processor parameters.</summary>
@@ -114,7 +117,7 @@ internal sealed partial class Workspace
                 var slider = new Slider
                 {
                     Width = 120, Minimum = control.Minimum, Maximum = control.Maximum,
-                    Value = effect.Values[control.Id], IsEnabled = effect.Keys.Count == 0
+                    Value = effect.Values[control.Id]
                 };
                 ToolTip.SetTip(slider, range);
                 AutomationProperties.SetName(slider, label);
@@ -126,12 +129,30 @@ internal sealed partial class Workspace
                     control.Validate(value);
                     return value;
                 }
+                bool animated = effect.Keys.Count > 0;
+                if (animated)
+                {
+                    var hint = Local("回车或拖动滑块，在播放头处写入关键帧", "Enter or drag to key at the playhead");
+                    ToolTip.SetTip(box, hint);
+                    ToolTip.SetTip(slider, hint);
+                    label += " ◆";
+                }
                 bool committing = false;
                 // Submit the current control value through the audio edit boundary.
                 void Commit(double value)
                 {
-                    if (committing || audioChain != chain || chain.Locked || effect.Keys.Count > 0 ||
-                        value == effect.Values[control.Id]) return;
+                    if (committing || audioChain != chain || chain.Locked) return;
+                    if (animated)
+                    {
+                        var at = SequenceTime(ActiveSequence, sequenceViewer.Position);
+                        var key = effect.Keys.FirstOrDefault(k => SameKeyTime(k.Time, at));
+                        if (key != null && double.Parse(key.Value, CultureInfo.InvariantCulture) == value) return;
+                        committing = true;
+                        try { ChangeAudio(() => document.AudioKey(chain, index, at, value, key?.Mode ?? CurveMode.Linear)); }
+                        finally { committing = false; }
+                        return;
+                    }
+                    if (value == effect.Values[control.Id]) return;
                     committing = true;
                     try { ChangeAudio(() => document.SetAudioValue(chain, index, control.Id, value)); }
                     finally { committing = false; }
@@ -139,7 +160,7 @@ internal sealed partial class Workspace
                 // Parse typed changes before committing them to the selected processor.
                 void CommitText()
                 {
-                    if (audioChain == chain && !chain.Locked && effect.Keys.Count == 0) Commit(Value());
+                    if (audioChain == chain && !chain.Locked) Commit(Value());
                 }
                 box.KeyDown += (_, e) =>
                 {
@@ -147,7 +168,7 @@ internal sealed partial class Workspace
                     e.Handled = true;
                     Try(CommitText);
                 };
-                box.LostFocus += (_, _) => Try(CommitText);
+                if (!animated) box.LostFocus += (_, _) => Try(CommitText);
                 slider.ValueChanged += (_, _) => box.Text = slider.Value.ToString("R", CultureInfo.InvariantCulture);
                 slider.AddHandler(PointerReleasedEvent, (_, e) =>
                 {
@@ -158,7 +179,7 @@ internal sealed partial class Workspace
                     if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
                         Try(() => Commit(slider.Value));
                 }, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
-                slider.LostFocus += (_, _) => Try(() => Commit(slider.Value));
+                if (!animated) slider.LostFocus += (_, _) => Try(() => Commit(slider.Value));
                 var field = Field(label, Row(box, slider));
                 field.IsEnabled = !chain.Locked;
                 effectStack.Children.Add(field);

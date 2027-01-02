@@ -22,6 +22,12 @@
       </Style>
     </DockPanel.Styles>
     <Menu x:Name="Commands" DockPanel.Dock="Top"/>
+    <Border x:Name="LeaseBanner" DockPanel.Dock="Top" IsVisible="False" Background="#773B1A" Padding="12,5">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="SaveDetached"/>
+        <TextBlock x:Name="LeaseWarning" VerticalAlignment="Center" Foreground="White" TextWrapping="Wrap"/>
+      </DockPanel>
+    </Border>
     <Border DockPanel.Dock="Bottom" Background="{StaticResource StatusBackground}" Padding="10,4" MinHeight="25">
       <TextBlock x:Name="Status" Foreground="{StaticResource StatusForeground}" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </Border>

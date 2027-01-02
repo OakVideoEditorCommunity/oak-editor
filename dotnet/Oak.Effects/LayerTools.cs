@@ -8,7 +8,7 @@ namespace OakEffects;
 public sealed partial class EffectsView
 {
     internal Action<ulong>? EditNodeNote;
-    int rangeAnchor=-1;
+    ulong? rangeAnchor;
     void SetupLayerTools()
     {
         vm.PropertyChanged+=(_,e)=>
@@ -18,7 +18,7 @@ public sealed partial class EffectsView
         };
         LayerFilter.TextChanged+=(_,_)=>{
             RefreshLayers();
-            rangeAnchor=-1;
+            rangeAnchor=null;
             var visible=LayerList.SelectedItems!.OfType<LayerRow>().ToArray();
             if (visible.Length==0) vm.ClearLayerSelection();
             else SelectRows(visible,visible.FirstOrDefault(r=>r.Index==vm.Selection) ?? visible[0]);
@@ -75,12 +75,14 @@ public sealed partial class EffectsView
         var visible=LayerList.Items.OfType<LayerRow>().ToList();
         int index=visible.IndexOf(row);
         if (context && LayerList.SelectedItems!.Contains(row)) return;
-        if (keys.HasFlag(KeyModifiers.Shift) && rangeAnchor>=0 && rangeAnchor<visible.Count)
+        if (index<0 || row.Index>=vm.Layers.Count) return;
+        int anchor=visible.FindIndex(r=>r.Index<vm.Layers.Count && Editor.NodeId(vm.RowLayer(r.Index))==rangeAnchor);
+        if (keys.HasFlag(KeyModifiers.Shift) && anchor>=0)
         {
-            SelectRows(visible.GetRange(Math.Min(index,rangeAnchor),Math.Abs(index-rangeAnchor)+1),row);
+            SelectRows(visible.GetRange(Math.Min(index,anchor),Math.Abs(index-anchor)+1),row);
             return;
         }
-        rangeAnchor=index;
+        rangeAnchor=Editor.NodeId(vm.RowLayer(row.Index));
         var group=keys.HasFlag(Cmd) ? LayerList.SelectedItems!.OfType<LayerRow>().ToList() : [];
         if (!group.Remove(row)) group.Add(row);
         if (group.Count==0) vm.ClearLayerSelection();
@@ -114,7 +116,7 @@ public sealed partial class Editor
             }
         });
     }
-    internal void RefreshSelection()=>Notify(nameof(Selection));
+    internal void RefreshSelection()=>Notify(nameof(Selection),nameof(LayerCount));
 }
 
 public sealed partial class Timeline

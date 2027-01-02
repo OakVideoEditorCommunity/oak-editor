@@ -237,7 +237,10 @@ internal sealed partial class Workspace
         {
             if (updating || format.SelectedIndex < 0) return;
             updating = true;
-            Defaults();
+            var container = Container();
+            if (!container.AudioOnly && !container.VideoOptions.Any(v=>v.Video == (string?)videoCodec.SelectedItem))
+                videoCodec.SelectedItem = container.VideoOptions[0].Video;
+            if (!container.AudioOptions.Contains(AudioChoice())) audioCodec.SelectedItem = container.AudioOptions[0].ToString();
             updating = false;
             Customize();
         };

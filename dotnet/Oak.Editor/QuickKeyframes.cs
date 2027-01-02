@@ -37,8 +37,7 @@ internal sealed partial class Workspace
             }
             Remember();
             // Replacing a key keeps its interpolation and the SDK preserves its handles.
-            var previous = keys.FirstOrDefault(k => (Int128)k.Time.Numerator * time.Denominator ==
-                (Int128)time.Numerator * k.Time.Denominator);
+            var previous = keys.FirstOrDefault(k => SameKeyTime(k.Time, time));
             set(time, previous?.Mode ?? CurveMode.Linear);
         }
         quickTargets.Add(new(field, Write, locked));

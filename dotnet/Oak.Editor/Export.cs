@@ -94,6 +94,7 @@ internal sealed partial class Workspace
         VideoQuality? quality, ExportSettings settings, Rational duration)
     {
         public string Path { get; } = path;
+        public ulong? SourceSequence { get; init; }
         public string SequenceName { get; } = sequence.Name;
         public string VideoInfo { get; } = $"{sequence.Width} × {sequence.Height} · {(double)sequence.FrameRate.Numerator / sequence.FrameRate.Denominator:0.###} fps";
         public ExportPreset Preset { get; } = preset;
@@ -108,7 +109,9 @@ internal sealed partial class Workspace
         public string? Error { get; set; }
         public ExportState State { get; set; }
         public bool Done => Finished.HasValue;
-        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ExportStartGate Gate { get; } = new();
+        public bool Scheduled { get; set; }
+        public bool Parked => State == ExportState.Waiting && !Gate.Task.IsCompleted;
         public CancellationTokenSource Cancel { get; } = new();
     }
 
@@ -118,8 +121,29 @@ internal sealed partial class Workspace
     private void StartQueue()
     {
         foreach (var job in exportHistory)
-            if (job.State == ExportState.Waiting) job.Gate.TrySetResult();
+            if (job.Parked) job.Scheduled = true;
+        AdvanceQueue();
         UpdateExportQueue();
+    }
+
+    private void AdvanceQueue()
+    {
+        if (exportHistory.Any(j => !j.Done && j.Gate.Task.IsCompleted)) return;
+        exportHistory.FirstOrDefault(j => j.Scheduled && j.Parked)?.Gate.TrySetResult();
+    }
+
+    private void MoveQueuedJob(ExportJob job, int direction)
+    {
+        int i = exportHistory.IndexOf(job);
+        if (i < 0 || !job.Parked) return;
+        for (int j = i + direction; j >= 0 && j < exportHistory.Count; j += direction)
+        {
+            var other = exportHistory[j];
+            if (!other.Parked || other.Scheduled != job.Scheduled) continue;
+            (exportHistory[i], exportHistory[j]) = (other, job);
+            refreshQueueWindow?.Invoke(job);
+            return;
+        }
     }
 
     /// <summary>Request cancellation once and keep the job visible until it stops.</summary>
@@ -149,7 +173,8 @@ internal sealed partial class Workspace
         try
         {
             job = new(path, composition?.Format ?? document.Sequences.Single(s => s.Id == sequence), preset, burnCaptions,
-                quality, settings, composition?.Duration ?? settings.Duration(document.Length(sequence)));
+                quality, settings, composition?.Duration ?? settings.Duration(document.Length(sequence)))
+                { SourceSequence = composition == null ? sequence : null };
         }
         catch (Exception error) { status.Text = $"{name} · {error.Message}"; return; }
 
@@ -216,6 +241,7 @@ internal sealed partial class Workspace
         finally
         {
             job.Finished = DateTime.Now;
+            AdvanceQueue();
             exports.Remove(row);
             if (!windowClosed)
             {

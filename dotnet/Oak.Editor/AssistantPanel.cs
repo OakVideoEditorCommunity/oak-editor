@@ -71,6 +71,7 @@ internal sealed partial class Workspace
     // Sticky bottom: follows streamed growth only while the user has not scrolled away.
     private bool assistantFollow = true;
     private bool assistantScrollPending;
+    private Button stopRun = null!;
     private Button sendQuestion = null!;
     private Button clearChat = null!;
     private Button retryAssistant = null!;
@@ -96,7 +97,7 @@ internal sealed partial class Workspace
     private readonly List<QueuedPrompt> assistantQueuedPrompts = [];
     private string? assistantQueuedPrompt => assistantQueuedPrompts.Count == 0
         ? null : string.Join("\n\n", assistantQueuedPrompts.Select(item => item.Text));
-    private readonly record struct QueuedPrompt(string Text, AssistantGrants Grants, string? Endpoint, long Position, long Selection);
+    private readonly record struct QueuedPrompt(string Text, AssistantGrants Grants, string? Endpoint, long Position, long Selection, StackPanel? Slot = null);
     private readonly record struct QueuedBatch(AssistantGrants Grants, string? Endpoint, long Position, long Selection,
         bool SameEndpoint, bool SameSelection, string[]? Parts);
     private long assistantRunGeneration;
@@ -228,11 +229,8 @@ internal sealed partial class Workspace
 
         question.AddHandler(InputElement.KeyDownEvent, OnAssistantQuestionKeyDown, RoutingStrategies.Tunnel);
         AutomationProperties.SetName(question, Labels.AiPrompt);
-        sendQuestion = ActionButton(Labels.Ask, () =>
-        {
-            if (assistantCancel != null && string.IsNullOrWhiteSpace(question.Text)) StopAssistant();
-            else _ = AskAssistant();
-        });
+        sendQuestion = ActionButton(Labels.Ask, () => _ = AskAssistant());
+        AutomationProperties.SetName(sendQuestion, Labels.Ask);
         sendQuestion.MinWidth = 68;
         sendQuestion.MinHeight = 36;
         sendQuestion.Margin = new Thickness(8, 0, 0, 0);
@@ -247,6 +245,12 @@ internal sealed partial class Workspace
         var header = layout.HeaderRow;
         var composer = layout.Composer;
         composer.Children.Add(sendQuestion);
+        stopRun = ActionButton(Labels.AiStop, StopAssistant);
+        stopRun.IsVisible = false;
+        AutomationProperties.SetName(stopRun, Labels.AiStop);
+        ToolTip.SetTip(stopRun, Labels.Translate("ui.AssistantPanel.stop_the_current_run", "Stop the current run"));
+        Grid.SetColumn(stopRun, 2);
+        composer.Children.Add(stopRun);
         static double RowHeight(Control control) =>
             control.IsVisible ? control.Bounds.Height + control.Margin.Top + control.Margin.Bottom : 0;
         void UpdateContextOptionsMaxHeight()
@@ -534,13 +538,8 @@ internal sealed partial class Workspace
     {
         if (sendQuestion is null) return;
         busy = busy && assistantCancel is { IsCancellationRequested: false };
-        bool stopping = busy && string.IsNullOrWhiteSpace(question.Text);
-        string label = stopping ? Labels.AiStop : Labels.Ask;
-        sendQuestion.Content = label;
-        AutomationProperties.SetName(sendQuestion, label);
-        ToolTip.SetTip(sendQuestion, stopping
-            ? Labels.Translate("ui.AssistantPanel.stop_the_current_run", "Stop the current run")
-            : busy
+        if (stopRun != null) stopRun.IsVisible = busy;
+        ToolTip.SetTip(sendQuestion, busy
                 ? Labels.Translate("ui.AssistantPanel.send_to_queue_enter", "Send to queue (Enter)")
                 : Labels.Translate("ui.AssistantPanel.send_enter", "Send (Enter)"));
         UpdateAssistantStatus();
@@ -568,7 +567,7 @@ internal sealed partial class Workspace
         conversation.Children.Clear();
         assistantFollow = true;
         suggestion.Children.Clear();
-        assistantQueuedPrompts.Clear();
+        ClearQueuedMessages();
         assistantLastPrompt = null;
         assistantFailure = null;
         assistantRunGeneration++;
@@ -611,7 +610,7 @@ internal sealed partial class Workspace
     /// <summary>Invalidate callbacks from a conversation being replaced.</summary>
     private void CancelAssistantForReset()
     {
-        assistantQueuedPrompts.Clear();
+        ClearQueuedMessages();
         assistantCancel?.Cancel();
     }
 
@@ -686,15 +685,18 @@ internal sealed partial class Workspace
             if (string.IsNullOrEmpty(text)) return;
             // Busy ⇒ queue: every line keeps its own bubble and joins the next
             // batch in send order; the flush reuses the bubbles already shown.
+            StackPanel? slot = null;
             if (!alreadyShown)
             {
-                conversation.Children.Add(AssistantBubble(true, AssistantMessageText(text)));
+                slot = new StackPanel();
+                conversation.Children.Add(AssistantBubble(true, slot));
                 question.Text = string.Empty;
                 UpdateAssistantEmptyState();
                 ScrollAssistantToEnd();
             }
             // A later toggle can revoke a queued grant, never add one.
-            assistantQueuedPrompts.Add(new(text, Grants, assistantDisplayedEndpoint, sequenceViewer.Position, selectionRevision));
+            assistantQueuedPrompts.Add(new(text, Grants, assistantDisplayedEndpoint, sequenceViewer.Position, selectionRevision, slot));
+            RefreshQueuedMessages();
             UpdateAssistantStatus();
             UpdateAssistantActions();
             return;
@@ -703,14 +705,81 @@ internal sealed partial class Workspace
         _ = RunAssistantQueueAsync(text, null, alreadyShown);
     }
 
+    private void ClearQueuedMessages()
+    {
+        foreach (var item in assistantQueuedPrompts)
+            if (item.Slot is { } slot)
+            {
+                slot.Children.Clear();
+                slot.Children.Add(AssistantMessageText(item.Text));
+            }
+        assistantQueuedPrompts.Clear();
+    }
+
+    private bool editingQueue;
+
+    private void EditQueuedMessage(QueuedPrompt item)
+    {
+        if (editingQueue || !assistantQueuedPrompts.Contains(item)) return;
+        editingQueue = true;
+        void Resume()
+        {
+            editingQueue = false;
+            ResumeAssistantQueue();
+        }
+        try
+        {
+            AskValue(Labels.AiQueued, item.Text, value =>
+            {
+                int i = assistantQueuedPrompts.IndexOf(item);
+                if (i < 0) return;
+                assistantQueuedPrompts[i] = item with { Text = value, Grants = item.Grants & Grants };
+                RefreshQueuedMessages();
+            }, Resume);
+        }
+        catch { Resume(); throw; }
+    }
+
+    private void RefreshQueuedMessages()
+    {
+        foreach (var item in assistantQueuedPrompts)
+        {
+            if (item.Slot is not { } slot) continue;
+            void Move(int delta)
+            {
+                int i = assistantQueuedPrompts.IndexOf(item), j = i + delta;
+                if (i < 0 || j < 0 || j >= assistantQueuedPrompts.Count ||
+                    assistantQueuedPrompts[j].Slot is not { } other) return;
+                assistantQueuedPrompts[i] = assistantQueuedPrompts[j] with { Slot = slot };
+                assistantQueuedPrompts[j] = item with { Slot = other };
+                RefreshQueuedMessages();
+            }
+            slot.Children.Clear();
+            slot.Children.Add(AssistantMessageText(item.Text));
+            slot.Children.Add(new WrapPanel { Children =
+            {
+                ActionButton("↑", () => Move(-1)), ActionButton("↓", () => Move(1)),
+                ActionButton(Local("编辑","Edit"), () => EditQueuedMessage(item)),
+                ActionButton(Local("取消排队","Remove from queue"), () =>
+                {
+                    if (!assistantQueuedPrompts.Remove(item)) return;
+                    slot.Children.Clear();
+                    slot.Children.Add(AssistantMessageText(Local("已取消","Cancelled")));
+                    UpdateAssistantStatus();
+                    UpdateAssistantActions();
+                })
+            } });
+        }
+    }
+
     /// <summary>Resume pending input once the previous operation yields the composer.</summary>
     private void ResumeAssistantQueue()
     {
-        if (windowClosed || assistantCancel != null || suggestion.Children.Count != 0 ||
+        if (windowClosed || editingQueue || assistantCancel != null || suggestion.Children.Count != 0 ||
             assistantQueuedPrompts.Count == 0) return;
         // Snapshot the queue: lines arriving while this batch runs wait for the next one.
         var batch = assistantQueuedPrompts.ToArray();
-        assistantQueuedPrompts.Clear();
+        ClearQueuedMessages();
         var grants = batch[0].Grants;
         bool sameEndpoint = true, sameSelection = true;
         foreach (var item in batch.Skip(1))

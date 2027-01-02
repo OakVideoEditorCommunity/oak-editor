@@ -77,13 +77,13 @@ internal sealed partial class Workspace
         var dialog = new Oak.Views.RemoveMediaView { DataContext = new Oak.Views.DialogHeading(title) };
         var body = dialog.Groups.Children;
         var snapshot = document.EffectsSnapshot;
-        var used = keys.Where(document.UsesScene).ToHashSet();
+        var used = keys.ToDictionary(k=>k,k=>document.CompositionUses(k).Select(u=>u.Name).ToArray());
         var names = binScenes.Where(s => keys.Contains(s.Key))
-            .Select(s => used.Contains(s.Key) ? s.Name + Local("（时间线正在使用）", " (used on timeline)") : s.Name);
+            .Select(s => used[s.Key].Length > 0 ? s.Name + " ← " + string.Join(", ",used[s.Key]) : s.Name);
         body.Add(new TextBlock { Text = string.Join("\n", names), TextWrapping = TextWrapping.Wrap });
         var cancel = new Button { Content = Local("取消", "Cancel"), IsCancel = true, IsDefault = true };
         cancel.Click += (_,_) => dialog.Close();
-        var remove = new Button { Content = title, IsEnabled = used.Count == 0 };
+        var remove = new Button { Content = title, IsEnabled = !document.CompositionsInUse(keys) };
         remove.Click += (_,_) => Try(() =>
         {
             if (snapshot != document.EffectsSnapshot) throw new InvalidOperationException(Local("合成已变更，请重新选择", "Composition changed. Select again."));
@@ -133,6 +133,9 @@ internal sealed partial class Workspace
         bins.SelectionChanged += (_, _) => { if (!loadingBins) Try(DrawBrowser); };
         mediaScroll.ScrollChanged += (_, _) => RefreshPosters();
         panel.Tools.Children.Insert(2, BuildBinNavigation());
+        var jobs = new Button { Content = Local("代理队列", "Proxy queue") };
+        jobs.Click += (_, _) => ShowProxyJobs(jobs);
+        panel.BottomActions.Children.Add(jobs);
         panel.BottomActions.Children.Add(cancelQueue);
         cancelQueue.Click += (_, _) => proxyCancel?.Cancel();
         mediaScroll.ContextMenu = new ContextMenu { Items = {

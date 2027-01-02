@@ -143,6 +143,14 @@ public sealed partial class ProjectDocument
         Change(() => session.SetEffectsSnapshot(snapshot));
     }
 
+    public bool CompositionsInUse(string[] keys)
+    {
+        if (keys.Length == 0) return false;
+        return keys.Any(UsesScene) || ReadEffects(EffectsSnapshot)["Scenes"]!.AsArray().Any(s =>
+            !keys.Contains(s!["Id"]!.ToString()) && s["Document"]?["root"] is {} root &&
+            CompositionReferences.Links(root).Any(l=>keys.Contains(l["comp_ref"]!.ToString())));
+    }
+
     private string WithoutCompositions(string[] keys)
     {
         var expected = EffectsSnapshot;
@@ -151,8 +159,7 @@ public sealed partial class ProjectDocument
         var active = scenes[data["Selected"]!.GetValue<int>()]!;
         var targets = keys.Distinct().Select(key =>
             scenes.Single(s => s!["Id"]?.ToString() == key)!).ToArray();
-        if (keys.Any(UsesScene) || scenes.Except(targets).Any(s =>
-            s!["Document"]?["root"] is {} root && CompositionReferences.Links(root).Any(l=>keys.Contains(l["comp_ref"]!.ToString())))) throw new InvalidOperationException("Composition in use");
+        if (CompositionsInUse(keys)) throw new InvalidOperationException("Composition in use");
         foreach (var target in targets) scenes.Remove(target);
         if (scenes.Count == 0)
         {

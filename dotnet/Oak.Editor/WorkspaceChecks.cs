@@ -1925,7 +1925,12 @@ internal sealed partial class Workspace
             for (int i = 0; switching && i < 100; i++) await Task.Delay(20);
             if (switching) throw new Exception("Revert did not finish");
         }
-        SaveLocal(periodic:true, forceFixture:true);
+        // Periodic snapshots yield while a preview owns the render lock.
+        for (int attempt = 0; document.Dirty && attempt < 100; attempt++)
+        {
+            SaveLocal(periodic:true, forceFixture:true);
+            if (document.Dirty) await Task.Delay(20);
+        }
         if (document.Dirty) throw new Exception("Local autosave failed");
         await Revert(false);
         if (windowClosed || title.Text != saved) throw new Exception("Cancelled revert changed project");
@@ -2357,8 +2362,17 @@ internal sealed partial class Workspace
             ToolTip.GetTip(b) as string == Labels.SetKey &&
             !b.GetVisualAncestors().Contains(effectStack.Children[0])));
         UpdateLayout();
-        if (audioChain!.Effects.Single().Keys.Single().Value != "0.5" || GainSlider().IsEnabled)
+        if (audioChain!.Effects.Single().Keys.Single().Value != "0.5" || !GainSlider().IsEnabled)
             throw new Exception("Audio automation unavailable");
+        var automated = GainSlider();
+        var atKey = SequenceTime(ActiveSequence, sequenceViewer.Position);
+        automated.Value = .75;
+        ReleaseAudioSlider(automated);
+        UpdateLayout();
+        if (!audioChain!.Effects.Single().Keys.Any(k => SameKeyTime(k.Time, atKey) && k.Value == "0.75"))
+            throw new Exception("Audio slider missed playhead");
+        Click(undo);
+        UpdateLayout();
         Click(effectStack.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "0   0.5"));
         if (((TextBox)parameterTargets[0]).Text != "0.5") throw new Exception("Audio key selection");
         DoubleClickEffectItem(effectLibrary.Children.OfType<Button>().Single(b => Equals(b.Tag, "org.olivevideoeditor.Olive.pan")));
@@ -4915,42 +4929,42 @@ internal sealed partial class Workspace
         if (fixture.Count != 3 || assistantCancel == null) throw new Exception("Missing request");
         if (!assistantStrip.IsVisible || assistantStrip.Text != Labels.AiBusy)
             throw new Exception($"Missing busy strip {assistantStrip.Text}");
-        if (sendQuestion.Content as string != Labels.AiStop ||
-            AutomationProperties.GetName(sendQuestion) != Labels.AiStop)
+        if (!stopRun.IsVisible ||
+            AutomationProperties.GetName(stopRun) != Labels.AiStop)
             throw new Exception($"Busy empty button {sendQuestion.Content}");
         SendKey(question, Key.Enter, KeyModifiers.None);
         if (assistantCancel == null || fixture.Count != 3)
             throw new Exception("Empty Enter stopped the busy run");
         question.Text = "draft";
-        if (sendQuestion.Content as string != Labels.Ask ||
+        if (!stopRun.IsVisible || sendQuestion.Content as string != Labels.Ask ||
             AutomationProperties.GetName(sendQuestion) != Labels.Ask)
             throw new Exception($"Draft button {sendQuestion.Content}");
         question.Text = "";
-        if (sendQuestion.Content as string != Labels.AiStop)
+        if (!stopRun.IsVisible)
             throw new Exception($"Cleared draft button {sendQuestion.Content}");
         question.Text = "draft";
         Click();
         if (question.Text != "" ||
             assistantStrip.Text != Labels.AiQueued || conversation.Children.Count != 5 ||
-            sendQuestion.Content as string != Labels.AiStop)
+            !stopRun.IsVisible)
             throw new Exception($"Queue assistant {assistantStrip.Text} {conversation.Children.Count}");
         question.Text = "second-part";
-        if (sendQuestion.Content as string != Labels.Ask)
+        if (!stopRun.IsVisible || sendQuestion.Content as string != Labels.Ask)
             throw new Exception($"Second draft button {sendQuestion.Content}");
         Click();
         if (question.Text != "" ||
             assistantStrip.Text != Labels.AiQueued || conversation.Children.Count != 6 ||
-            sendQuestion.Content as string != Labels.AiStop)
+            !stopRun.IsVisible)
             throw new Exception($"Queue second message {assistantStrip.Text} {conversation.Children.Count}");
-        sendQuestion.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        stopRun.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         for (int i = 0; i < 100 && fixture.Count < 4; i++) await Task.Delay(25);
         if (!fixture.SentMessages.Contains(@"draft\n\nsecond-part") ||
             fixture.SentMessages.Split("second-part").Length != 2 || fixture.SentMessages.Split("draft").Length != 2)
             throw new Exception("Queued lines did not reach the model exactly once in order");
         if (fixture.Count != 4 || assistantCancel == null || conversation.Children.Count != 7 ||
-            assistantStrip.Text != Labels.AiBusy || sendQuestion.Content as string != Labels.AiStop)
+            assistantStrip.Text != Labels.AiBusy || !stopRun.IsVisible)
             throw new Exception($"Queued run did not start after stop {fixture.Count} {conversation.Children.Count} {assistantStrip.Text}");
-        sendQuestion.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        stopRun.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         for (int i = 0; i < 100 && assistantCancel != null; i++) await Task.Delay(25);
         if (assistantCancel != null || answer.Text != Labels.AiStopped || !question.IsEnabled ||
             sendQuestion.Content as string != Labels.Ask || assistantStrip.IsVisible)
@@ -5756,6 +5770,11 @@ internal sealed partial class Workspace
             format = Tagged<ComboBox>(dialog, "export-format");
             captions = Tagged<CheckBox>(dialog, "export-captions");
             format.SelectedIndex = 1;
+            if (Tagged<ComboBox>(dialog, "export-video-codec").SelectedItem as string != "H.264" ||
+                Tagged<ComboBox>(dialog, "export-audio-codec").SelectedItem as string != "AAC")
+                throw new Exception("MOV lost compatible MP4 codecs");
+            Tagged<ComboBox>(dialog, "export-video-codec").SelectedItem = "ProRes 422";
+            Tagged<ComboBox>(dialog, "export-audio-codec").SelectedItem = "PCM";
             dialog.UpdateLayout();
             if (!captions.IsEnabled || captions.IsChecked != true ||
                 Tagged<TextBox>(dialog, "export-quality-value").IsEffectivelyVisible)

@@ -321,7 +321,7 @@
                   <TextBox Text="{Binding LayerName,Mode=TwoWay}" PlaceholderText="{DynamicResource effects.layer_name}"/>
                   <Button Grid.Column="1" Content="{DynamicResource effects.rename}" Click="ApplyText"/>
                 </Grid>
-                <Grid IsVisible="{Binding IsSolid}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <Grid IsVisible="{Binding ShowSolid}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
                   <TextBlock Classes="quiet" Text="{DynamicResource effects.color_rgba}" VerticalAlignment="Center"/>
                   <ContentControl Grid.Column="1" x:Name="SolidPicker"/>
                   <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding SolidHex}"/>
@@ -332,6 +332,7 @@
                   <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Parents}" SelectedIndex="{Binding ParentChoice,Mode=TwoWay}"/>
                   <Button Grid.Column="2" Content="{DynamicResource effects.apply}" Tag="parent" Click="Structure"/>
                 </Grid>
+                <StackPanel IsVisible="{Binding ShowMasks}" Spacing="7">
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
                   <Button x:Name="RectMask" Tag="rect" Click="Structure" HorizontalAlignment="Stretch">
                     <StackPanel Orientation="Horizontal" Spacing="7">
@@ -372,7 +373,8 @@
                     <CheckBox Grid.Column="1" Content="{DynamicResource effects.invert}" IsChecked="{Binding Inverted,Mode=TwoWay}"/>
                   </Grid>
                 </StackPanel>
-                <StackPanel Spacing="6" IsVisible="{Binding IsText}">
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding ShowText}">
                   <TextBlock Classes="section" Text="{DynamicResource effects.text_label}"/>
                   <TextBox x:Name="TextContent" Text="{Binding Caption,Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="105"/>
                   <TextBlock Classes="quiet" Text="{DynamicResource effects.font_family}"/>
@@ -487,7 +489,7 @@
               <ItemsControl x:Name="EffectStack" ItemsSource="{Binding VisibleStack}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:EffectRow">
-                    <Expander HorizontalAlignment="Stretch" Header="{Binding Name}" IsExpanded="True">
+                    <Expander HorizontalAlignment="Stretch" Header="{Binding Name}" IsExpanded="{Binding Expanded,Mode=TwoWay}">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
                       <Button Grid.Column="1" Content="↑" Click="EffectUp" Tag="{Binding}"/>
                       <Button Grid.Column="2" Content="↓" Click="EffectDown" Tag="{Binding}"/>
@@ -496,7 +498,8 @@
                       <StackPanel Grid.Row="1" Grid.ColumnSpan="4">
                         <WrapPanel>
                           <Button Content="{DynamicResource p2.saveOne}" Tag="{Binding}" Click="SavePreset"/>
-                          <Button Content="{DynamicResource p2.resetOne}" Tag="{Binding}" Click="ResetEffect"/>
+                          <Button Content="{DynamicResource p2.resetBase}" Tag="{Binding}" Click="ResetEffect"/>
+                          <Button Content="{DynamicResource p2.clearFxKeys}" Tag="{Binding}" Click="ClearEffectKeys"/>
                         </WrapPanel>
                         <StackPanel DataContextChanged="ColorInputsChanged"/>
                       </StackPanel>
@@ -526,7 +529,7 @@
               </ItemsControl>
               <Button Content="{DynamicResource effects.layer_properties_label}" Click="Properties" HorizontalAlignment="Stretch" ToolTip.Tip="{DynamicResource effects.timing_parent_matte_audio_paths_animation_and_expressions}"/>
 
-              <Button Content="{DynamicResource effects.edit_b_zier_vertices}" Click="Vertices" IsVisible="{Binding IsVector}" HorizontalAlignment="Stretch"/>
+              <Button Content="{DynamicResource effects.edit_b_zier_vertices}" Click="Vertices" IsVisible="{Binding ShowVector}" HorizontalAlignment="Stretch"/>
               <Button x:Name="DeveloperJson" IsVisible="False" Content="{DynamicResource effects.edit_layer_json}" Click="EditLayer" HorizontalAlignment="Stretch"/>
               <Button Classes="flat" Content="{DynamicResource effects.delete_layer}" Click="Delete" HorizontalAlignment="Stretch"/>
             </StackPanel>

@@ -404,6 +404,9 @@ internal sealed partial class Workspace : Oak.Views.Shell
     public Workspace()
     {
         status = Status;
+        LeaseWarning.Text = Local("工程库写入已中断。后续编辑仅保存在本机，请另存副本。", "Library writes stopped. Further edits stay local. Save a separate copy.");
+        SaveDetached.Content = Local("另存副本…", "Save a copy…");
+        SaveDetached.Click += (_,_) => Pick(Operation.Save);
         menu = Commands;
         shellBody = Body;
         compositor = Compositor;
@@ -463,7 +466,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         Closing += (_, e) =>
         {
             EndEyedropper(false);
-            if (exports.Count > 0) { status.Text = Labels.ExportBusy; e.Cancel = true; return; }
+            if (exports.Count > 0) { e.Cancel = true; ShowExportQueue(); status.Text = Labels.ExportBusy; return; }
             if (HasWriterLease && proxyCancel != null) { status.Text = Labels.CancelProxy; e.Cancel = true; return; }
             if (extensionToken != null) EndExtensionEdit(false);
             if (picking) { copying?.Cancel(); e.Cancel = true; return; }
@@ -1371,7 +1374,11 @@ internal sealed partial class Workspace : Oak.Views.Shell
                     status.Text = $"{Labels.Saved}   {path}";
                     break;
                 }
-                else document.SaveCopy(path, replacement);
+                else
+                {
+                    document.SaveCopy(path, replacement);
+                    if (LeaseBanner.IsVisible) { LeaseBanner.IsVisible = false; Title = Path.GetFileName(path) + " — " + Labels.WindowTitle; }
+                }
                 revertItem.IsEnabled = true;
                 RememberProject(path);
                 status.Text = document.RetainedBackup is { } backup
@@ -1402,7 +1409,10 @@ internal sealed partial class Workspace : Oak.Views.Shell
         base.OnKeyDown(e);
         if (Delivery.IsVisible && !picking && copying == null)
         {
-            if (!e.Handled && e.Key == Key.Escape) { SelectPage("edit"); e.Handled = true; }
+            if (e.Handled) return;
+            if (e.Key == Key.Escape && !TextOrPickerHasFocus(e)) { SelectPage("edit"); e.Handled = true; }
+            else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.S or Key.N or Key.O or Key.Q or Key.OemComma)
+                HandleShortcut(this,e);
             return;
         }
         if (!compositor.IsVisible) HandleShortcut(this, e);
@@ -1474,8 +1484,15 @@ internal sealed partial class Workspace : Oak.Views.Shell
         if (e.Key is Key.X or Key.C or Key.V or Key.I or Key.O or Key.M or Key.Z or Key.Y or Key.K or Key.A or Key.E or Key.L && (e.Source is TextBox || FocusManager?.GetFocusedElement() is TextBox))
             return;
         if (BrowserDelete(e)) { e.Handled = true; return; }
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None && !TextOrPickerHasFocus(e) &&
+            (sourceViewer.IsKeyboardFocusWithin || sequenceViewer.IsKeyboardFocusWithin))
+        {
+            (sourceViewer.IsKeyboardFocusWithin ? sourceViewer : sequenceViewer).TransportKey(Key.Space);
+            e.Handled = true;
+            return;
+        }
         if (e.Source is not TextBox && FocusManager?.GetFocusedElement() is not TextBox &&
-            TimelineKey(e.Key, e.KeyModifiers))
+            TimelineKeyboardContext(sender) && TimelineKey(e.Key, e.KeyModifiers))
         {
             e.Handled = true;
             return;

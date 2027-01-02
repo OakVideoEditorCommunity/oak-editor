@@ -78,7 +78,7 @@ internal sealed partial class Workspace
     private Sequence ActiveSequence => selected ?? throw new InvalidOperationException(Labels.Select);
 
     /// <summary>Collect a single value for an edit command.</summary>
-    private void AskValue(string caption, string initial, Action<string> submit)
+    private void AskValue(string caption, string initial, Action<string> submit, Action? closed = null)
     {
         var input = new TextBox { Text = initial };
         var apply = new Button { Content = Labels.Apply, IsDefault = true };
@@ -101,6 +101,7 @@ internal sealed partial class Workspace
             catch (Exception ex) { error.Text = ex.Message; }
         };
         dialog.Opened += (_, _) => { input.Focus(); input.SelectAll(); };
+        if (closed != null) dialog.Closed += (_, _) => closed();
         _ = dialog.ShowDialog(this);
     }
 

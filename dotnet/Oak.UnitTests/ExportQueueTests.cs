@@ -3,6 +3,22 @@ using Xunit;
 
 public sealed class ExportQueueTests
 {
+    [Fact]
+    public async Task OwnerCanReleaseFrozenJobsInReverseOrder()
+    {
+        var queue = new ExportQueue();
+        var a = new ExportStartGate();
+        var b = new ExportStartGate();
+        var order = new List<int>();
+        var first = queue.Enqueue("first", () => () => order.Add(1), a.Task);
+        var second = queue.Enqueue("second", () => () => order.Add(2), b.Task);
+        b.TrySetResult();
+        try { await second.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { a.TrySetResult(); }
+        await first;
+        Assert.Equal(new[] { 2, 1 }, order);
+    }
+
     /// <summary>Preserve submission order and snapshot isolation across failures.</summary>
     [Fact]
     public async Task FreezesImmediatelyAndRunsInOrderDespiteFailureAndCancellation()

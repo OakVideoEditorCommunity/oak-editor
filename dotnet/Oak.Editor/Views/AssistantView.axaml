@@ -45,7 +45,7 @@
       </StackPanel>
     </ScrollViewer>
   </StackPanel>
-  <Grid Grid.Row="6" x:Name="Composer" ColumnDefinitions="*,Auto" Margin="12,8,12,12">
+  <Grid Grid.Row="6" x:Name="Composer" ColumnDefinitions="*,Auto,Auto" Margin="12,8,12,12">
     <Border Background="{Binding ComposerBrush}" BorderBrush="{Binding BorderBrush}" BorderThickness="1" CornerRadius="8">
       <TextBox x:Name="PromptBox" PlaceholderText="{Binding Prompt}" Text="{Binding Question,Mode=TwoWay}"
                AcceptsReturn="True" MaxLength="8192" TextWrapping="Wrap" MinHeight="64" MaxHeight="144"

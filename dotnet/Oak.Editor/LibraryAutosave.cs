@@ -31,6 +31,7 @@ internal sealed partial class Workspace
             if (pendingCommit is { IsCompleted: false } commit) await commit;
             if (writerSession != session || windowClosed) return;
             DetachLibrary();
+            LeaseBanner.IsVisible = true;
             Title = Labels.WindowTitle + Labels.Translate("ui.LibraryAutosave.autosave_stopped_save_a_copy", " · Autosave stopped, save a copy");
             status.Text = Labels.Translate("manager.lease.lost",
                 Local("写锁已失效，请另存副本。", "Writer lease lost. Save a copy.")) + " " + error.Message;
@@ -215,6 +216,7 @@ internal sealed partial class Workspace
             // An IPC failure may have occurred after commit. Keep local edits
             // and never switch to a fresh revision behind the user's back.
             DetachLibrary();
+            LeaseBanner.IsVisible = true;
             Title = Labels.WindowTitle + Labels.Translate("ui.LibraryAutosave.autosave_stopped_save_a_copy", " · Autosave stopped, save a copy");
             status.Text = Labels.Translate("ui.LibraryAutosave.library_autosave_stopped_save_a_copy", "Library autosave stopped. Save a copy. ") + error.Message;
             return false;

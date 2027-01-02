@@ -700,3 +700,5 @@
 "p2.resetVisible": "Reset visible values at current frame"
 "p2.complete": "Complete with Tab"
 "p2.link": "Pick property reference"
+"p2.resetBase": "Reset base values"
+"p2.clearFxKeys": "Clear effect keyframes"

@@ -12,6 +12,14 @@ internal sealed partial class Workspace
         await AskAssistant();
         if (fixture.Count != before || assistantQueuedPrompt != "follow-up" || suggestion.Children.Count != 3)
             throw new Exception("Queued prompt bypassed edit confirmation");
+        question.Text = "remove this";
+        await AskAssistant();
+        Button QueueButton(int index, int action) =>
+            (Button)((WrapPanel)assistantQueuedPrompts[index].Slot!.Children[1]).Children[action];
+        QueueButton(1, 0).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (assistantQueuedPrompts[0].Text != "remove this") throw new Exception("Queue reorder failed");
+        QueueButton(0, 3).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (assistantQueuedPrompt != "follow-up" || fixture.Count != before) throw new Exception("Queue removal failed");
         // A grant made after queueing belongs to the following manual send.
         shareMedia.IsChecked = true;
         ((Button)suggestion.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -54,6 +54,13 @@ public sealed partial class EffectsView
         catch (Exception e) { vm.Status = e.Message; }
     }
 
+    void ClearEffectKeys(object? sender,RoutedEventArgs args) => Change(() =>
+    {
+        if (sender is not Button { Tag: EffectRow row } || row.Index >= vm.Stack.Count ||
+            !ReferenceEquals(vm.Stack[row.Index],row)) return;
+        vm.Edit(ls => ls[vm.Index]!["effects"]![row.Index]!.AsObject().Remove("curves"));
+    });
+
     void ResetEffect(object? sender,RoutedEventArgs args) => Change(() =>
     {
         if (sender is not Button { Tag: EffectRow row }) return;
@@ -64,7 +71,7 @@ public sealed partial class EffectsView
             var type = old["type_id"]!.ToString();
             const string prefix = "org.olivevideoeditor.Olive.";
             var fresh = NewEffect(type.StartsWith(prefix,StringComparison.Ordinal) ? type[prefix.Length..] : type,vm,0);
-            foreach (var key in new[]{"sources","enabled","id"})
+            foreach (var key in new[]{"sources","enabled","id","curves"})
                 if (old[key] is {} value) fresh[key] = value.DeepClone();
             stack[row.Index] = fresh;
         });

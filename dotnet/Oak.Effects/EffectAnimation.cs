@@ -39,7 +39,12 @@ public sealed partial class Editor
                             fx["vectors"]![key[..j]]![axis]=sample.DeepClone();
                     }
                 }
-                var row=Describe(fx,i);
+                var keyId=(SceneKey,NodeId(Selected!),i,fx["type_id"]!.ToString());
+                var row=Describe(fx,i) with
+                {
+                    Expanded = !collapsed.Contains(keyId),
+                    ExpansionChanged = open => { if (open) collapsed.Remove(keyId); else collapsed.Add(keyId); }
+                };
                 foreach (var input in row.Inputs)
                 {
                     input.KeyIcon=EffectIcon(i,input.Key,input.Component);
