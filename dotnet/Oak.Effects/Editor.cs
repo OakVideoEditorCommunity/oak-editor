@@ -234,7 +234,11 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             if (value < 0 || value >= scenes.Count || value == sceneIndex)
                 return;
             if (sceneIndex >= 0 && sceneIndex < scenes.Count)
-                scenes[sceneIndex] = (DocumentName, doc, Fps);
+            {
+                Snapshot();
+                RefreshReferences();
+            }
+            if (!followingLink) parents.Clear();
             scope.Clear();
             sceneIndex = value;
             (DocumentName, doc, Fps) = scenes[value];
@@ -277,6 +281,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             ParentName = l["parent"] is { } parent ? Layers.FirstOrDefault(n => n!["id"]!.ToString() == parent.ToString())?["name"]?.ToString() : null
         };
     }
+    internal RenderGraph RenderPlan { get; private set; } = null!;
     private void Reload(bool retainStack = false, bool retainKeys = false)
     {
         if (!retainKeys) Marked.Clear();
@@ -287,7 +292,8 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         Paused?.Invoke();
         selection = Math.Clamp(selection, 0, Math.Max(0, Layers.Count - 1));
         frame = Math.Min(frame, Count - 1);
-        Rows = Layers.Reverse().Select(Row).ToArray();
+        RenderPlan = new RenderGraph(this, Layers);
+        Rows = RenderPlan.Passes.AsEnumerable().Reverse().Select(pass=>Layers[pass.Layer]).Select(Row).ToArray();
         Fields(retainStack);
         Notify(nameof(Rows), nameof(Selection), nameof(Dimensions),
             nameof(FrameInfo), nameof(Timecode), nameof(LayerCount), nameof(DocumentName), nameof(PlayIcon));

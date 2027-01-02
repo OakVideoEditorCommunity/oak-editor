@@ -88,8 +88,9 @@ public sealed class FlowCanvas : Control
         var ls = Model.Layers;
         var saved = new Dictionary<ulong,Point>();
         var output = new Card(0,L.T("Output"),Green);
-        for (int i=0;i<ls.Count;i++)
+        foreach (var pass in Model.RenderPlan.Passes)
         {
+            int i = pass.Layer;
             var layer = ls[i]!;
             var row = Model.Rows[ls.Count-1-i];
             var card = new Card(NodeId(layer),row.Name,row.Color);
@@ -97,8 +98,7 @@ public sealed class FlowCanvas : Control
                 saved[card.Id] = new(p[0]!.GetValue<double>(),p[1]!.GetValue<double>());
             cards.Add(card);
             sources[card.Id] = card;
-            if (PortId(layer) != 0) sources[PortId(layer)] = card;
-            if (IsBranch(layer)) card.Inputs.Add(new(MainInput(layer),-1,"",L.T("Image input"),Green));
+            if (pass.Port != 0) sources[pass.Port] = card;
             if (layer["effects"] is JsonArray effects)
             {
                 for (int n=0;n<effects.Count;n++)
@@ -107,19 +107,17 @@ public sealed class FlowCanvas : Control
                     var name = fx["type_id"]!.ToString().Replace("org.olivevideoeditor.Olive.","");
                     card.Stack.Add((fx["enabled"]?.GetValue<bool>() == false ? "○ " : "● ")+Model.EffectName(
                         Model.Effects.FirstOrDefault(x => x.Equals(name,StringComparison.OrdinalIgnoreCase)) ?? name));
-                    foreach (var key in Ports(fx))
-                    {
-                        string label = key switch { "blend_in"=>"Foreground input","core_in"=>"Core matte",
-                            "garbage_in"=>"Garbage matte",_=>"Mask input" };
-                        card.Inputs.Add(new(fx["sources"]?[key]?.GetValue<ulong>() ?? 0,n,key,
-                            (effects.Count>1 ? $"{n+1} · " : "")+L.T(label),key=="blend_in" ? Amber : Blue));
-                    }
                 }
             }
-            if (layer["matte"] != null && i>0) card.Inputs.Add(new(NodeId(ls[i-1]!),-2,"",L.T("Mask input"),Blue));
-            if (!Routed(layer) && (i+1 == ls.Count || ls[i+1]!["matte"] == null)
-                && layer["enabled"]?.GetValue<bool>() != false && layer["source"]?.ToString() != "null"
-                && (layer["source"] as JsonObject)?["audio"] == null)
+            foreach (var input in pass.Inputs)
+            {
+                var label = input.Key switch { "blend_in"=>"Foreground input","core_in"=>"Core matte",
+                    "garbage_in"=>"Garbage matte",_ when input.Effect == -1 => "Image input",_=>"Mask input" };
+                var prefix = input.Effect >= 0 && card.Stack.Count>1 ? $"{input.Effect+1} · " : "";
+                card.Inputs.Add(new(input.Source,input.Effect,input.Key,prefix+L.T(label),
+                    input.Effect == -1 ? Green : input.Key == "blend_in" ? Amber : Blue));
+            }
+            if (pass.Output)
                 output.Inputs.Insert(0,new(card.Id,-2,"",row.Name,row.Color));
         }
         cards.Add(output);

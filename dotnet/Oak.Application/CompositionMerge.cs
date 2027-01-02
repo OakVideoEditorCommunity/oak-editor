@@ -17,6 +17,17 @@ public sealed partial class ProjectDocument
         var scenes = merged["Scenes"]!.AsArray();
         static Dictionary<string,JsonNode> Index(JsonObject data) =>
             data["Scenes"]!.AsArray().ToDictionary(s=>s!["Id"]!.GetValue<string>(),s=>s!);
+        // Linked snapshots are derived. A child edit must not manufacture
+        // conflicts in all of its ancestors.
+        static JsonNode? Authored(JsonNode? scene)
+        {
+            if (scene?["Document"]?["root"] is not {} root || !CompositionReferences.Links(root).Any())
+                return scene;
+            var result = scene.DeepClone();
+            foreach (var layer in CompositionReferences.Links(result["Document"]!["root"]!))
+                layer["source"]!.AsObject().Remove("comp");
+            return result;
+        }
         var original = Index(before);
         var incoming = Index(local);
         var current = Index(merged);
@@ -24,9 +35,13 @@ public sealed partial class ProjectDocument
         {
             original.TryGetValue(id,out var prior);
             current.TryGetValue(id,out var live);
-            if (JsonNode.DeepEquals(scene,prior) || JsonNode.DeepEquals(scene,live)) continue;
+            var authored = Authored(scene);
+            var previous = Authored(prior);
+            if (JsonNode.DeepEquals(authored,previous)) continue;
+            var published = Authored(live);
+            if (JsonNode.DeepEquals(authored,published)) continue;
             var copy = scene.DeepClone();
-            if (!JsonNode.DeepEquals(prior,live))
+            if (!JsonNode.DeepEquals(previous,published))
             {
                 // Preserve references to the published version. The author can inspect
                 // their local variant without overwriting another editor's work.
@@ -55,6 +70,7 @@ public sealed partial class ProjectDocument
         }
         if (!JsonNode.DeepEquals(local["Report"],before["Report"]))
             merged["Report"] = local["Report"]?.DeepClone();
+        CompositionReferences.Refresh(scenes);
         return merged;
     }
 }

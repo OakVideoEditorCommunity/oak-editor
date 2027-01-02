@@ -285,6 +285,38 @@ internal sealed partial class Workspace
         for (int i=0; i<100 && (picking || switching); i++) await Task.Delay(20);
         SelectPage("media");
         if (!menu.Items.Contains(workspaceMenu!.MediaCommands)) throw new Exception("Media commands");
+        using (var links = new Editor())
+        {
+            links.SetComposition("Parent",64,32,2,30,"New project");
+            links.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[64,32],"rgba":[255,0,0,255]}}}""")!.AsObject());
+            links.Precompose(1,"Child");
+            links.Duplicate();
+            links.Frame = 15;
+            links.EnterComp();
+            if (links.SceneIndex != 1 || links.DocumentName != "Child") throw new Exception("Open referenced composition");
+            try { links.Nest(0); throw new Exception("Accepted recursive composition"); }
+            catch (InvalidOperationException) { }
+            links.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":2,"source":{"solid":{"size":[64,32],"rgba":[0,255,0,255]}}}""")!.AsObject());
+            links.ExitComp();
+            if (links.SceneIndex != 0 || links.Frame != 15 || links.CanReturn) throw new Exception("Return to parent");
+            if (links.Layers.Any(l=>l!["source"]!["comp"]!["layers"]!.AsArray().Count != 2))
+                throw new Exception("Stale linked composition");
+            using var reopenedLinks = new Editor();
+            reopenedLinks.Restore(Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(links.SerializeProject())),null,false);
+            reopenedLinks.EnterComp();
+            if (reopenedLinks.SceneIndex != 1 || reopenedLinks.Layers.Count != 2) throw new Exception("Reopen composition");
+            var priorLinks = document.EffectsSnapshot;
+            var linkedSnapshot = document.EditEffects(priorLinks,links.SerializeProject());
+            try { document.DeleteCompositions([reopenedLinks.SceneKey]); throw new Exception("Deleted referenced child"); }
+            catch (InvalidOperationException ex) when (ex.Message == "Composition in use") { }
+            document.Undo();
+            if (document.EffectsSnapshot != priorLinks) throw new Exception("Undo linked composition");
+            document.Redo();
+            if (document.EffectsSnapshot != linkedSnapshot) throw new Exception("Redo linked composition");
+            document.Undo();
+            Refresh();
+            Console.WriteLine("LINKED_PRECOMP_OK");
+        }
         Change(() => document.CreateComposition("Only", 640, 360, 2, 30));
         var onlyKey = binScenes.Single().Key;
         Change(() => document.DeleteCompositions([onlyKey]));
@@ -931,6 +963,10 @@ internal sealed partial class Workspace
         model.Route(1,pass,-1,"");
         var mix = model.Branch(pass,"KeyMix",2);
         model.Route(1,mix,0,"mask_in");
+        var fxInfo = new Oak.Application.AutonomousTools(document,document.Sequences.Single(s=>s.Id==seq.Id),false,true).Call("composition_effects",new(){["scene"]=model.SceneIndex,["layer"]=mix.ToString()});
+        if (fxInfo["effects"]![0]!["inputs"]!.AsArray().Count != 2) throw new Exception("Missing effect ports");
+        try { model.Route(mix,pass,-1,""); throw new Exception("Cyclic graph accepted"); }
+        catch (InvalidOperationException) { }
         var graphVersion = model.Version;
         model.GraphLayout(new Dictionary<ulong,Avalonia.Point>{{mix,new(510,110)}});
         if (model.Version != graphVersion) throw new Exception("Graph layout invalidated playback");

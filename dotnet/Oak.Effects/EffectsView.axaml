@@ -204,7 +204,7 @@
         <Border Classes="panel bar">
           <Grid ColumnDefinitions="*,Auto">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-              <Button Classes="flat" IsVisible="{Binding Inside}" Content="{DynamicResource motion.back}" Tag="back" Click="Structure"/>
+              <Button Classes="flat" IsVisible="{Binding CanReturn}" Content="{DynamicResource motion.back}" Tag="back" Click="Structure"/>
               <TextBlock Grid.Column="1" Classes="heading" Text="{Binding Breadcrumb}" MaxWidth="255" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               <ToggleButton Grid.Column="2" Classes="motion" x:Name="HandleToggle" Content="{DynamicResource effects.handles}" IsChecked="True" Click="ToggleHandles" ToolTip.Tip="{DynamicResource effects.handles_help}"/>
               <ToggleButton Grid.Column="3" Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>

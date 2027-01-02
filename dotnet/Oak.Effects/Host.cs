@@ -133,11 +133,11 @@ public sealed partial class EffectsView
         var map = new Dictionary<string,string>();
         foreach (var asset in vm.Assets())
             if (sources.TryGetValue(asset.Key,out var id)) map[asset.Key]="oak:"+id;
-        var json=vm.SerializeProject(map);
         recoveryPending = false;
         syncing=true;
         try
         {
+            var json=vm.SerializeProject(map);
             var current = host.EffectsSnapshot;
             if (current == baseline)
             {

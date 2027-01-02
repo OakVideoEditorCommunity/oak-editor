@@ -158,6 +158,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 bool pq = OutputChoice.SelectedIndex == 1;
 #if OAK_WAYLAND
                 float[]? pixels = null;
+                int width = (vm.Width+(int)divider-1)/(int)divider;
+                int height = (vm.Height+(int)divider-1)/(int)divider;
 #endif
                 var sample = titleSample;
                 byte[]? snapshot = null;
@@ -188,7 +190,9 @@ public sealed partial class EffectsView : UserControl, IDisposable
                             player.RenderDisplay(n, d, pixels, divider, pq);
                             // Text colors are straight sRGB bytes, independent of the
                             // display profile, PQ transfer and transform handles.
-                            if (sample != null) player.Render(n,d,snapshot = new byte[length],divider);
+                            if (sample != null && Oak.Application.EyedropperColorMath.TryPixel(
+                                sample.Unit.X,sample.Unit.Y,1,1,width,height,out int x,out int y))
+                                snapshot = player.SamplePixel(n,d,divider,x,y);
                             return player.Backend;
                         }
 #endif
@@ -252,8 +256,11 @@ public sealed partial class EffectsView : UserControl, IDisposable
         using (var buffer = bitmap.Lock())
         {
             int stride = size.Width * 4;
-            for (int y = 0; y < size.Height; y++)
-                Marshal.Copy(bytes, y * stride, buffer.Address + y * buffer.RowBytes, stride);
+            if (stride == buffer.RowBytes)
+                Marshal.Copy(bytes, 0, buffer.Address, bytes.Length);
+            else
+                for (int y = 0; y < size.Height; y++)
+                    Marshal.Copy(bytes, y * stride, buffer.Address + y * buffer.RowBytes, stride);
         }
         Viewer.Source = bitmap;
         Viewer.InvalidateVisual();

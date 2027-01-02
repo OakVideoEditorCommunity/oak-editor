@@ -634,3 +634,4 @@
 
 "effects.auto_key": "自动关键帧"
 "effects.conflicting_edits_saved_as_a_local_copy": "合成存在编辑冲突，已将你的修改另存为副本"
+"effects.circular_node_connection": "该连线会形成循环依赖"

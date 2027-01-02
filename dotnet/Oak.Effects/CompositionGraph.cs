@@ -13,14 +13,6 @@ public sealed partial class Editor
         (layer["source"] as JsonObject)?["branch"]?["layer"]?.GetValue<ulong>() ?? 0;
     internal static bool Routed(JsonNode layer) => layer["node_only"]?.GetValue<bool>() == true;
     internal static bool IsBranch(JsonNode layer) => (layer["source"] as JsonObject)?["branch"] != null;
-    internal static string[] Ports(JsonNode effect) => effect["type_id"]?.ToString() switch
-    {
-        "org.olivevideoeditor.Olive.merge" => ["blend_in"],
-        "org.olivevideoeditor.Olive.keymix" => ["blend_in","mask_in"],
-        "org.olivevideoeditor.Olive.chromakey" or "org.olivevideoeditor.Olive.colordifferencekey" => ["core_in","garbage_in"],
-        _ => []
-    };
-
     internal static JsonNode Node(JsonArray layers, ulong id) =>
         layers.Single(l => NodeId(l!) == id)!;
 
@@ -41,6 +33,8 @@ public sealed partial class Editor
     {
         Edit(ls =>
         {
+            if (from != 0 && RenderPlan.DependsOn(from,to))
+                throw new InvalidOperationException(L.T("Circular node connection"));
             var target = Node(ls,to);
             var source = from == 0 ? null : Node(ls,from);
             if (source != null && ls.IndexOf(source) >= ls.IndexOf(target))
@@ -64,7 +58,7 @@ public sealed partial class Editor
             else
             {
                 var fx = target["effects"]![effect]!;
-                if (!Ports(fx).Contains(slot)) throw new InvalidOperationException("Unknown input");
+                if (!Descriptor(fx).Inputs.Contains(slot)) throw new InvalidOperationException("Unknown input");
                 var inputs = (fx["sources"] ??= new JsonObject()).AsObject();
                 if (port == 0)
                 {

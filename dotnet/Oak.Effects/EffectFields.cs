@@ -6,7 +6,14 @@ namespace OakEffects;
 
 public sealed partial class Editor
 {
-    readonly Dictionary<string,IReadOnlyList<EffectParameter>> schemas = new();
+    readonly Dictionary<string,CompositionDescriptor> schemas = new();
+    internal CompositionDescriptor Descriptor(JsonNode effect)
+    {
+        var id = effect["type_id"]!.ToString();
+        if (!schemas.TryGetValue(id,out var schema))
+            schemas[id] = schema = CompositionDescriptor.Read(id);
+        return schema;
+    }
 
     internal static string InputLabel(string type, string key, string fallback) =>
         type == "org.olivevideoeditor.Olive.ramp" ? key switch
@@ -26,17 +33,7 @@ public sealed partial class Editor
         string id = type.StartsWith(prefix,StringComparison.Ordinal) ? type[prefix.Length..] : type;
         bool transform = type == prefix+"transform";
         bool custom = id is "camera" or "light" or "tint" or "posterize" or "vignette" or "perspective" or "particles";
-        if (!schemas.TryGetValue(type,out var schema))
-        {
-            schema = [];
-            if (!transform && !custom && type.StartsWith(prefix,StringComparison.Ordinal) &&
-                Builtins.Any(n => n.Equals(id,StringComparison.OrdinalIgnoreCase)))
-            {
-                try { schema = EditorSession.BuiltinParameters(type); }
-                catch (EntryPointNotFoundException) { /* Legacy engine: use stored fields. */ }
-            }
-            schemas[type] = schema;
-        }
+        var schema = Descriptor(effect).Parameters;
         var scalars = effect["params"]?.AsObject();
         var vectors = effect["vectors"]?.DeepClone().AsObject() ?? new JsonObject();
         string? mode = type == "org.olivevideoeditor.Olive.ramp" ? scalars?["ramp_mode_in"]?.ToString() : null;

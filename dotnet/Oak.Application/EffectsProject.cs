@@ -145,7 +145,8 @@ public sealed partial class ProjectDocument
         var active = scenes[data["Selected"]!.GetValue<int>()]!;
         var targets = keys.Distinct().Select(key =>
             scenes.Single(s => s!["Id"]?.ToString() == key)!).ToArray();
-        if (keys.Any(UsesScene)) throw new InvalidOperationException("Composition in use");
+        if (keys.Any(UsesScene) || scenes.Except(targets).Any(s =>
+            s!["Document"]?["root"] is {} root && CompositionReferences.Links(root).Any(l=>keys.Contains(l["comp_ref"]!.ToString())))) throw new InvalidOperationException("Composition in use");
         foreach (var target in targets) scenes.Remove(target);
         if (scenes.Count == 0)
         {
@@ -197,6 +198,7 @@ public sealed partial class ProjectDocument
 
     private static string EncodeEffects(string expected, JsonObject data)
     {
+        CompositionReferences.Refresh(data["Scenes"]!.AsArray());
         // Keep v1 fields readable without sharing anyone's playhead or quality.
         data["Selected"] = 0;
         data["Frame"] = 0;

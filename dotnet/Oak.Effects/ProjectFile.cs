@@ -1,3 +1,4 @@
+using Oak.Application;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -27,9 +28,17 @@ public sealed partial class Editor
     public string SerializeProject(Dictionary<string,string>? bindings = null)
     {
         Snapshot();
+        RefreshReferences();
         var used = bindings ?? Assets().ToDictionary(a => a.Key, a => a.Path);
         return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select((s, i) => new SceneFile(s.Name, s.Fps, s.Doc, sceneIds[i])).ToArray(),
             SceneIndex, Frame, Quality, used, ImportReport), EffectsJson.Default.ProjectFile);
+    }
+    void RefreshReferences()
+    {
+        var resolved = CompositionReferences.Resolve(scenes.Select((s,i)=>(Id:sceneIds[i],s.Doc)).ToDictionary(x=>x.Id,x=>x.Doc));
+        for (int i=0;i<scenes.Count;i++)
+            scenes[i] = (scenes[i].Name,resolved[sceneIds[i]],scenes[i].Fps);
+        doc = scenes[sceneIndex].Doc;
     }
     public void SavedProject(string? path)
     {
@@ -47,8 +56,12 @@ public sealed partial class Editor
         if (data.Version != 1 || data.Scenes is not { Length: > 0 } || data.Selected < 0 || data.Selected >= data.Scenes.Length ||
             data.Media == null || data.Media.Values.Any(value => value == null) || data.Report == null || data.Quality is < 0 or > 3)
             throw new InvalidDataException("Invalid Oak Effects project");
+        var linked = data.Scenes.Where(s=>s.Id != null).ToDictionary(s=>s.Id!,s=>s.Document);
+        var resolved = CompositionReferences.Resolve(linked);
         foreach (var scene in data.Scenes)
         {
+            if (scene.Id is {} id && resolved[id] != scene.Document)
+                throw new InvalidDataException("Outdated composition snapshot " + id);
             if (scene.Fps is < 1 or > 240 || scene.Name == null)
                 throw new InvalidDataException("Invalid composition metadata");
             using var test = Composition.Load(Encoding.UTF8.GetBytes(scene.Document.ToJsonString()));
@@ -163,11 +176,14 @@ public sealed partial class Editor
         // Binding names such as asset-14 are local to each AEP. Scope them
         // together so nested and top-level copies keep sharing one reference.
         prefix ??= Guid.NewGuid().ToString("N") + "/";
+        var ids = other.Scenes.Select(_=>NewSceneId()).ToArray();
+        var redirects = other.Scenes.Select((s,i)=>(s.Id,New:ids[i])).Where(x=>x.Id != null).ToDictionary(x=>x.Id!,x=>x.New);
         void Remap(JsonNode scene)
         {
             foreach (var l in scene["layers"]!.AsArray())
             {
-                if (l!["source"] is not JsonObject src)
+                if (l!["comp_ref"] is {} reference) l["comp_ref"] = redirects[reference.ToString()];
+                if (l["source"] is not JsonObject src)
                     continue;
                 if ((src["audio"] ?? src["media"]) is { } asset)
                 {
@@ -200,7 +216,7 @@ public sealed partial class Editor
             ImportReport = (ImportReport + "\n\n" + other.Report).Trim();
         int first = scenes.Count;
         scenes.AddRange(added);
-        sceneIds.AddRange(added.Select(_ => NewSceneId()));
+        sceneIds.AddRange(ids);
         projectChanged = true;
         Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
         SceneIndex = first + other.Selected;
@@ -211,7 +227,16 @@ public sealed partial class Editor
     {
         Snapshot();
         var target = scenes[index];
+        CheckReference(index, new HashSet<int>());
+        void CheckReference(int i, HashSet<int> visited)
+        {
+            if (i == sceneIndex) throw new InvalidOperationException("Circular composition reference");
+            if (!visited.Add(i)) return;
+            foreach (var link in CompositionReferences.Links(scenes[i].Doc["root"]!))
+                CheckReference(FindScene(link["comp_ref"]!.ToString()),visited);
+        }
         var item = LayerFactory.Object(LayerFactory.Fields(("id", NextId), ("name", target.Name)));
+        item["comp_ref"] = sceneIds[index];
         item["source"] = new JsonObject { ["comp"] = target.Doc["root"]!.DeepClone() };
         Add(item);
     }

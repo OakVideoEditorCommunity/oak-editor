@@ -17,9 +17,19 @@ public sealed partial class Editor
             root = root["layers"]![entry.Index]!["source"]!["comp"]!.AsObject();
         return root;
     }
+    readonly Stack<(int Scene,int Frame,int Selection,(int Index,int Frame)[] Scope)> parents = new();
+    bool followingLink;
+    public bool CanReturn => Inside || parents.Count > 0;
+    void Follow(int scene)
+    {
+        followingLink = true;
+        try { SceneIndex = scene; }
+        finally { followingLink = false; }
+        Notify(nameof(SceneIndex));
+    }
     public bool Inside => scope.Count != 0;
     public bool IsComp => Selected?["source"] is JsonObject s && s["comp"] != null;
-    public string Breadcrumb => Inside ? string.Join(" / ", Names()) : L.T("Composition");
+    public string Breadcrumb => CanReturn ? string.Join(" / ", parents.Reverse().Select(p=>scenes[p.Scene].Name).Concat(Names())) : L.T("Composition");
     IEnumerable<string> Names()
     {
         yield return DocumentName;
@@ -35,6 +45,15 @@ public sealed partial class Editor
     {
         if (!IsComp)
             return;
+        if (Selected!["comp_ref"] is {} key)
+        {
+            int target = FindScene(key.ToString());
+            if (target < 0) throw new InvalidDataException("Missing composition");
+            parents.Push((SceneIndex,Frame,Selection,scope.ToArray()));
+            try { Follow(target); }
+            catch { parents.Pop(); throw; }
+            return;
+        }
         scope.Add((Index, Frame));
         frame = selection = 0;
         Reload();
@@ -42,7 +61,15 @@ public sealed partial class Editor
     public void ExitComp()
     {
         if (!Inside)
+        {
+            if (!parents.TryPop(out var parent)) return;
+            Follow(parent.Scene);
+            scope.AddRange(parent.Scope);
+            selection = parent.Selection;
+            frame = parent.Frame;
+            Reload();
             return;
+        }
         var last = scope[^1];
         scope.RemoveAt(scope.Count - 1);
         selection = Layers.Count - 1 - last.Index;
@@ -64,6 +91,8 @@ public sealed partial class Editor
         var children = new JsonArray();
         root["layers"] = children;
         var wrapper = LayerFactory.Object(LayerFactory.Fields(("id", NextId), ("name", name)));
+        string key = NewSceneId();
+        wrapper["comp_ref"] = key;
         wrapper["source"] = new JsonObject { ["comp"] = root };
         Edit(ls =>
         {
@@ -74,7 +103,13 @@ public sealed partial class Editor
                 children.Add(layer);
             }
             ls.Insert(first, wrapper);
+            var resource = new JsonObject { ["version"]=1, ["root"]=root.DeepClone() };
+            using var check = Quercus.Composition.Load(System.Text.Encoding.UTF8.GetBytes(resource.ToJsonString()));
+            using var parent = Quercus.Composition.Load(System.Text.Encoding.UTF8.GetBytes(ls.Root.ToJsonString()));
+            sceneIds.Add(key);
+            scenes.Add((name,resource,Fps));
         });
+        Notify(nameof(SceneNames), nameof(MultipleScenes));
     }
 
     ulong[] candidates = [];
@@ -101,7 +136,7 @@ public sealed partial class Editor
         candidates = options.Select(l => l!["id"]!.GetValue<ulong>()).ToArray();
         Parents = [L.T("None"), .. options.Select(l => $"{l!["id"]} · {l["name"]}")];
         var choice = Selected?["parent"] is { } parent ? Array.IndexOf(candidates, parent.GetValue<ulong>()) + 1 : 0;
-        Notify(nameof(Parents), nameof(Inside), nameof(IsComp), nameof(Breadcrumb));
+        Notify(nameof(Parents), nameof(CanReturn), nameof(Inside), nameof(IsComp), nameof(Breadcrumb));
         ParentChoice = choice;
         Notify(nameof(ParentChoice));
         int mask = Math.Clamp(maskIndex, 0, Math.Max(0, MaskNames.Length - 1));

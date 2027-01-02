@@ -34,4 +34,34 @@ after transform and matte. Existing stack inputs using layer IDs retain
 their pre-transform sampling. Timeline matte pairs remain adjacent and
 are edited in the layer inspector. Connecting a later input can move
 it below the consumer in the timeline. Cycles and invalid ordering are
-rejected. Dragging a project composition into the graph nests a copy.
+rejected. Both the graph and the layer list use the same render plan. Moving a card
+changes the saved layout without rebuilding the rendering session.
+
+## Shared compositions
+
+Dragging a project composition into the graph creates a reference. Precompose
+also creates an editable project resource. Double-click to edit the resource.
+Use Back to restore the parent, selected layer and playhead. Editing the
+resource updates every linked instance. Duplicating a layer keeps its link.
+To edit a separate version, duplicate the composition in the project bin
+and insert the duplicate. Nested resources inside that duplicate remain shared.
+Remove all references before deleting a composition.
+
+The project stores the target ID on each linked layer and publishes an embedded
+render snapshot for playback, mixing and export. Merge comparisons ignore
+changes to those derived snapshots. Old inline compositions remain independent.
+Use an editor and engine from the same revision when opening projects with
+resource IDs.
+
+## Effect inspection
+
+The editor reads auxiliary port names from the composition engine and combines
+them with parameter defaults. With node access, the assistant can inspect a
+layer through `composition_effects` using the scene index and layer ID.
+Inspection uses stored plugin parameters and does not instantiate OpenFX
+plugins. Plugin inputs unsupported by the compositor are omitted.
+
+The expression editor uses the Quercus expression service. Common AE syntax
+uses the AEP parser. Layer lookups, selector variables and Oak-specific
+operators also have a managed parser in Quercus.NET. This does not enable
+arbitrary JavaScript execution.

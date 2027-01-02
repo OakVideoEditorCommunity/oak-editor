@@ -219,7 +219,7 @@ public sealed partial class EffectsView
         }
         int w = (vm.Width+div-1)/div, h = (vm.Height+div-1)/div;
         if (!EyedropperColorMath.TryPixel(sample.Unit.X,sample.Unit.Y,1,1,w,h,out int x,out int y)) return;
-        int i = (y*w+x)*4;
+        int i = rgba.Length == 4 ? 0 : (y*w+x)*4;
         StopTitleSample(new RgbaColor(rgba[i]/255d,rgba[i+1]/255d,rgba[i+2]/255d,rgba[i+3]/255d));
     }
 }

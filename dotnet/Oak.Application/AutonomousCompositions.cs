@@ -73,6 +73,14 @@ public sealed partial class AutonomousTools
                 items.Add((JsonNode)new JsonObject{["layer"]=l!["id"]!.ToString(),["kind"]=l["source"] is JsonObject o ? o.First().Key : "other",["enabled"]=l["enabled"]?.DeepClone()??true});
             return new JsonObject{["layers"]=items};
         });
+        Add("composition_effects","Inspect effect parameters and image ports on a layer without opening plugins.",
+            "\"scene\":"+scene+",\"layer\":"+layer,"\"scene\",\"layer\"",false,(a,scenes,_)=>{
+            var source=Layers(scenes[(int)Number(a["scene"]!)]!).Single(l=>l!["id"]!.ToString()==a["layer"]!.ToString())!;
+            var items=new JsonArray();
+            foreach (var fx in source["effects"]?.AsArray() ?? [])
+                items.Add((JsonNode)CompositionDescriptor.Read(fx!["type_id"]!.ToString()).Describe(fx));
+            return new JsonObject { ["effects"]=items };
+        });
         Add("composition_add_text","Add an editable text layer to an Oak Effects scene.","\"scene\":"+scene+",\"text\":"+text,"\"scene\",\"text\"",true,(a,scenes,_)=>{
             var item=scenes[(int)Number(a["scene"]!)]!;
             var layers=Layers(item);
