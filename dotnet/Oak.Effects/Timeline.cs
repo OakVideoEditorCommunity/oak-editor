@@ -8,7 +8,7 @@ namespace OakEffects;
 
 // Each bar spans the layer's actual in/out points. The ruler and the keyframe
 // markers share the same time-to-pixel mapping as hit testing.
-public sealed class Timeline : Control
+public sealed partial class Timeline : Control
 {
     internal const double Left = 218, Ruler = 46, Row = 32;
     static readonly IBrush Muted = Brush.Parse("#A1A8BC");
@@ -61,12 +61,14 @@ public sealed class Timeline : Control
         foreach (var row in e.Rows)
         {
             yield return new(row, null);
-            if (!expanded.TryGetValue(Token(e,row.Index),out var filter)) continue;
+            if (!expanded.TryGetValue(Token(e,row.Index),out var filter) && Search.Length==0) continue;
+            if (Search.Length>0) filter=null;
             var layer=e.RowLayer(row.Index);
             bool modified=filter?.Contains("@modified")==true;
             bool animated=e.AnimatedOnly || filter?.Contains("@animated")==true;
             foreach (var spec in e.RowSpecs(row.Index))
             {
+                if (!Matches(L.T(spec.Name)) && !Matches(spec.Id)) continue;
                 bool keys=e.RowKeys(row.Index,spec.Id)?.Count>0;
                 if (animated && !keys) continue;
                 if (modified && !keys && layer["expressions"]?[spec.Id]==null &&
@@ -82,12 +84,13 @@ public sealed class Timeline : Control
                     var type=stack[i]!["type_id"]!.ToString();
                     var name=e.Effects.FirstOrDefault(n=>type.Equals(n,StringComparison.OrdinalIgnoreCase) ||
                         type.EndsWith("."+n,StringComparison.OrdinalIgnoreCase));
-                    yield return new(row,null,$"ƒ {i+1} · {(name==null ? type : e.EffectName(name))}",Effect:i);
+                    if (Matches(name==null ? type : e.EffectName(name))) yield return new(row,null,$"ƒ {i+1} · {(name==null ? type : e.EffectName(name))}",Effect:i);
                 }
             if ((filter==null || modified || animated || filter.Contains("@mask")) &&
                 layer["masks"] is System.Text.Json.Nodes.JsonArray masks)
                 for(int i=0;i<masks.Count;i++)
                 {
+                    if (!Matches(L.T("Mask"))) continue;
                     var mask=masks[i]!;
                     if (animated && mask["keys"]?.AsArray().Count<=1) continue;
                     yield return new(row,null,$"{L.T("Mask")} {i+1}",i);
@@ -141,6 +144,7 @@ public sealed class Timeline : Control
                     }
             }
             DrawWorkArea(dc, e);
+            DrawCoverage(dc,e);
             foreach (double t in e.Markers())
                 dc.DrawEllipse(Brushes.Gold, null, new(At(t), 24), 4, 4);
         }
@@ -220,7 +224,7 @@ public sealed class Timeline : Control
             }
             dc.FillRectangle(row.Color, new Rect(21, y + 10, 4, 12));
             using (dc.PushClip(new Rect(30, y, Left - 44, Row)))
-                Text(row.Name, 31, y + 8, Brushes.White);
+                Text((row.Locked?"🔒 ":"")+row.Name, 31, y + 8, Brushes.White);
             using var rowClip = dc.PushClip(clip);
             double x = At(row.Start), w = Math.Max(0, At(row.End) - x);
             using (dc.PushOpacity(row.Index == e.Selection ? 0.82 : 0.45))
@@ -490,6 +494,7 @@ public sealed class Timeline : Control
             return;
         }
         delta = Math.Round((x - origin) / Span * vm.Duration * vm.Fps) / vm.Fps;
+        if (Magnetic && !e.KeyModifiers.HasFlag(KeyModifiers.Alt)) delta=Snap(vm,delta);
         vm.Status = $"{L.T(drag)} · {anchor + delta:0.###} s";
         InvalidateVisual();
     }

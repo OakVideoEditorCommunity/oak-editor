@@ -113,6 +113,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         SetupTitleColors();
         vm.LoadPlugins();
         WireLayerSelection();
+        SetupLayerTools();
         WireTimelineNavigation();
         Handles.Changed += () => { cacheEpoch++; Request(); };
         Paths.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateHandles(); };
@@ -269,6 +270,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                         Present(previewBuffer,Viewer,ref bitmap);
                         Signal.Text = "SDR · 8 bit";
                     }
+                    Tracks.Previewed(version,epoch,frame,divider,budget,native ? checked(16*((vm.Width+(int)divider-1)/(int)divider)*((vm.Height+(int)divider-1)/(int)divider)) : previewBuffer.Length);
                     vm.Backend = result;
                     if (sample != null && sample == titleSample)
                         FinishTitleSample(snapshot ?? previewBuffer, (int)divider);

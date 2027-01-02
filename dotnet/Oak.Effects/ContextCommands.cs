@@ -83,7 +83,9 @@ public sealed partial class EffectsView
         LayerList.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (e.Source is not Visual v || (v as ListBoxItem ?? v.FindAncestorOfType<ListBoxItem>())?.DataContext is not LayerRow row) return;
-            vm.SelectOnly(row.Index);
+            if (v.GetSelfAndVisualAncestors().OfType<Button>().Any()) return;
+            PickLayer(row,e.KeyModifiers,e.GetCurrentPoint(LayerList).Properties.IsRightButtonPressed);
+            e.Handled=true;
             vm.Marked.Clear();
             Tracks.InvalidateVisual();
             LayerList.Focus();
@@ -93,7 +95,7 @@ public sealed partial class EffectsView
     void DeleteLayer()
     {
         if (!vm.HasLayer) return;
-        Change(() => vm.RemoveNodes([Editor.NodeId(vm.Selected!)]));
+        Change(() => vm.RemoveNodes(vm.SelectedNodes.ToArray()));
     }
 
     void ContextAction(object? sender, RoutedEventArgs e)
@@ -132,8 +134,21 @@ public sealed partial class EffectsView
             case "Mask": Structure(new MenuItem { Tag="rect" },args); break;
             case "Delete": DeleteLayer(); break;
             case "Properties": Properties(this,args); break;
-            case "Visible": Change(() => vm.Edit(ls =>
-                ls[vm.Index]!["enabled"] = !(vm.Selected!["enabled"]?.GetValue<bool>() ?? true))); break;
+            case "BatchValue": Change(vm.ApplyToSelection); break;
+            case "Lock":
+                bool locked=!vm.Rows[vm.Selection].Locked;
+                Change(()=>vm.Annotate(vm.SelectedNodes.ToArray(),n=>n with {Locked=locked}));
+                break;
+            case "Note": EditNodeNote?.Invoke(Editor.NodeId(vm.Selected!)); break;
+            case "Solo":
+                ulong id=Editor.NodeId(vm.Selected!);
+                PreviewGraph(Solo==id ? 0 : id);
+                break;
+            case "Visible": Change(()=>vm.Edit(ls=>
+            {
+                bool show=!(vm.Selected!["enabled"]?.GetValue<bool>() ?? true);
+                foreach (var node in vm.SelectedNodes) Editor.Node(ls,node)["enabled"]=show;
+            })); break;
             case "CenterX": Handles.Center(true); break;
             case "CenterY": Handles.Center(false); break;
             case "Key": Keyframe(this,args); break;

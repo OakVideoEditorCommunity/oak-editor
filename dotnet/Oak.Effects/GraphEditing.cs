@@ -7,7 +7,7 @@ using static OakEffects.Editor;
 
 namespace OakEffects;
 
-public record NodeNote(string? Color=null,string? Comment=null,string? Group=null,int[]? EnabledEffects=null);
+public record NodeNote(string? Color=null,string? Comment=null,string? Group=null,int[]? EnabledEffects=null,bool Locked=false);
 
 public sealed partial class Editor
 {
@@ -33,6 +33,7 @@ public sealed partial class Editor
     {
         foreach (var id in ids) StoreNote(id,update(Note(id)));
         EnsureSaved();
+        RebuildRows();
         Notify(nameof(Rows));
         Committed?.Invoke();
     }
@@ -179,7 +180,7 @@ public sealed partial class FlowCanvas
         }
         menu.Open(this);
     }
-    async void EditNote(ulong id)
+    internal async void EditNote(ulong id)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var note=Model.Note(id);

@@ -86,11 +86,13 @@
               <TextBlock Classes="quiet" Grid.Column="1" Text="{Binding LayerCount}" VerticalAlignment="Center"/>
             </Grid>
           </Border>
-          <ComboBox Grid.Row="1" Margin="12,10,12,0" HorizontalAlignment="Stretch"
+          <StackPanel Grid.Row="1" Margin="6" Spacing="4">
+          <ComboBox HorizontalAlignment="Stretch"
                     IsVisible="{Binding MultipleScenes}" ItemsSource="{Binding SceneNames}"
                     SelectedIndex="{Binding SceneIndex, Mode=TwoWay}"/>
-          <ListBox x:Name="LayerList" Grid.Row="2" Margin="3,4" Background="Transparent" ItemsSource="{Binding Rows}"
-                   SelectedIndex="{Binding Selection, Mode=TwoWay}">
+          <TextBox x:Name="LayerFilter" PlaceholderText="{DynamicResource p2.layers}"/>
+          </StackPanel>
+          <ListBox x:Name="LayerList" Grid.Row="2" Margin="3,4" Background="Transparent" SelectionMode="Multiple">
             <ListBox.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="{DynamicResource effects.text}" Tag="Text" Click="ContextAction"/>
@@ -99,6 +101,10 @@
                 <Separator/>
                 <MenuItem Header="{DynamicResource effects.add_effect}" Tag="Effects"/>
                 <MenuItem Header="{DynamicResource effects.layer_properties_label}" Tag="Properties" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.batch}" Tag="BatchValue" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.lock}" Tag="Lock" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource graph.solo}" Tag="Solo" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p1.properties}" Tag="Note" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.toggle_visibility}" Tag="Visible" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.duplicate}" Tag="Duplicate" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.up}" Tag="Up" Click="ContextAction"/>
@@ -500,7 +506,8 @@
         <Border Classes="bar">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding HasLayer}">
-              <TextBlock Classes="heading" Text="{DynamicResource effects.timeline}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <ToggleButton x:Name="Magnet" Content="⊢⊣" IsChecked="True" ToolTip.Tip="{DynamicResource p2.snap}"/>
+              <TextBox x:Name="TrackFilter" Width="106" PlaceholderText="{DynamicResource p2.tracks}"/>
               <ComboBox Width="154" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex,Mode=TwoWay}"/>
               <Button Content="‹" Click="PrevKey" ToolTip.Tip="{DynamicResource effects.previous_key}"/>
               <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
@@ -614,6 +621,10 @@
                 <Separator/>
                 <MenuItem Header="{DynamicResource effects.add_effect}" Tag="Effects"/>
                 <MenuItem Header="{DynamicResource effects.layer_properties_label}" Tag="Properties" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.batch}" Tag="BatchValue" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.lock}" Tag="Lock" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource graph.solo}" Tag="Solo" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p1.properties}" Tag="Note" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.toggle_visibility}" Tag="Visible" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.duplicate}" Tag="Duplicate" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.up}" Tag="Up" Click="ContextAction"/>

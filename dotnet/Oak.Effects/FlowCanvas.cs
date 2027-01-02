@@ -64,6 +64,7 @@ public sealed partial class FlowCanvas : Control
     internal void Attach(EffectsView owner)
     {
         view = owner;
+        view.EditNodeNote=EditNote;
         SizeChanged += (_,_) =>
         {
             if (cards.Count != 0 && gesture == Gesture.Idle && Model.OutputPosition == null) PlaceOutput();
@@ -262,6 +263,7 @@ public sealed partial class FlowCanvas : Control
         var group = picked.ToArray();
         Model.Selection = Model.Layers.Count-1-Model.Layers.IndexOf(Node(Model.Layers,id));
         picked.UnionWith(group);
+        view.SyncLayers();
     }
 
     (Card Card,Socket Pin)? Hit(Point p)

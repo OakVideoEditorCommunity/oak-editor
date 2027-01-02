@@ -15,7 +15,9 @@ public record LayerRow(int Index, string Name, string Kind, IBrush Color, IBrush
     {
         get; init;
     }
-    public string Detail => ParentName == null ? Kind : $"{Kind}   ↳  {ParentName}";
+    public bool Locked {get;init;}
+    public string? Comment {get;init;}
+    public string Detail => (Locked ? "🔒 " : "") + (ParentName == null ? Kind : $"{Kind}   ↳  {ParentName}") + (string.IsNullOrWhiteSpace(Comment)?"":" · "+Comment);
 }
 public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inputs, JsonObject Vectors, IReadOnlyDictionary<string,string> Colors)
 {
@@ -305,14 +307,17 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         var start = l["start"] is { } t ? Seconds(t) : 0;
         var keys = TracksOf(l).SelectMany(track => track)
             .Select(k => start + Seconds(k!["time"]!)).Distinct().ToArray();
+        var note=Note(NodeId(l));
         return new(i, string.IsNullOrWhiteSpace(name) ? $"Layer {l["id"]}" : name,
-            L.T(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind)), Brush.Parse(Colors[i % Colors.Length]),
+            L.T(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(kind)), note.Color!=null && Color.TryParse(note.Color,out var tag) ? new SolidColorBrush(tag) : Brush.Parse(Colors[i % Colors.Length]),
             Brush.Parse(l["enabled"]?.GetValue<bool>() == false ? "#555963" : "#D4D9E7"), start,
             l["end"] is { } end ? Seconds(end) : Duration, keys)
         {
+            Locked=note.Locked,Comment=note.Comment,
             ParentName = l["parent"] is { } parent ? Layers.FirstOrDefault(n => n!["id"]!.ToString() == parent.ToString())?["name"]?.ToString() : null
         };
     }
+    void RebuildRows()=>Rows=RenderPlan.Passes.AsEnumerable().Reverse().Select(pass=>Layers[pass.Layer]).Select(Row).ToArray();
     internal RenderGraph RenderPlan { get; private set; } = null!;
     private void Reload(bool retainStack = false, bool retainKeys = false)
     {
@@ -328,7 +333,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         SelectedNodes.IntersectWith(Layers.Select(l => NodeId(l!)));
         if (Selected != null) SelectedNodes.Add(NodeId(Selected));
         RenderPlan = new RenderGraph(this, Layers);
-        Rows = RenderPlan.Passes.AsEnumerable().Reverse().Select(pass=>Layers[pass.Layer]).Select(Row).ToArray();
+        RebuildRows();
         Fields(retainStack);
         Notify(nameof(Rows), nameof(Selection), nameof(Dimensions),
             nameof(FrameInfo), nameof(Timecode), nameof(LayerCount), nameof(DocumentName), nameof(PlayIcon));
@@ -451,7 +456,14 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor, bool retainKeys=false,Action? afterValidation=null)
     {
         var next = doc.DeepClone().AsObject();
-        change(Resolve(next)["layers"]!.AsArray());
+        var changedLayers=Resolve(next)["layers"]!.AsArray();
+        change(changedLayers);
+        foreach (var row in Rows.Where(r=>r.Locked))
+        {
+            var old=RowLayer(row.Index);
+            if (!JsonNode.DeepEquals(old,changedLayers.FirstOrDefault(n=>NodeId(n!)==NodeId(old))))
+                throw new InvalidOperationException(L.T("Unlock this layer first")+" · "+row.Name);
+        }
         if (JsonNode.DeepEquals(next, doc)) return;
         var check = Composition.Load(Encoding.UTF8.GetBytes(next.ToJsonString()));
         if (Inside) check.Dispose();
