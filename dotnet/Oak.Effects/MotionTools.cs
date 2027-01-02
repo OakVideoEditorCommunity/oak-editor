@@ -241,7 +241,6 @@ public sealed partial class EffectsView
                 break;
             case "overlay":
                 Curves.Overlay=!Curves.Overlay;
-                Curves.Speed=false;
                 vm.Graph=true;
                 Curves.InvalidateVisual();
                 break;

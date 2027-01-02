@@ -11,7 +11,9 @@ public sealed partial class Editor
         get => query;
         set
         {
+            if (query == (value ?? "")) return;
             query = value ?? "";
+            Notify(nameof(InspectorQuery));
             Notify(nameof(VisibleTransforms),nameof(VisibleFilters),nameof(VisibleStack));
         }
     }

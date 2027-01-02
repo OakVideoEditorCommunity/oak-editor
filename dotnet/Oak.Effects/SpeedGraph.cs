@@ -31,28 +31,51 @@ public sealed partial class CurveView
             cached = default;
         }
     }
-    (long Version, int Selection, string Track, int Samples, double Start, double Zoom) cached;
+    (long Version, int Selection, string Track, int Samples, double Start, double Zoom, bool Overlay) cached;
+    readonly List<(string Name, List<(double Time,double? Speed)> Points)> comparison = [];
     readonly List<(double Time, double? Speed)> velocities = [];
     void DrawSpeed(DrawingContext dc, Editor vm, JsonArray keys, Action<string, double, double, IBrush> text)
     {
         int steps = Math.Clamp((int)W / 3, 64, 512);
-        var stamp = (vm.Version, vm.Selection, vm.ActiveId, steps, Viewport.Start, Viewport.Zoom);
+        var stamp = (vm.Version, vm.Selection, vm.ActiveId, steps, Viewport.Start, Viewport.Zoom, Overlay);
         if (cached != stamp)
         {
             velocities.Clear();
             var tracks = new JsonObject { ["x"] = keys.DeepClone() };
             var layer = new JsonObject { ["id"] = 1, ["source"] = "null", ["curves"] = tracks, ["start"] = vm.Selected!["start"]?.DeepClone() ?? new JsonArray(0, 1) };
-            var doc = LayerFactory.Object(LayerFactory.Fields(("version", 1), ("root", LayerFactory.Fields(("size", new[] { 1, 1 }), ("duration", new[] { (int)Math.Ceiling(span), 1 }), ("layers", new[] { layer })))));
+            comparison.Clear();
+            var layers = new List<JsonObject> { layer };
+            var ratios = new List<double>();
+            if (Overlay)
+            foreach (var ch in vm.Channels)
+            {
+                if (ch.Spec.Id == vm.ActiveId || vm.KeysOf(ch.Spec.Id) is not {Count: >0} curve) continue;
+                var other = layer.DeepClone().AsObject();
+                other["id"] = layers.Count + 1;
+                other["curves"]!["x"] = curve.DeepClone();
+                layers.Add(other);
+                comparison.Add((ch.Name, []));
+                ratios.Add(ch.Spec.Factor / vm.SelectedChannel.Spec.Factor);
+            }
+            var doc = LayerFactory.Object(LayerFactory.Fields(("version", 1), ("root", LayerFactory.Fields(("size", new[] { 1, 1 }), ("duration", new[] { (int)Math.Ceiling(span), 1 }), ("layers", layers.ToArray())))));
             using var scene = Composition.Load(System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString()));
             for (int i = 0; i < steps; i++)
             {
                 double t = Viewport.Time((double)i/steps)*span;
                 var (n, d) = Editor.Time(t);
-                var v = JsonNode.Parse(scene.Velocities(n, d))![0]!["x"]?.GetValue<double>();
+                var samples = JsonNode.Parse(scene.Velocities(n, d))!;
+                var v = samples[0]!["x"]?.GetValue<double>();
+                for (int j=0; j<comparison.Count; j++)
+                    comparison[j].Points.Add((t,samples[j+1]!["x"]?.GetValue<double>() * ratios[j]));
                 velocities.Add((t, v));
             }
             low = Math.Min(0, velocities.Min(p => p.Speed ?? 0));
             high = Math.Max(0, velocities.Max(p => p.Speed ?? 0));
+            foreach (var line in comparison)
+            {
+                low = Math.Min(low,line.Points.Min(p=>p.Speed ?? 0));
+                high = Math.Max(high,line.Points.Max(p=>p.Speed ?? 0));
+            }
             var pad = Math.Max(0.01, (high - low) * 0.2);
             low -= pad;
             high += pad;
@@ -67,6 +90,20 @@ public sealed partial class CurveView
         }
         using var clip = dc.PushClip(new Rect(Left-6,0,W+32,Bounds.Height));
         text(L.T("Drag a white handle to edit velocity"), Left, 6, Accent);
+        for (int j=0; j<comparison.Count; j++)
+        {
+            var ink = inks[j%inks.Length];
+            var stroke = new Pen(ink,1.4);
+            text(comparison[j].Name,Left,26+j*16,ink);
+            Point? prior = null;
+            foreach (var sample in comparison[j].Points)
+            {
+                if (sample.Speed == null) { prior=null; continue; }
+                var point = Map(sample.Time,sample.Speed.Value);
+                if (prior is {} from) dc.DrawLine(stroke,from,point);
+                prior = point;
+            }
+        }
         Point? prev = null;
         var pen = new Pen(Accent, 2);
         foreach (var (t, v) in velocities)

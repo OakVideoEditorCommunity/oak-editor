@@ -72,6 +72,7 @@ public sealed partial class EffectsView
         vm.Playing=false;
         Paths.Motion=false;
         PathToggle.IsChecked=Paths.IsVisible=true;
+        Paths.UpdateLayout();
         Paths.Refresh();
         Paths.StartPen();
         vm.Status=L.T("Click vertices · Close at the first point · Enter for an open stroke · Esc cancels");

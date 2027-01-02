@@ -94,6 +94,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         {
             RevealInspector?.Invoke();
             if (mask>=0) vm.MaskIndex=mask;
+            else vm.InspectorQuery="";
             Dispatcher.UIThread.Post(()=>
             {
                 if (mask>=0) MaskFeather.BringIntoView();
@@ -688,6 +689,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 throw new InvalidOperationException(L.T("This layer already has a perspective plane"));
             effects.Add((JsonNode)NewEffect(name, vm));
         });
+        vm.InspectorQuery="";
         LibraryUsed?.Invoke(name);
     });
     void SetInput(object? s, RoutedEventArgs e)

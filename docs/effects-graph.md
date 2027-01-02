@@ -101,3 +101,49 @@ or from the body of a source to connect an input.
 Before / after shows the selected node at the same frame in both panes.
 The left pane disables its effect stack and the right pane keeps it enabled
 as authored. The comparison does not edit the project.
+
+## Layers and animation
+
+Use Ctrl (Command on macOS) to toggle individual layers, Shift for a range,
+and Ctrl+A to select the filtered rows. F2 opens the layer's shared node
+properties. Locking protects layer data during edits. Solo changes the preview.
+The timeline context menu can copy the current basic property value to other
+selected layers. Hold Alt while dragging to bypass snapping. Blue marks recent
+preview requests. Green estimates retained frames from the byte budget and
+recent frame sizes. The engine does not report actual per-frame residency.
+
+Enable viewer overlays for transparency, safe areas, ruler ticks or a pair of
+guides positioned as percentages. These marks are excluded from export. With
+the pen mask tool, click to add points, Backspace to undo the last point,
+click the first point to close, Enter for an open stroke or Escape to cancel.
+Right-click a vertex to change its tangent type.
+
+Choose overlay in the animation tools to compare animated properties on the
+active layer. The active curve remains editable. Both value and speed graphs
+use displayed units on a shared scale. Right-click keys for interpolation,
+value and velocity controls.
+
+## Library and inspector
+
+Star effects in the library. The recent list keeps up to twenty entries.
+Save a single effect or the stack as an .oakfx file and apply it to append
+a copy including its keyframes. External graph connections must be resolved
+separately. Presets are limited to 128 effects and imports to 4 MiB. The
+inspector search matches basic channels, effect names and their inputs.
+Resetting visible basic values respects animation at the current frame.
+Resetting an entire effect removes its keys. Set OAK_DEVELOPER=1 before
+starting the editor to expose the raw layer JSON editor.
+
+In the expression editor, Tab accepts a suggested completion. Use the target
+button to insert a property reference at the caret or replace selected text.
+The syntax preview is a reading aid. Build validates the expression.
+
+## Project browser
+
+F2 renames a selected composition or sequence. Ctrl+Shift+R opens the file
+locator for one selected media item. Delete uses the existing removal checks.
+The composition context menu lists direct uses by parent composition and
+timeline clip. Replacement updates all matching links in the chosen parent,
+or one chosen clip. Duplicate with nested compositions creates one copy per
+reachable composition, preserving shared children within the copy. Both
+trees continue to use the same source footage.

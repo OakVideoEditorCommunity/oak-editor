@@ -53,6 +53,7 @@ public sealed partial class NodeDialog : Window
                 Move(stack.IndexOf(source.Data), stack.IndexOf(dest.Data));
         });
         Input.TextChanged += (_, _) => { if (Input.Text != synced) Sample.Text = ""; };
+        EnableCompletion();
         Try(() => Refresh());
     }
     void Try(Action fn)

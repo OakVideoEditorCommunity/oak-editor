@@ -1105,6 +1105,17 @@ internal sealed partial class Workspace
         model.LinkScale=false;
         if (Math.Abs(model.TransformRows[3].Initial-130)>.001) throw new Exception("Linked scale");
         Console.WriteLine("CROSS_LAYER_KEYS_OK");
+        model.InspectorQuery="scale_";
+        if (model.VisibleTransforms.Count()!=2 || model.VisibleFilters.Any()) throw new Exception("Inspector filtering");
+        model.ResetVisible(true);
+        model.InspectorQuery="";
+        if (model.TransformRows[2].Initial!=100 || model.TransformRows[3].Initial!=100) throw new Exception("Reset scale");
+        if (NodeDialog.Completion("value + wig",11).Word!="wiggle(5, 10)") throw new Exception("Expression completion");
+        var portable=System.Text.Json.Nodes.JsonNode.Parse("""[{"type_id":"test","curves":{"x":[{"value":2}]}}]""")!.AsArray();
+        var saved=EffectsView.PortableStack(portable);
+        portable.Clear();
+        if (saved[0]!["curves"]!["x"]![0]!["value"]!.GetValue<int>()!=2) throw new Exception("Preset keys");
+        Console.WriteLine("INSPECTOR_PRESETS_OK");
         model.SetComposition("Picker",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
         UpdateLayout();
