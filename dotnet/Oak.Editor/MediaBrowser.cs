@@ -355,13 +355,15 @@ internal sealed partial class Workspace
             sequenceSymbols.Add(seq.Id, symbol);
             rows.Children.Add(entry);
         }
+        var names = entries.ToDictionary(entry => entry.Id, entry => entry.Label);
         foreach (var item in binSources)
         {
-            string name = Path.GetFileName(item.Path);
-            if (!Match(item.Id, name)) continue;
+            string file = Path.GetFileName(item.Path);
+            string name = names.GetValueOrDefault(item.Id) is { Length: > 0 } label ? label : file;
+            if (!Match(item.Id, name) && !Match(item.Id, file)) continue;
             var modifiers = KeyModifiers.None;
             var entry = MediaEntry(name, item.Width > 0 ? "▶" : "♫", item.Width > 0 ?
-                $"{item.Width} × {item.Height}" : Path.GetExtension(name), () => SelectMedia(item, modifiers), out _, item);
+                $"{item.Width} × {item.Height}" : Path.GetExtension(file), () => SelectMedia(item, modifiers), out _, item);
             entry.AddHandler(PointerPressedEvent, (_, e) =>
             {
                 modifiers = e.KeyModifiers;
@@ -376,6 +378,7 @@ internal sealed partial class Workspace
             };
             entry.ContextMenu = new ContextMenu { Items = {
                 Item(Labels.OpenMedia, () => ShowSource(item)),
+                Item(Local("重命名", "Rename"), () => RenameBinItem(item.Id)),
                 Item(Local("重定位素材…","Locate media…"), () => _ = LocateMedia(fileId:item.Id)),
                 Item(Local("添加到合成","Add to composition"), () =>
                 {
@@ -582,12 +585,26 @@ internal sealed partial class Workspace
         return menu;
     }
 
+    private void RenameBinItem(ulong id)
+    {
+        var entry = entries.Single(e => e.Id == id);
+        var name = entry.Label.Length > 0 ? entry.Label : Path.GetFileName(binSources.Single(s => s.Id == id).Path);
+        AskValue(Local("重命名项目条目", "Rename project item"), name,
+            value => Change(() => document.RenameBinEntry(id, value)));
+    }
+
     private bool BrowserDelete(KeyEventArgs e)
     {
         if (!TextOrPickerHasFocus(e) && mediaScroll.IsKeyboardFocusWithin)
         {
-            if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None)
+            if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None &&
+                mediaSelection.Count + folderSelection.Count + selectedSequences.Count + selectedScenes.Count == 1)
             {
+                if (mediaSelection.Count + folderSelection.Count == 1)
+                {
+                    RenameBinItem(mediaSelection.Concat(folderSelection).Single());
+                    return true;
+                }
                 if (selectedScenes.Count == 1)
                 {
                     var scene = binScenes.Single(s => selectedScenes.Contains(s.Key));

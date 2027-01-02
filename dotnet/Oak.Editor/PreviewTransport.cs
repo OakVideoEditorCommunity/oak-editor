@@ -15,6 +15,7 @@ internal sealed class PreviewTransport : IDisposable
     public Viewer? Active { get; private set; }
     private CancellationTokenSource? current;
     private AudioThread? output;
+    private sealed class DeviceFailure(string message, Exception? inner = null) : IOException(message, inner);
     internal Task Completion { get; private set; } = Task.CompletedTask;
 
     /// <summary>Release the selected output after stopping playback so the next start resolves devices
@@ -67,14 +68,31 @@ internal sealed class PreviewTransport : IDisposable
         long end, bool audio, CancellationTokenSource run, Action<string> report, long loopFrame)
     {
         var token = run.Token;
-        bool configured = false;
+        bool configured = false, retried = false;
         Task<float[]>? pending = null;
         try
         {
             long finalFrame = checked((long)((Int128)(end - 1) * rate.Numerator / ((Int128)48000 * rate.Denominator)));
             while (start < end)
             {
-                await PlayOnce(start, finalFrame);
+                try { await PlayOnce(start, finalFrame); }
+                catch (DeviceFailure failure) when (!retried && current == run && !token.IsCancellationRequested)
+                {
+                    // Reopen once, resuming at the audible sample rather than the write cursor.
+                    retried = true;
+                    configured = false;
+                    output!.Stop(release: true);
+                    report((Labels.Chinese ? "正在重新连接音频设备… " : "Reconnecting audio output… ") + failure.Message);
+                    if (pending != null)
+                    {
+                        var stale = pending;
+                        pending = null;
+                        await stale;
+                    }
+                    await Task.Delay(500, token);
+                    start = ClockSample;
+                    continue;
+                }
                 if (!viewer.LoopPlayback || token.IsCancellationRequested) break;
                 start = FrameTime.FirstSample(loopFrame, rate);
                 ClockSample = start;
@@ -109,6 +127,12 @@ internal sealed class PreviewTransport : IDisposable
             run.Dispose();
         }
 
+        async Task<long> Send(float[]? block, bool restart)
+        {
+            try { return await output!.Exchange(block, restart, restart && !configured ? App.Defaults : null, token); }
+            catch (IOException ex) { throw new DeviceFailure(ex.Message, ex); }
+        }
+
         // Drive video from consumed audio frames or elapsed time for silent playback. Keep mixing ahead of
         // the playhead.
         async Task PlayOnce(long start, long finalFrame)
@@ -127,8 +151,9 @@ internal sealed class PreviewTransport : IDisposable
                 // Ignore idle-stream underruns before the first push. Resolve a
                 // saved USB interface on each play, but not on each loop.
                 viewer.PrimePlayback(document, id);
-                var initial = await output.Exchange(block, true, configured ? null : App.Defaults, token);
+                var initial = await Send(block, true);
                 token.ThrowIfCancellationRequested();
+                if (retried && !configured) report(Labels.Chinese ? "音频设备已重新连接" : "Audio output reconnected");
                 configured = true;
                 Queued = initial;
                 levels.Append(cursor, block);
@@ -143,7 +168,7 @@ internal sealed class PreviewTransport : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (audio)
                 {
-                    var queued = await output!.Exchange(null, false, null, token);
+                    var queued = await Send(null, false);
                     token.ThrowIfCancellationRequested();
                     Queued = queued;
                 }
@@ -154,7 +179,7 @@ internal sealed class PreviewTransport : IDisposable
                 // Empty while the mixer waits on a 4K decode is recoverable.
                 // Only declare a device stall when it has samples to consume.
                 if (sample != lastSample || Queued == 0) progress.Restart();
-                if (progress.Elapsed.TotalSeconds > 2) throw new IOException("Audio output stalled");
+                if (progress.Elapsed.TotalSeconds > 2) throw new DeviceFailure("Audio output stalled");
                 lastSample = sample;
                 var peaks = levels.Consume(sample);
                 if (peaks.HasValue) LevelsChanged?.Invoke(peaks.Value);
@@ -182,7 +207,7 @@ internal sealed class PreviewTransport : IDisposable
                         pending = null;
                         var block = await ready;
                         token.ThrowIfCancellationRequested();
-                        var remaining = await output!.Exchange(block, false, null, token);
+                        var remaining = await Send(block, false);
                         token.ThrowIfCancellationRequested();
                         Queued = remaining;
                         levels.Append(cursor, block);

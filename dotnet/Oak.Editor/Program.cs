@@ -398,12 +398,22 @@ internal sealed partial class Workspace : Oak.Views.Shell
     private bool picking;
     private readonly ProjectHubPanel projects = new();
     private LibrarySnapshot? library;
-    private CancellationTokenSource? copying;
+    private CancellationTokenSource? copying
+    {
+        get;
+        set
+        {
+            field = value;
+            CancelTransfer.IsVisible = value != null;
+        }
+    }
 
     /// <summary>Construct the editing surface and connect its commands.</summary>
     public Workspace()
     {
         status = Status;
+        CancelTransfer.Content = Local("取消", "Cancel") + " (Esc)";
+        CancelTransfer.Click += (_, _) => copying?.Cancel();
         LeaseWarning.Text = Local("工程库写入已中断。后续编辑仅保存在本机，请另存副本。", "Library writes stopped. Further edits stay local. Save a separate copy.");
         SaveDetached.Content = Local("另存副本…", "Save a copy…");
         SaveDetached.Click += (_,_) => Pick(Operation.Save);
@@ -1319,6 +1329,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
                 }
                 finally { copying = null; }
             }
+            else if (op == Operation.Open) await OpenLocalProject(path);
             else if (op == Operation.Library) await LoadLibrary(path);
             else if (op is Operation.ImportCaptions or Operation.ExportCaptions)
                 await TransferCaptions(path, trackId, replacement);
@@ -1337,21 +1348,51 @@ internal sealed partial class Workspace : Oak.Views.Shell
         finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
+    private async Task<byte[]> ReadProjectFile(string path)
+    {
+        using var cancel = new CancellationTokenSource();
+        copying = cancel;
+        status.Text = $"{Labels.Opening}   {Path.GetFileName(path)}";
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(path, cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            return bytes;
+        }
+        finally { copying = null; }
+    }
+
+    private async Task OpenLocalProject(string path)
+    {
+        if (document != null) { OpenRecent(path); return; }
+        bool previous = picking;
+        picking = true;
+        menu.IsEnabled = shellBody.IsEnabled = false;
+        try
+        {
+            var opened = await ReadProjectFile(path);
+            Begin(EditorSession.RestoreOve(opened));
+            document!.AttachOpenedFile(path, opened);
+            openedOve = Path.GetFullPath(path);
+            status.Text = $"{Labels.AutoSave}   {openedOve}";
+            ResumeLastChat();
+            revertItem.IsEnabled = true;
+            RememberProject(path);
+        }
+        catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
+        catch (Exception error) { status.Text = error.Message; }
+        finally
+        {
+            picking = previous;
+            menu.IsEnabled = shellBody.IsEnabled = !previous;
+        }
+    }
+
     /// <summary>Route a file command through the active document.</summary>
     private void FileAction(Operation op, string path, bool current = false, ExportReplacement? replacement = null)
     {
         switch (op)
         {
-            case Operation.Open:
-                var opened = File.ReadAllBytes(path);
-                Begin(EditorSession.RestoreOve(opened));
-                document.AttachOpenedFile(path, opened);
-                openedOve = Path.GetFullPath(path);
-                status.Text = $"{Labels.AutoSave}   {openedOve}";
-                ResumeLastChat();
-                revertItem.IsEnabled = true;
-                RememberProject(path);
-                break;
             case Operation.TestTone:
                 if (selected is not { } seq) throw new InvalidOperationException(Labels.Select);
                 Change(() => document.PlaceTestTone(seq.Id, sequenceViewer.Position, path, replacement));

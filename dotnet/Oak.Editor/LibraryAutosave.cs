@@ -56,6 +56,9 @@ internal sealed partial class Workspace
         picking = true;
         menu.IsEnabled = shellBody.IsEnabled = false;
         contention.Content = null;
+        using var cancel = new CancellationTokenSource();
+        copying = cancel;
+        status.Text = Labels.Opening;
         try
         {
             var entry = snapshot.Projects[index];
@@ -63,7 +66,7 @@ internal sealed partial class Workspace
             // the revision and bytes from the same fresh snapshot, while
             // retaining the row identity originally selected by the user.
             var original = snapshot.Revision(index);
-            using var latest = await LibrarySnapshot.CreateAsync(target.Path);
+            using var latest = await LibrarySnapshot.CreateAsync(target.Path, cancel.Token);
             int row = latest.Projects.ToList().FindIndex(item => item.Uuid == entry.Uuid);
             var token = row < 0 ? default : latest.Revision(row);
             if (token.Row != original.Row)
@@ -75,15 +78,17 @@ internal sealed partial class Workspace
             string backup;
             try
             {
+                cancel.Token.ThrowIfCancellationRequested();
                 var prepared = await LibraryLease.PrepareAsync(async () =>
                 {
-                    string file = await target.BackupAsync(Path.Combine(WorkspaceState, "library-backups"));
-                    return (file, data: await Task.Run(() => latest.ReadProject(row)));
+                    string file = await target.BackupAsync(Path.Combine(WorkspaceState, "library-backups"), cancel.Token);
+                    return (file, data: await Task.Run(() => latest.ReadProject(row, cancel.Token)));
                 }, () => LeaseRequest(target, token, session, "renew"), TimeSpan.FromSeconds(20));
                 backup = prepared.file;
                 var data = prepared.data;
                 target.Verify();
                 await LeaseRequest(target, token, session, "renew");
+                cancel.Token.ThrowIfCancellationRequested();
                 Begin(EditorSession.RestoreOve(data), entry.Name);
             }
             catch
@@ -94,6 +99,7 @@ internal sealed partial class Workspace
             StartWriter(entry, token, session);
             status.Text += $" · {backup}";
         }
+        catch (Exception) when (cancel.IsCancellationRequested && document == null) { status.Text = Labels.Cancelled; }
         catch (LibraryBusy error)
         {
             status.Text = error.Message;
@@ -102,7 +108,7 @@ internal sealed partial class Workspace
                 () => { if (library == snapshot) opening = OpenEntry(snapshot, index); });
         }
         catch (Exception error) { status.Text = error.Message; }
-        finally { picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
+        finally { copying = null; picking = false; menu.IsEnabled = shellBody.IsEnabled = true; }
     }
 
     /// <summary>Present alternatives when another writer holds the lease.</summary>

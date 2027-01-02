@@ -22,7 +22,7 @@ internal sealed partial class Workspace
     private readonly Dictionary<ulong,DeliveryDraft> deliveryDrafts = [];
     private Action? captureDelivery;
 
-    private void BuildDelivery()
+    private void BuildDelivery(ExportJob? editing = null)
     {
         if (selected is not { } seq)
         {
@@ -276,7 +276,13 @@ internal sealed partial class Workspace
             qualityValues[qualityMode] = value.Text ?? "";
             Customize();
         };
-        if (deliveryDrafts.TryGetValue(sequence,out var draft))
+        if (editing != null)
+        {
+            apply.IsVisible = false;
+            enqueue.Content = Local("更新排队任务", "Update queued job");
+            cancel.Content = Local("取消修改", "Cancel edit");
+        }
+        if ((editing?.Draft ?? deliveryDrafts.GetValueOrDefault(sequence)) is { } draft)
         {
             updating = true;
             presets.SelectedIndex = draft.Preset;
@@ -285,7 +291,7 @@ internal sealed partial class Workspace
             audioCodec.SelectedIndex = draft.Audio;
             range.SelectedIndex = area.HasValue ? draft.Range : 0;
             mode.SelectedIndex = qualityMode = draft.Mode;
-            qualityValues = draft.Values;
+            qualityValues = draft.Values.ToArray();
             value.Text = qualityValues[qualityMode];
             aac.SelectedIndex = draft.Rate;
             audioWanted = draft.Sound;
@@ -294,9 +300,10 @@ internal sealed partial class Workspace
             updating = false;
         }
         Refresh();
-        captureDelivery = () => deliveryDrafts[sequence] = new(destination.Text,presets.SelectedIndex,
+        DeliveryDraft Capture() => new(destination.Text,presets.SelectedIndex,
             format.SelectedIndex,videoCodec.SelectedIndex,audioCodec.SelectedIndex,range.SelectedIndex,
             qualityMode,qualityValues.ToArray(),aac.SelectedIndex,audioWanted,captionsWanted);
+        captureDelivery = editing == null ? () => deliveryDrafts[sequence] = Capture() : null;
 
         browse.Click += async (_, _) =>
         {
@@ -325,11 +332,11 @@ internal sealed partial class Workspace
                 if (!Compatible()) return;
                 var (preset, burn, quality, settings, target) = model.Validate(length, area);
                 error.Text = null;
-                _ = StartSequenceExport(sequence, preset, burn, quality, settings, target, queueOnly);
+                _ = StartSequenceExport(sequence, preset, burn, quality, settings, target, queueOnly, Capture(), editing);
             }
             catch (Exception ex) { error.Text = ex.Message; }
         }
-        cancel.Click += (_, _) => SelectPage("edit");
+        cancel.Click += (_, _) => { if (editing == null) SelectPage("edit"); else BuildDelivery(); };
         apply.Click += (_, _) => Submit(false);
         enqueue.Click += (_, _) => Submit(true);
         ExportSlot.Content = dialog;
@@ -368,7 +375,7 @@ internal sealed partial class Workspace
 
     /// <summary>Start a configured export for the selected sequence.</summary>
     private async Task StartSequenceExport(ulong sequence, ExportPreset preset, bool burnCaptions,
-        VideoQuality? quality, ExportSettings settings, string? target, bool queueOnly)
+        VideoQuality? quality, ExportSettings settings, string? target, bool queueOnly, DeliveryDraft? draft = null, ExportJob? editing = null)
     {
         if (picking) return;
         picking = true;
@@ -381,7 +388,8 @@ internal sealed partial class Workspace
             if (path == null) return;
             var replacement = await ConfirmExportReplacement(path);
             if (!await WaitForExportPreview()) return;
-            _ = Export(sequence, path, preset, burnCaptions, quality, settings, queueOnly, replacement);
+            _ = Export(sequence, path, preset, burnCaptions, quality, settings, queueOnly, replacement,
+                draft: draft == null ? null : draft with { Path = path }, editing: editing);
         }
         catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
         catch (Exception error)

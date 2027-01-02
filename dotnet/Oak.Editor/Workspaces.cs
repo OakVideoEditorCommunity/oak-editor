@@ -1129,6 +1129,11 @@ internal sealed partial class Workspace
         model.InspectorQuery="";
         if (model.TransformRows[2].Initial!=100 || model.TransformRows[3].Initial!=100) throw new Exception("Reset scale");
         if (NodeDialog.Completion("value + wig",11).Word!="wiggle(5, 10)") throw new Exception("Expression completion");
+        var formulaDialog = new NodeDialog(model);
+        if (formulaDialog.ContextCompletion("prop",4).Word is not { } reference ||
+            !reference.StartsWith($"property({model.PropertySources[model.Selection].Split(' ')[0]}, ",StringComparison.Ordinal))
+            throw new Exception("Contextual property completion");
+        formulaDialog.Close();
         var portable=System.Text.Json.Nodes.JsonNode.Parse("""[{"type_id":"test","curves":{"x":[{"value":2}]}}]""")!.AsArray();
         var saved=EffectsView.PortableStack(portable);
         portable.Clear();

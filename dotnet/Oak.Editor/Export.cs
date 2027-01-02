@@ -109,7 +109,8 @@ internal sealed partial class Workspace
         public string? Error { get; set; }
         public ExportState State { get; set; }
         public bool Done => Finished.HasValue;
-        public ExportStartGate Gate { get; } = new();
+        public ExportStartGate Gate { get; set; } = null!;
+        public DeliveryDraft? Draft { get; init; }
         public bool Scheduled { get; set; }
         public bool Parked => State == ExportState.Waiting && !Gate.Task.IsCompleted;
         public CancellationTokenSource Cancel { get; } = new();
@@ -165,7 +166,7 @@ internal sealed partial class Workspace
     /// <summary>Run the sequence export while tracking progress, cancellation and output
     /// replacement.</summary>
     private async Task Export(ulong sequence, string path, ExportPreset preset, bool burnCaptions,
-        VideoQuality? quality, ExportSettings? settings = null, bool queueOnly = false, ExportReplacement? replacement = null, OakEffects.CompositionExport? composition = null)
+        VideoQuality? quality, ExportSettings? settings = null, bool queueOnly = false, ExportReplacement? replacement = null, OakEffects.CompositionExport? composition = null, DeliveryDraft? draft = null, ExportJob? editing = null)
     {
         string name = Path.GetFileName(path);
         settings ??= new();
@@ -174,7 +175,10 @@ internal sealed partial class Workspace
         {
             job = new(path, composition?.Format ?? document.Sequences.Single(s => s.Id == sequence), preset, burnCaptions,
                 quality, settings, composition?.Duration ?? settings.Duration(document.Length(sequence)))
-                { SourceSequence = composition == null ? sequence : null };
+                { SourceSequence = composition == null ? sequence : null, Draft = draft };
+            if (editing != null && (!editing.Parked || editing.Scheduled || !exportHistory.Contains(editing)))
+                throw new InvalidOperationException(Local("任务已开始或已取消", "Job started or cancelled"));
+            job.Gate = new ExportStartGate(job.Cancel, editing?.Gate);
         }
         catch (Exception error) { status.Text = $"{name} · {error.Message}"; return; }
 
@@ -206,7 +210,12 @@ internal sealed partial class Workspace
                 : document.ExportAsync(sequence, path, preset, progress, cancel.Token,
                 burnCaptions, quality, settings, job.Gate.Task, replacement);
             exports.Add(row, cancel);
-            exportHistory.Add(job);
+            if (editing == null) exportHistory.Add(job);
+            else
+            {
+                exportHistory[exportHistory.IndexOf(editing)] = job;
+                BuildDelivery();
+            }
             exportRows.Children.Add(strip);
             exportPanel.IsVisible = true;
             // Once enqueued, always await the worker, even if the desktop
@@ -230,7 +239,7 @@ internal sealed partial class Workspace
         catch (OperationCanceledException)
         {
             job.State = ExportState.Cancelled;
-            if (!windowClosed) status.Text = $"{Labels.Cancelled}   {path}";
+            if (!windowClosed && exportHistory.Contains(job)) status.Text = $"{Labels.Cancelled}   {path}";
         }
         catch (Exception error)
         {

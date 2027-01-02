@@ -18,7 +18,18 @@
         <Button Grid.Column="2" Content="{DynamicResource effects.remove}" x:Name="ClearButton" Click="Clear"/>
       </Grid>
       <StackPanel Orientation="Horizontal" Spacing="6">
-        <Button Content="⌖" Click="PickReference" ToolTip.Tip="{DynamicResource p2.link}" AutomationProperties.Name="{DynamicResource p2.link}"/>
+        <Button x:Name="ReferenceButton" Content="⌖" ToolTip.Tip="{DynamicResource p2.link}" AutomationProperties.Name="{DynamicResource p2.link}">
+          <Button.Flyout>
+            <Flyout Placement="Bottom" Opened="PickReference">
+              <StackPanel Width="380" Spacing="6">
+                <TextBox x:Name="ReferenceSearch" PlaceholderText="{DynamicResource p2.referenceSearch}"
+                         TextChanged="FilterReferences" KeyDown="ReferenceKey"/>
+                <ListBox x:Name="ReferenceMatches" Height="235" DoubleTapped="ChooseReference" KeyDown="ReferenceKey"/>
+                <Button Content="{DynamicResource nodes.reference}" HorizontalAlignment="Stretch" Click="ChooseReference"/>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <ComboBox x:Name="Presets" Width="124"/>
         <Button Content="{DynamicResource nodes.load}" x:Name="LoadPreset" Click="Preset"/>
         <Border Background="#555555" Width="1" Margin="8,3"/>

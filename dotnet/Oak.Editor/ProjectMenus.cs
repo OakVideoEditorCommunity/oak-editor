@@ -38,7 +38,7 @@ internal sealed partial class Workspace
     private void OpenRecent(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException(path);
-        if (document == null) { FileAction(Operation.Open, path); return; }
+        if (document == null) { if (!picking) opening = OpenLocalProject(path); return; }
         // Give each open project its own undo history and native resources.
         var start = ProjectEditorProcess();
         start.ArgumentList.Add("--open-ove");

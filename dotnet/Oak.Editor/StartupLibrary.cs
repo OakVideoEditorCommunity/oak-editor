@@ -23,7 +23,7 @@ internal sealed partial class Workspace
     {
         if (args is ["--open-ove", var path])
         {
-            Try(() => OpenRecent(path));
+            await (opening = OpenLocalProject(path));
             return;
         }
         if (args is ["--library-stdin", "--new-project"])

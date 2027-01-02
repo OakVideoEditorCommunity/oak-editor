@@ -170,6 +170,7 @@ internal sealed partial class Workspace
             }, DragDropEffects.Move);
             BinDropTarget(button, () => item.Id);
             button.ContextMenu = new ContextMenu { Items = {
+                Item(Local("重命名", "Rename"), () => RenameBinItem(item.Id)),
                 Item(Local("重定位文件夹素材…", "Locate folder media…"), () => _ = LocateMedia(folderId:item.Id)),
                 CutBinMenu(item.Id), CopyBinMenu(item.Id), PasteBinMenu(item.Id),
                 MoveEntryMenu(() => BinTargets(item.Id)),

@@ -142,8 +142,9 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Dispatch a row operation against the selected library target.</summary>
-    private async Task<string> ApplyRow(LibraryTarget target, string action, string value, byte[]? snapshot, string? name, string? expected, LibraryRevision? revision = null, Guid? session = null, LibraryRevision? confirmed = null)
+    private async Task<string> ApplyRow(LibraryTarget target, string action, string value, byte[]? snapshot, string? name, string? expected, LibraryRevision? revision = null, Guid? session = null, LibraryRevision? confirmed = null, CancellationToken cancelRead = default)
     {
+        cancelRead.ThrowIfCancellationRequested();
         target.Verify();
         var start = EditorProcess();
         start.ArgumentList.Add("--library-add");
@@ -157,6 +158,7 @@ internal sealed partial class Workspace
         bool reading = action is "history" or "list" or "read" or "head" or "details" or "export";
         bool managing = action is "acquire" or "renew" or "release";
         using var deadline = new CancellationTokenSource(managing ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(2));
+        using var registration = reading ? cancelRead.Register(deadline.Cancel) : default;
         // Cancellation of a blocked OS pipe write is not guaranteed. A
         // separate callback must be able to release the writer on timeout.
         using var watchdog = deadline.Token.Register(() =>
@@ -218,8 +220,10 @@ internal sealed partial class Workspace
                 catch (InvalidOperationException) when (process.HasExited) { }
                 await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
             }
+            if (reading) cancelRead.ThrowIfCancellationRequested();
             throw new IOException(Labels.Translate("ui.LibraryCommands.write_outcome_unknown_reopen_the_library", "Write outcome unknown. Reopen the library."), failure);
         }
+        if (reading) cancelRead.ThrowIfCancellationRequested();
         if (action == "delete" && LibraryDeleteFeedback.MessageForExitCode(process.ExitCode, Local) is { } deleteFeedback)
             throw new IOException(deleteFeedback);
         if (process.ExitCode == LibrarySchemaFeedback.SchemaExitCode)

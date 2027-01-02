@@ -397,13 +397,13 @@ internal sealed partial class Workspace
     // Only the worker talks to the server. Its process deadline applies to
     // stalled DNS, connection establishment and reads as well as writes.
     /// <summary>Decode a remote worker reply using the operation-specific reader.</summary>
-    private async Task<T> RemoteRead<T>(LibraryTarget target, string action, string uuid, Func<BinaryReader, T> read)
+    private async Task<T> RemoteRead<T>(LibraryTarget target, string action, string uuid, Func<BinaryReader, T> read, CancellationToken cancel = default)
     {
         var dir = Directory.CreateTempSubdirectory("oak-pg-");
         try
         {
             string response = Path.Combine(dir.FullName, "result");
-            await ApplyRow(target, action, uuid, null, response, null);
+            await ApplyRow(target, action, uuid, null, response, null, cancelRead: cancel);
             return await Task.Run(() =>
             {
                 using var reader = new BinaryReader(File.OpenRead(response));
@@ -505,6 +505,9 @@ internal sealed partial class Workspace
         picking = true;
         menu.IsEnabled = shellBody.IsEnabled = false;
         contention.Content = null;
+        using var cancel = new CancellationTokenSource();
+        copying = cancel;
+        status.Text = Labels.Opening;
         Guid session = Guid.NewGuid();
         LibraryRevision head = default;
         bool acquired = false;
@@ -514,7 +517,7 @@ internal sealed partial class Workspace
             LibraryRevision Revision(BinaryReader r) => new(entry.Uuid, r.ReadInt64(), r.ReadInt64());
             if (live)
             {
-                head = await RemoteRead(target, "head", entry.Uuid, Revision);
+                head = await RemoteRead(target, "head", entry.Uuid, Revision, cancel.Token);
                 if (row.HasValue && row != head.Row) throw new IOException(Labels.Translate("ui.PostgresLibraryMenu.project_replaced", "Project replaced"));
                 await LeaseRequest(target, head, session, "acquire");
                 acquired = true;
@@ -523,7 +526,8 @@ internal sealed partial class Workspace
             async Task<byte[]> Read()
             {
                 var (version, bytes) = await RemoteRead(target, "read", entry.Uuid, r =>
-                    (Revision(r), r.ReadBytes(checked((int)(r.BaseStream.Length - r.BaseStream.Position)))));
+                    (Revision(r), r.ReadBytes(checked((int)(r.BaseStream.Length - r.BaseStream.Position)))), cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
                 if (!live) return bytes;
                 if (version != head) throw new IOException(Labels.Translate("ui.PostgresLibraryMenu.project_changed", "Project changed"));
                 string folder = Path.Combine(WorkspaceState, "library-backups");
@@ -537,11 +541,13 @@ internal sealed partial class Workspace
             var data = live ? await LibraryLease.PrepareAsync(Read,
                 () => LeaseRequest(target, head, session, "renew"), TimeSpan.FromSeconds(20)) : await Read();
             if (live) await LeaseRequest(target, head, session, "renew");
+            cancel.Token.ThrowIfCancellationRequested();
             Begin(EditorSession.RestoreOve(data));
             if (!live) return;
             StartWriter(entry, head, session);
             acquired = false;
         }
+        catch (Exception) when (cancel.IsCancellationRequested && document == null) { status.Text = Labels.Cancelled; }
         catch (LibraryBusy error)
         {
             status.Text = error.Message;
@@ -553,7 +559,7 @@ internal sealed partial class Workspace
         finally
         {
             if (acquired) await ReleaseWriter(target, head, session);
-            picking = false;
+            copying = null; picking = false;
             menu.IsEnabled = shellBody.IsEnabled = true;
         }
     }

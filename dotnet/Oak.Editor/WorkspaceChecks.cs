@@ -1793,11 +1793,22 @@ internal sealed partial class Workspace
             using (var linked = EditorSession.Create())
             {
                 var original = linked.Import(media);
+                var folderId = linked.AddFolder("Folder", null);
+                linked.RenameBinEntry(folderId, "新文件夹");
+                linked.RenameBinEntry(original, "素材别名");
+                EditHistory.Undo();
+                if (linked.BinEntries().Single(e => e.Id == original).Label == "素材别名")
+                    throw new Exception("Bin rename undo");
+                EditHistory.Redo();
                 string external = Path.Combine(root.FullName,"first.mkv");
                 linked.LinkProxy(original,external);
                 if (linked.Proxy(original) is not { Enabled:true, State:ProxyState.Ready }) throw new Exception("Link proxy");
                 using var copy = EditorSession.RestoreOve(linked.CaptureOve());
                 var item = copy.MediaItems().Single().Id;
+                if (copy.BinEntries().Single(e => e.Id == item).Label != "素材别名" ||
+                    !copy.BinEntries().Any(e => e.Folder == "新文件夹") || copy.MediaItems().Single().Path != media)
+                    throw new Exception("Bin rename persistence");
+                Console.WriteLine("BIN_RENAME_OK");
                 if (copy.Proxy(item).Path != external) throw new Exception("Restore proxy");
                 copy.LinkProxy(item,null);
                 if (copy.Proxy(item).Path.Length != 0 || !File.Exists(external)) throw new Exception("Detach proxy");
@@ -5705,6 +5716,17 @@ internal sealed partial class Workspace
             await Wait(true);
             if (exports.Count != 1 || !requested.SequenceEqual([Operation.Video]))
                 throw new Exception("Default H264 export did not start");
+            var originalJob = exportHistory.Last();
+            BuildDelivery(originalJob);
+            UpdateLayout();
+            dialog = (Oak.Views.SequenceExportView)ExportSlot.Content!;
+            Tagged<TextBox>(dialog, "export-quality-value").Text = "21";
+            Press(Tagged<Button>(dialog, "export-queue"));
+            await Until(() => !picking && originalJob.Done && exports.Count == 1, "Queue edit did not finish");
+            if (exportHistory.Last() is not { Parked: true, Draft: { } updated } ||
+                updated.Values[0] != "21" || updated.Path != video || File.Exists(video))
+                throw new Exception("Edited snapshot lost its settings or started early");
+            Console.WriteLine("QUEUE_EDIT_OK");
             dialog = await OpenSequenceDialog();
             Press(Tagged<Button>(dialog, "export-confirm"));
             await Until(() => Delivery.IsVisible && !picking &&
@@ -6138,6 +6160,13 @@ internal sealed partial class Workspace
         }
         else
         {
+            var cancelledOpen = OpenLive(library!, targetLibrary!, 0);
+            if (!CancelTransfer.IsVisible) throw new Exception("No cancellation action during open");
+            CancelTransfer.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await cancelledOpen;
+            if (document != null || HasWriterLease || picking || CancelTransfer.IsVisible || status.Text != Labels.Cancelled)
+                throw new Exception("Cancelled library open retained state");
+            Console.WriteLine("CANCEL_OPEN_OK");
             await ApplyRow(targetLibrary!, "acquire", original.Uuid, null, "亿", null, original, competitor);
             SendKey(button, Key.Enter, KeyModifiers.None);
             await opening!;

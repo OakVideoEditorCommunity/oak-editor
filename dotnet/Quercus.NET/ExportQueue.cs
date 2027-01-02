@@ -7,6 +7,15 @@ public sealed class ExportStartGate
 {
     private readonly TaskCompletionSource source;
     public ExportStartGate() => source = new(this, TaskCreationOptions.RunContinuationsAsynchronously);
+    internal CancellationTokenSource? Owner { get; }
+    internal ExportStartGate? Previous { get; set; }
+
+    /// <summary>Optionally supersede a parked snapshot only after the replacement freezes successfully.</summary>
+    public ExportStartGate(CancellationTokenSource owner, ExportStartGate? previous = null) : this()
+    {
+        Owner = owner;
+        Previous = previous;
+    }
     public Task Task => source.Task;
     public bool TrySetResult() => source.TrySetResult();
 }
@@ -27,9 +36,27 @@ internal sealed class ExportQueue
             gates.Remove(pending[key]);
             pending.Remove(key);
         }
-        if (pending.ContainsKey(path)) throw new IOException("Output already queued");
-        if (pending.Count >= Limit) throw new InvalidOperationException("Export queue full");
+        var next = start?.AsyncState as ExportStartGate;
+        if (next?.Owner is { } owner && owner.Token != cancel)
+            throw new ArgumentException("Export cancellation token does not match its gate");
+        var old = next?.Previous;
+        var replaced = old == null ? null : pending.Keys.SingleOrDefault(key =>
+            gates.TryGetValue(pending[key], out var gate) && gate == old.Task);
+        if (old != null && (replaced == null || old.Task.IsCompleted || old.Owner == null ||
+            old.Owner.IsCancellationRequested || start!.IsCompleted || next!.Owner == old.Owner))
+            throw new InvalidOperationException("Export is no longer editable");
+        if (pending.ContainsKey(path) && !pending.Comparer.Equals(path, replaced))
+            throw new IOException("Output already queued");
+        if (pending.Count >= Limit && replaced == null) throw new InvalidOperationException("Export queue full");
         var encode = freeze();
+        if (replaced != null)
+        {
+            // Owner-thread operations cannot release the old gate during this swap.
+            gates.Remove(pending[replaced]);
+            pending.Remove(replaced);
+            next!.Previous = null;
+            old!.Owner!.Cancel();
+        }
         // An explicitly released job skips parked snapshots. Preserve FIFO for
         // ordinary callers and serialize with any parked jobs released later.
         bool immediate = start?.IsCompletedSuccessfully == true;

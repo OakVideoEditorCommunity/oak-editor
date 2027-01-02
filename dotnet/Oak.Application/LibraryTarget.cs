@@ -59,7 +59,9 @@ public sealed class LibraryTarget : IDisposable
 
     /// <summary>Create a local backup under the supplied root, leaving remote backups to the database
     /// service.</summary>
-    public async Task<string> BackupAsync(string root)
+    public Task<string> BackupAsync(string root) => BackupAsync(root, default);
+
+    public async Task<string> BackupAsync(string root, CancellationToken cancel)
     {
         if (Remote) throw new InvalidOperationException("Use a project backup for a remote library");
         Verify();
@@ -68,11 +70,20 @@ public sealed class LibraryTarget : IDisposable
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (new FileStream(file, options)) { }
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        await Task.Run(() => LibrarySnapshot.Backup(Path, file, timeout.Token, null));
-        using var check = await LibrarySnapshot.CreateAsync(file, timeout.Token);
-        Verify();
-        return file;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        try
+        {
+            await Task.Run(() => LibrarySnapshot.Backup(Path, file, timeout.Token, null));
+            using var check = await LibrarySnapshot.CreateAsync(file, timeout.Token);
+            Verify();
+            return file;
+        }
+        catch
+        {
+            File.Delete(file);
+            throw;
+        }
     }
 
     /// <summary>Release the local identity pin and prevent subsequent operations.</summary>

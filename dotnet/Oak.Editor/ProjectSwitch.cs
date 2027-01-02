@@ -103,11 +103,11 @@ internal sealed partial class Workspace
                 if (HasWriterLease) { if (!await FinishLibraryEdits()) return; }
                 else SaveLocal();
             }
-            pending = path == null ? null : EditorSession.RestoreOve(opened = File.ReadAllBytes(path));
             picking = true;
             menu.IsEnabled = shellBody.IsEnabled = false;
             try
             {
+                if (path != null) pending = EditorSession.RestoreOve(opened = await ReadProjectFile(path));
                 transport.Dispose();
                 await transport.Drained.WaitAsync(TimeSpan.FromSeconds(5));
             }
@@ -139,6 +139,7 @@ internal sealed partial class Workspace
             }
             else if (!App.Smoke) await next.RestoreLibrary();
         }
+        catch (OperationCanceledException) { status.Text = Labels.Cancelled; }
         catch (Exception error)
         {
             (windowClosed && next != null ? next : this).status.Text = error.Message;

@@ -187,20 +187,34 @@ public sealed unsafe partial class EditorSession : IDisposable
     }
 
     // Undo detaches an item from its folder but leaves the node alive for redo.
-    public sealed record BinEntry(ulong Id, ulong? Parent, string? Folder);
+    public sealed record BinEntry(ulong Id, ulong? Parent, string? Folder)
+    {
+        public string Label { get; init; } = "";
+    }
+
+    /// <summary>Rename a mounted project node through the undoable graph label command.</summary>
+    public void RenameBinEntry(ulong id, string name)
+    {
+        CheckAccess();
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        name = name.Trim();
+        if (name.Any(char.IsControl) || !BinItems().Contains(id)) throw new ArgumentException(nameof(name));
+        if (NodeLabel(id) == name) return;
+        RunEdit(EditOperation.RenameBlocks, new() { ids = (nint)(&id), ids_len = 1 }, name);
+    }
 
     /// <summary>List project entries with their bin membership.</summary>
     public IReadOnlyList<BinEntry> BinEntries()
     {
         CheckAccess();
-        return WalkBin().ToList();
+        return WalkBin(true).ToList();
     }
 
     /// <summary>Enumerate item IDs independently of display names.</summary>
     private IEnumerable<ulong> BinItems() => WalkBin().Select(item => item.Id);
 
     /// <summary>Traverse nested folders while retaining the enclosing bin.</summary>
-    private IEnumerable<BinEntry> WalkBin()
+    private IEnumerable<BinEntry> WalkBin(bool labels = false)
     {
         ulong root = Native.project_root(project);
         var visited = new HashSet<ulong>();
@@ -212,7 +226,11 @@ public sealed unsafe partial class EditorSession : IDisposable
             if (Native.node_id_is_valid(id) == 0) throw new InvalidDataException("Invalid project item");
             if (!visited.Add(id)) continue;
             if (id != root)
-                yield return new(id, parent, Native.node_kind(project, id) == 1 ? NodeLabel(id) : null);
+            {
+                bool folder = Native.node_kind(project, id) == 1;
+                var label = labels || folder ? NodeLabel(id) : "";
+                yield return new(id, parent, folder ? label : null) { Label = label };
+            }
             for (int i = Native.folder_child_count(project, id) - 1; i >= 0; i--)
                 stack.Push((Native.folder_child_at(project, id, i), id == root ? null : id));
         }

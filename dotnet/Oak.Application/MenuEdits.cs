@@ -45,8 +45,10 @@ public sealed partial class ProjectDocument
         });
     }
 
-    /// <summary>Create a project bin under the optional parent without creating a filesystem
-    /// directory.</summary>
+    /// <summary>Change the display label without touching source files.</summary>
+    public void RenameBinEntry(ulong id, string name) => Change(() => session.RenameBinEntry(id, name));
+
+    /// <summary>Create a project bin without creating a filesystem directory.</summary>
     public void NewFolder(string name, ulong? parent = null) => Change(() => session.AddFolder(name, parent));
     /// <summary>Inspect references before asking the user to remove bin items.</summary>
     public BinRemovalPlan BinRemoval(ulong[] ids) => session.BinRemoval(ids);

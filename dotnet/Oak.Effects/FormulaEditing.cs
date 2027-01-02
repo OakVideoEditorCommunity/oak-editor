@@ -26,6 +26,8 @@ public sealed partial class NodeDialog
     void EnableCompletion()
     {
         Input.TextChanged += (_,_) => Highlight();
+        Layers.SelectionChanged += (_,_) => Suggest();
+        Channels.SelectionChanged += (_,_) => Suggest();
         Input.PropertyChanged += (_,e) =>
         {
             if (e.Property == TextBox.CaretIndexProperty) Suggest();
@@ -39,10 +41,29 @@ public sealed partial class NodeDialog
         Highlight();
     }
 
+    internal (int Start, string? Word) ContextCompletion(string text, int caret)
+    {
+        var result = Completion(text, caret);
+        if (result.Word != null || Layers.SelectedIndex < 0) return result;
+        int start = caret;
+        while (start > 0 && Identifier(text[start-1])) start--;
+        if (start == caret || caret < text.Length && Identifier(text[caret])) return result;
+        string prefix = text[start..caret];
+        string source = vm.PropertySources[Layers.SelectedIndex].Split(' ')[0];
+        if ("property".StartsWith(prefix, StringComparison.Ordinal) && Channels.SelectedIndex >= 0)
+            return (start, $"property({source}, {channels[Channels.SelectedIndex].Id})");
+        var channel = channels.FirstOrDefault(c => c.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            L.T(c.Name).StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase));
+        if (channel == null) return result;
+        var before = text[..start].TrimEnd();
+        return (start, before.EndsWith(',') && before.LastIndexOf("property(", StringComparison.Ordinal) > before.LastIndexOf(')')
+            ? channel.Id : $"property({source}, {channel.Id})");
+    }
+
     void Suggest()
     {
         var text = Input.Text ?? "";
-        var (_, word) = Completion(text,Math.Min(text.Length,Input.CaretIndex));
+        var (_, word) = ContextCompletion(text,Math.Min(text.Length,Input.CaretIndex));
         Suggestion.IsVisible = word != null;
         Suggestion.Content = word + "  ⇥";
     }
@@ -74,26 +95,56 @@ public sealed partial class NodeDialog
 
     void Complete(object? sender,RoutedEventArgs args)
     {
-        var (start,word) = Completion(Input.Text ?? "",Input.CaretIndex);
+        var (start,word) = ContextCompletion(Input.Text ?? "",Input.CaretIndex);
         if (word != null) Insert(word,start,Input.CaretIndex);
     }
 
-    void PickReference(object? sender,RoutedEventArgs args)
+    int referenceStart, referenceEnd;
+    readonly record struct ReferenceChoice(string Title, string Code)
     {
-        var menu = new ContextMenu();
-        int start = Math.Min(Input.SelectionStart,Input.SelectionEnd);
-        int end = Math.Max(Input.SelectionStart,Input.SelectionEnd);
-        foreach (var layer in vm.PropertySources)
-        {
-            var group = new MenuItem { Header = layer };
-            foreach (var channel in channels)
-            {
-                var field = new MenuItem { Header = L.T(channel.Name) };
-                field.Click += (_,_) => Insert($"property({layer.Split(' ')[0]}, {channel.Id})",start,end);
-                group.Items.Add(field);
-            }
-            menu.Items.Add(group);
-        }
-        menu.Open((Control)sender!);
+        public override string ToString() => Title;
+    }
+
+    void PickReference(object? sender, EventArgs args)
+    {
+        referenceStart = Math.Min(Input.SelectionStart, Input.SelectionEnd);
+        referenceEnd = Math.Max(Input.SelectionStart, Input.SelectionEnd);
+        ReferenceSearch.Text = "";
+        RefreshReferences();
+        ReferenceSearch.Focus();
+    }
+
+    void FilterReferences(object? sender, TextChangedEventArgs args)
+    {
+        if (vm != null) RefreshReferences();
+    }
+
+    void RefreshReferences()
+    {
+        string query = ReferenceSearch.Text?.Trim() ?? "";
+        ReferenceMatches.ItemsSource = (from layer in vm.PropertySources
+            from channel in channels
+            let title = $"{layer}  /  {L.T(channel.Name)}"
+            where title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                channel.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+            select new ReferenceChoice(title, $"property({layer.Split(' ')[0]}, {channel.Id})")).ToArray();
+        ReferenceMatches.SelectedIndex = ReferenceMatches.ItemCount > 0 ? 0 : -1;
+    }
+
+    void ReferenceKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) ChooseReference(sender,e);
+        else if (sender == ReferenceSearch && e.Key is Key.Down or Key.Up && ReferenceMatches.ItemCount > 0)
+            ReferenceMatches.SelectedIndex = Math.Clamp(ReferenceMatches.SelectedIndex + (e.Key == Key.Down ? 1 : -1),
+                0, ReferenceMatches.ItemCount - 1);
+        else return;
+        e.Handled = true;
+    }
+
+    void ChooseReference(object? sender, RoutedEventArgs args)
+    {
+        if (ReferenceMatches.SelectedItem is not ReferenceChoice choice) return;
+        ReferenceButton.Flyout?.Hide();
+        Insert(choice.Code, referenceStart, referenceEnd);
     }
 }

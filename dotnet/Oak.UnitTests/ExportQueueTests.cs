@@ -4,6 +4,23 @@ using Xunit;
 public sealed class ExportQueueTests
 {
     [Fact]
+    public async Task FailedReplacementPreservesOriginalSnapshot()
+    {
+        var queue = new ExportQueue();
+        using var owner = new CancellationTokenSource();
+        using var next = new CancellationTokenSource();
+        var gate = new ExportStartGate(owner);
+        var replacement = new ExportStartGate(next, gate);
+        bool ran = false;
+        var work = queue.Enqueue("a", () => () => ran = true, gate.Task, owner.Token);
+        Assert.Throws<IOException>(() => { _ = queue.Enqueue("a", () => throw new IOException(), replacement.Task, next.Token); });
+        Assert.False(owner.IsCancellationRequested);
+        gate.TrySetResult();
+        await work.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(ran);
+    }
+
+    [Fact]
     public async Task OwnerCanReleaseFrozenJobsInReverseOrder()
     {
         var queue = new ExportQueue();

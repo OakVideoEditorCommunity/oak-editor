@@ -187,14 +187,21 @@ internal sealed partial class Workspace
                     void QueueCopy(string? target)
                     {
                         if (!exportHistory.Contains(job) || !document.Sequences.Any(s => s.Id == source)) return;
-                        _ = StartSequenceExport(source, job.Preset, job.Captions, job.Quality, job.Settings, target, true);
+                        _ = StartSequenceExport(source, job.Preset, job.Captions, job.Quality, job.Settings, target, true, job.Draft);
                     }
+                    var edit = Item(Local("编辑任务（使用当前序列版本）", "Edit job using current sequence"), () =>
+                    {
+                        if (!job.Parked || job.Scheduled || selected?.Id != source) return;
+                        captureDelivery?.Invoke();
+                        BuildDelivery(job);
+                    });
                     var retry = Item(Local("重新排队（当前序列版本）", "Retry with current sequence"), () => QueueCopy(job.Path));
                     item.ContextMenu = new ContextMenu { Items =
                     {
                         Item(Local("复制到队列（当前序列版本）", "Queue copy with current sequence"), () => QueueCopy(null)),
-                        retry
+                        edit, retry
                     } };
+                    item.ContextMenu.Opening += (_, _) => edit.IsEnabled = job.Draft != null && job.Parked && !job.Scheduled && selected?.Id == source;
                     item.ContextMenu.Opening += (_, _) => retry.IsEnabled = job.State is ExportState.Failed or ExportState.Cancelled;
                 }
                 var earlier = Item(Local("上移", "Move up"), () => MoveQueuedJob(job, -1));
