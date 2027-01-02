@@ -163,10 +163,10 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 byte[]? snapshot = null;
                 int epoch = cacheEpoch;
                 uint budget = previewBudget;
-                string? json = version == loaded && epoch == loadedEpoch ? null : Solo != 0 && vm.Layers.Any(l => Editor.NodeId(l!) == Solo) ? vm.PreviewNode(Solo) : Handles.PreviewJson ?? vm.Json;
-                var files = json == null ? null : vm.Bindings;
                 try
                 {
+                    string? json = version == loaded && epoch == loadedEpoch ? null : Solo != 0 && vm.Layers.Any(l => Editor.NodeId(l!) == Solo) ? vm.PreviewNode(Solo) : Handles.PreviewJson ?? DraftJson();
+                    var files = json == null ? null : vm.Bindings;
                     var result = await Task.Run(() =>
                     {
                         if (json != null)
@@ -431,9 +431,43 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void Redo(object? s, RoutedEventArgs e) => HostHistory(true);
     void AddText(object? s, RoutedEventArgs e) => Change(() => vm.Add(LayerFactory.Title(vm.NextId, vm.Width, vm.Height)));
     void Delete(object? s, RoutedEventArgs e) => DeleteLayer();
+    // Draft changes are coalesced by Request. They never enter the project journal.
+    (object Owner, long Version, int Frame, int Layer, JsonNode Scene, Action<JsonArray> Apply)? draft;
+    void PreviewDraft(object owner, Action<JsonArray> apply)
+    {
+        if (!vm.HasLayer || vm.Playing || Solo!=0) return;
+        var scene = draft is {} d && d.Owner == owner && d.Version == vm.Version &&
+            d.Frame == vm.Frame && d.Layer == vm.Selection ? d.Scene : JsonNode.Parse(vm.Json)!;
+        draft = (owner,vm.Version,vm.Frame,vm.Selection,scene,apply);
+        cacheEpoch++;
+        Request();
+    }
+    void EndDraft(object owner)
+    {
+        if (draft?.Owner!=owner) return;
+        draft=null;
+        cacheEpoch++;
+        Request();
+    }
+    string DraftJson()
+    {
+        if (draft is not {} d || d.Version!=vm.Version || d.Frame!=vm.Frame || d.Layer!=vm.Selection)
+            return vm.Json;
+        var layers = d.Scene["root"]!["layers"]!.AsArray();
+        layers[vm.Index] = vm.Selected!.DeepClone();
+        d.Apply(layers);
+        return d.Scene.ToJsonString();
+    }
+    void SliderPreview(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is Slider { Tag: Channel c, IsPointerOver:true } slider && c.Editable && vm.Channels.Contains(c))
+            PreviewDraft(slider,ls=>vm.WriteTransform(ls,new() { [c.Spec.Id]=e.NewValue/c.Spec.Factor }));
+    }
     void SliderLoaded(object? sender, RoutedEventArgs e)
     {
         var slider = (Slider)sender!;
+        slider.ValueChanged -= SliderPreview;
+        slider.ValueChanged += SliderPreview;
         slider.RemoveHandler(PointerReleasedEvent, SliderReleased);
         slider.AddHandler(PointerReleasedEvent, SliderReleased, RoutingStrategies.Bubble, true);
     }
@@ -449,6 +483,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     void CommitSlider(Slider? slider)
     {
+        if (slider != null) EndDraft(slider);
         if (slider != null && slider == FeatherSlider && vm.HasMask)
         {
             vm.Feather = slider.Value.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);

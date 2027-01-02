@@ -369,10 +369,13 @@ internal sealed partial class Workspace
             if (document.EffectsSnapshot != original) throw new Exception("Handle undo");
         }
         Console.WriteLine("TRANSFORM_HANDLES_OK");
+        model.KeyAtCursor(false,0,1);
+        double beforeKeyDelete = Property("x");
         var keyed = document.EffectsSnapshot;
         model.MarkLayerKey(0,false);
         effectsView.Tracks.Focus();
         SendKey(effectsView.Tracks,Avalonia.Input.Key.Delete,Avalonia.Input.KeyModifiers.None);
+        if (Math.Abs(Property("x") - beforeKeyDelete) > .001) throw new Exception("Last key changed displayed value");
         if (model.KeysOf("x") != null || model.KeysOf("y") != null) throw new Exception("Delete layer keys: "+model.Status);
         document.Undo();
         effectsView.Synchronize();
@@ -928,7 +931,9 @@ internal sealed partial class Workspace
         model.Route(1,pass,-1,"");
         var mix = model.Branch(pass,"KeyMix",2);
         model.Route(1,mix,0,"mask_in");
+        var graphVersion = model.Version;
         model.GraphLayout(new Dictionary<ulong,Avalonia.Point>{{mix,new(510,110)}});
+        if (model.Version != graphVersion) throw new Exception("Graph layout invalidated playback");
         if (!FrameAtZero(model.Json).Any(b=>b!=0)) throw new Exception("KeyMix output empty");
         model.RemoveNodes([mix]);
         if (Editor.Routed(Editor.Node(model.Layers,pass))) throw new Exception("Graph delete lost source");
@@ -1259,6 +1264,12 @@ internal sealed partial class Workspace
             rampKeys.Frame=30;
             rampKeys.KeyAtCursor(false,0);
             var selectedKeys=rampKeys.Marked.ToArray();
+            var staticInput=rampKeys.Stack.Single().Inputs.Single(i=>i.Key=="point0_in" && i.Component==0);
+            staticInput.Value="12";
+            rampKeys.SetInput(staticInput);
+            if (rampKeys.KeysOf("fx:0:point0_in[0]") != null)
+                throw new Exception("Unrelated selection created animation");
+            rampKeys.AutoKey=true;
             var originalColor=Editor.Scalar(rampKeys.Stack.Single().Vectors["color0_in"]![0]);
             foreach (double red in new[] {.35,.65})
                 rampKeys.EditColor(rampKeys.Stack.Single(),"color0_in",new System.Text.Json.Nodes.JsonArray(red,0d,0d,1d));
@@ -1266,13 +1277,13 @@ internal sealed partial class Workspace
             coord.Value="17";
             rampKeys.SetInput(coord);
             if (selectedKeys.Length!=1 || !rampKeys.Marked.SetEquals(selectedKeys) ||
-                rampKeys.KeysOf("fx:0:color0_in[0]")?.Count!=3 || rampKeys.KeysOf("fx:0:point0_in[0]")?.Count!=3)
+                rampKeys.KeysOf("fx:0:color0_in[0]")?.Count!=2 || rampKeys.KeysOf("fx:0:point0_in[0]")?.Count!=2)
                 throw new Exception("Selected key lost while editing ramp "+rampKeys.Status);
             foreach (int frame in new[]{0,50,30})
             {
                 rampKeys.Frame=frame;
                 double red=Editor.Scalar(rampKeys.Stack.Single().Vectors["color0_in"]![0]);
-                if (Math.Abs(red-(frame==30 ? .65 : originalColor))>.001) throw new Exception("Ramp key changed neighbouring frames");
+                if (Math.Abs(red-(frame>=30 ? .65 : originalColor))>.001) throw new Exception("Ramp key changed neighbouring frames");
             }
         }
         Console.WriteLine("EFFECT_ANIMATION_OK");
@@ -1352,6 +1363,7 @@ internal sealed partial class Workspace
         if (area.IsVisible || Math.Abs(picked[0]!.GetValue<double>()+160)>.01 || Math.Abs(picked[1]!.GetValue<double>()-45)>.01)
             throw new Exception($"Effect coordinate pick {picked} {model.Status}");
         Console.WriteLine("EFFECT_PICK_OK");
+        model.AutoKey=true;
         model.Frame=30;
         model.KeyAtCursor(false,0);
         effectsPanels[2].Select(1);

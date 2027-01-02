@@ -30,7 +30,7 @@ public sealed partial class EffectsView
                 string x = channel.Spec.Id, y = x == "x" ? "y" : "anchor_y";
                 if (vm.TransformRows.Any(c => (c.Spec.Id==x || c.Spec.Id==y) && !c.Editable))
                     throw new InvalidOperationException(L.T("Controlled by an expression"));
-                vm.Edit(ls => vm.WriteTransform(ls,new() { [x]=local.X, [y]=local.Y }));
+                vm.EditParameters(ls => vm.WriteTransform(ls,new() { [x]=local.X, [y]=local.Y }));
             }
             else if (target is EffectInput input)
             {

@@ -631,3 +631,6 @@
 "selector.space3": "初始模糊 · 像素"
 "selector.space4": "贝塞尔路径 · 4 组 x,y"
 "selector.space5": "请输入四组坐标"
+
+"effects.auto_key": "自动关键帧"
+"effects.conflicting_edits_saved_as_a_local_copy": "合成存在编辑冲突，已将你的修改另存为副本"

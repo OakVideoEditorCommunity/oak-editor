@@ -52,7 +52,18 @@ public sealed partial class EffectsView
                 Change(() => vm.EditColor(row,name,channels));
                 stops?.Endpoint(name=="color0_in" ? -1 : -2,color);
             }
-            picker.ColorCommitted += Apply;
+            picker.ColorPreview += color =>
+            {
+                if (color is not {} c) { EndDraft(picker); return; }
+                if (row.Index >= vm.Stack.Count || vm.Stack[row.Index] != row) return;
+                PreviewDraft(picker,ls =>
+                {
+                    var channels = new JsonArray(c.R,c.G,c.B);
+                    if (data.Count==4) channels.Add((JsonNode)c.A);
+                    vm.WriteFxVector(ls[vm.Index]!["effects"]![row.Index]!,name,channels);
+                });
+            };
+            picker.ColorCommitted += color => { EndDraft(picker); Apply(color); };
             picker.EyedropperRequested += () => PickCompositionColor(sample =>
             {
                 if (sample is {} c) Apply(picker.Value = EyedropperColorMath.SdrSrgbToAcesCg(c.R,c.G,c.B,c.A));

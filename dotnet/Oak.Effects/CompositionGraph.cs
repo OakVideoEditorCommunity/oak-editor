@@ -117,15 +117,22 @@ public sealed partial class Editor
     internal Point? OutputPosition => Root["graph_output_position"] is JsonArray p
         ? new Point(p[0]!.GetValue<double>(),p[1]!.GetValue<double>()) : null;
 
-    internal void GraphLayout(IReadOnlyDictionary<ulong,Point> positions, Point? output = null, bool reset = false) => Edit(ls =>
+    internal void GraphLayout(IReadOnlyDictionary<ulong,Point> positions, Point? output = null, bool reset = false)
     {
+        var next = doc.DeepClone().AsObject();
+        var ls = Resolve(next)["layers"]!.AsArray();
         var scene = ls.Parent!.AsObject();
         if (reset) scene.Remove("graph_output_position");
         else if (output is Point pos) scene["graph_output_position"] = new JsonArray(pos.X,pos.Y);
         foreach (var layer in ls)
             if (positions.TryGetValue(NodeId(layer!),out var p))
                 layer!["graph_position"] = new JsonArray(p.X,p.Y);
-    });
+        if (JsonNode.DeepEquals(doc,next)) return;
+        baselines.TryAdd(sceneIndex,doc);
+        doc = next;
+        UpdateDirty();
+        Committed?.Invoke();
+    }
 
     internal void SendToOutput(ulong id, bool send) => Edit(ls => Node(ls,id)["node_only"] = !send);
 

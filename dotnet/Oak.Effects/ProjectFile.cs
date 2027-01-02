@@ -38,7 +38,7 @@ public sealed partial class Editor
         baselines.Clear();
         dirty.Clear();
         for (int i = 0; i < scenes.Count; i++)
-            baselines[i] = scenes[i].Doc.ToJsonString();
+            baselines[i] = scenes[i].Doc;
         Notify(nameof(DisplayName));
     }
     public static ProjectFile ReadProject(byte[] bytes)

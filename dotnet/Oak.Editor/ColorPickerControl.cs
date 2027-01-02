@@ -69,6 +69,7 @@ internal sealed class ParameterColorPicker : StackPanel
                 if (syncing || !IsEffectivelyEnabled) return;
                 draft = WithChannel(draft, channel, slider.Value);
                 SyncDraft();
+                if (popup?.IsOpen == true) ColorPreview?.Invoke(draft);
             };
             // One gesture is one undo step. Do not quantize the other
             // channels through the 8-bit hexadecimal display on release.
@@ -168,6 +169,7 @@ internal sealed class ParameterColorPicker : StackPanel
         popup.Opened += (_, _) => hex.Focus();
         popup.Closed += (_, _) =>
         {
+            ColorPreview?.Invoke(null);
             draft = committed;
             hexError.IsVisible = false;
             SyncDraft();
@@ -177,6 +179,7 @@ internal sealed class ParameterColorPicker : StackPanel
 
     internal Button SwatchButton { get; }
     internal Button EyedropperButton { get; }
+    internal event Action<RgbaColor?>? ColorPreview;
     internal event Action<RgbaColor>? ColorCommitted;
     internal event Action? EyedropperRequested;
 

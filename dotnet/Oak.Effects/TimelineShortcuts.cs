@@ -25,7 +25,7 @@ public sealed partial class Editor
                     if (remove)
                     {
                         keys.RemoveAt(Track(id)!.IndexOf(AtKey(id)));
-                        if (keys.Count==0) Curves(ls[Index]!,id).Remove(LocalKey(id));
+                        FinishRemoval(ls[Index]!,id);
                     }
                     else
                     {

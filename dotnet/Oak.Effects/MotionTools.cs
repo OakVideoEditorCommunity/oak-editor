@@ -127,7 +127,7 @@ public sealed partial class Editor
                 }
                 foreach (var key in moving)
                     Put(keys, key, false);
-                if (keys.Count == 0) Curves(ls[Index]!,group.Key).Remove(LocalKey(group.Key));
+                FinishRemoval(ls[Index]!,group.Key);
             }
         });
         Marked.UnionWith(updated);

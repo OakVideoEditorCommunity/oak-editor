@@ -631,3 +631,6 @@
 "selector.space3": "Initial blur · px"
 "selector.space4": "Cubic path · x,y × 4"
 "selector.space5": "Enter four coordinate pairs"
+
+"effects.auto_key": "Auto Key"
+"effects.conflicting_edits_saved_as_a_local_copy": "Conflicting edits saved as a local copy"

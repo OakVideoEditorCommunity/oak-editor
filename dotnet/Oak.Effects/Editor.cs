@@ -61,14 +61,14 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
 
     // Keep one baseline per edited composition. Switching the AEP selector
     // must not hide an unsaved change in another composition.
-    readonly Dictionary<int, string> baselines = new();
+    readonly Dictionary<int, JsonObject> baselines = new();
     readonly HashSet<int> dirty = new();
     public bool HasChanges => projectChanged || dirty.Count > 0;
     public string DisplayName => HasChanges ? DocumentName + " *" : DocumentName;
 
     void UpdateDirty()
     {
-        if (baselines.TryGetValue(sceneIndex, out var saved) && saved != doc.ToJsonString())
+        if (baselines.TryGetValue(sceneIndex, out var saved) && !ReferenceEquals(saved,doc) && !JsonNode.DeepEquals(saved,doc))
             dirty.Add(sceneIndex);
         else
             dirty.Remove(sceneIndex);
@@ -411,9 +411,16 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     {
         var next = doc.DeepClone().AsObject();
         change(Resolve(next)["layers"]!.AsArray());
-        using var check = Composition.Load(Encoding.UTF8.GetBytes(next.ToJsonString()));
-        var previous = doc.ToJsonString();
-        baselines.TryAdd(sceneIndex, previous);
+        if (JsonNode.DeepEquals(next, doc)) return;
+        var check = Composition.Load(Encoding.UTF8.GetBytes(next.ToJsonString()));
+        if (Inside) check.Dispose();
+        else
+        {
+            sampling?.Dispose();
+            sampling = check;
+            sampleVersion = Version + 1;
+        }
+        baselines.TryAdd(sceneIndex, doc);
         doc = next;
         selection = select ?? selection;
         refreshColor?.Invoke();

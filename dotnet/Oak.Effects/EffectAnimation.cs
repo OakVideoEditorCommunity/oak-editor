@@ -99,11 +99,7 @@ public sealed partial class Editor
         if (!double.IsFinite(value)) throw new InvalidDataException("Non-finite effect value");
         string lane=Lane(key,axis);
         var keys=fx["curves"]?[lane] as JsonArray;
-        // A selected key at the playhead also provides a time for a previously
-        // static effect parameter. Do not key a stale selection after scrubbing.
-        var row=Rows[Selection];
-        bool Here(double local) => Math.Round((local+row.Start)*Fps)==Frame;
-        if (autoKey && !toggle && !(keys?.Count>0) && Marked.Any(m=>Here(m.Time)))
+        if (AutoKey && autoKey && !toggle && !(keys?.Count>0))
         {
             int index=fx.Parent!.AsArray().IndexOf(fx);
             var original=axis<0 ? fx["params"]?[key] : Stack[index].Vectors[key]?[axis] ?? fx["vectors"]?[key]?[axis];
@@ -114,13 +110,9 @@ public sealed partial class Editor
                 double prior=Scalar(original);
                 var curves=(fx["curves"] ??= new JsonObject()).AsObject();
                 keys=(curves[lane]=new JsonArray()).AsArray();
-                // Preserve the original value at adjacent layer keys. At the
-                // first edit later in a layer, also protect its starting value.
-                var times=row.Keys.Select(t=>t-row.Start).Append(0d).Where(t=>!Here(t)).ToArray();
-                void Anchor(double time) => Put(keys,new JsonObject { ["time"]=Stamp(time),
-                    ["value"]=prior, ["mode"]=hold?"hold":"linear" },true);
-                if (times.Where(t=>t<LocalTime).Cast<double?>().Max() is double before) Anchor(before);
-                if (times.Where(t=>t>LocalTime).Cast<double?>().Min() is double after) Anchor(after);
+                if (LocalTime > .5/Fps)
+                    Put(keys,new JsonObject { ["time"]=Stamp(0), ["value"]=prior,
+                        ["mode"]=hold?"hold":"linear" },true);
             }
         }
         bool animate=toggle || keys!=null;

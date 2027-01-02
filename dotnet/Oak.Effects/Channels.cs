@@ -144,31 +144,13 @@ public sealed partial class Editor
             KeyAtCursor(false,channelIndex);
             return;
         }
-        var existing = Track(spec.Id);
-        var match = AtKey(spec.Id);
-        int at = match == null ? -1 : existing!.IndexOf(match);
-        double value = double.Parse(channel.Value, NumberStyles.Float, CultureInfo.InvariantCulture) / spec.Factor;
-        ValidateValue(spec.Id, value);
-        EditParameters(ls =>
+        if (toggle)
         {
-            var curves = Curves(ls[Index]!,spec.Id);
-            var keys = Curve(ls[Index]!,spec.Id);
-            if (at >= 0)
-            {
-                if (toggle)
-                {
-                    keys.RemoveAt(at);
-                    if (keys.Count == 0)
-                        curves.Remove(LocalKey(spec.Id));
-                }
-                else
-                    keys[at]!["value"] = value;
-                return;
-            }
-            var t = LocalTime;
-            int insert = keys.TakeWhile(k => Seconds(k!["time"]!) < t).Count();
-            keys.Insert(insert, new JsonObject { ["time"] = Stamp(t), ["value"] = value, ["mode"] = "linear" });
-        });
+            KeyAtCursor(true,channelIndex);
+            return;
+        }
+        double value = double.Parse(channel.Value, NumberStyles.Float, CultureInfo.InvariantCulture) / spec.Factor;
+        EditParameters(ls => WriteProperty(ls[Index]!,spec.Id,value));
     }
     (string Id, JsonNode Data)? copied;
     public void CopyKey()

@@ -87,9 +87,11 @@ public sealed partial class EffectsView
         Request();
     }
 
-    internal void Synchronize()
+    bool recoveryPending;
+    internal void Synchronize() => Synchronize(null);
+    void Synchronize(string? preferred)
     {
-        if (syncing || closed) return;
+        if (syncing || closed || recoveryPending) return;
         syncing = true;
         try
         {
@@ -105,7 +107,17 @@ public sealed partial class EffectsView
                 {
                     foreach (var (key,value) in data.Media)
                         if (value.StartsWith("oak:",StringComparison.Ordinal) && ulong.TryParse(value.AsSpan(4),out var id)) sources[key]=id;
-                    vm.Restore(data with { Media = [] },null,false);
+                    var selected = preferred ?? (readOnlyPreview ? null : host.RequestedComposition);
+                    var previous = vm.SceneIndex >= 0 && vm.SceneNames.Length > 0 ? vm.SceneKey : null;
+                    int index = Array.FindIndex(data.Scenes, s => s.Id == (selected ?? previous));
+                    bool keep = index >= 0 && data.Scenes[index].Id == previous;
+                    int position = keep ? vm.Frame : 0;
+                    var layer = keep && vm.HasLayer ? Editor.NodeId(vm.Selected!) : (ulong?)null;
+                    vm.Restore(data with { Media = [], Selected = Math.Max(index,0),
+                        Quality = vm.Quality, Frame = position },null,false);
+                    if (!readOnlyPreview) host.AcknowledgeComposition();
+                    if (layer != null)
+                        vm.Selection = Array.FindIndex(vm.Layers.Reverse().ToArray(), l => Editor.NodeId(l!) == layer);
                 }
                 baseline=current;
                 vm.SavedProject(null);
@@ -122,18 +134,50 @@ public sealed partial class EffectsView
         foreach (var asset in vm.Assets())
             if (sources.TryGetValue(asset.Key,out var id)) map[asset.Key]="oak:"+id;
         var json=vm.SerializeProject(map);
+        recoveryPending = false;
         syncing=true;
         try
         {
-            baseline = host.EditEffects(baseline!, json);
-            vm.SavedProject(null);
+            var current = host.EffectsSnapshot;
+            if (current == baseline)
+            {
+                baseline = host.EditEffects(current, json);
+                vm.SavedProject(null);
+            }
+            else
+            {
+                static JsonObject Decode(string snapshot) => snapshot.Length > 0
+                    ? ProjectDocument.ReadEffects(snapshot)
+                    : JsonNode.Parse("""{"Version":1,"Scenes":[],"Media":{},"Report":""}""")!.AsObject();
+                var merged = ProjectDocument.MergeCompositions(Decode(baseline!),JsonNode.Parse(json)!.AsObject(),
+                    Decode(current),out var copies);
+                host.EditEffects(current,merged.ToJsonString());
+                syncing = false;
+                baseline = null;
+                Synchronize(copies.GetValueOrDefault(vm.SceneKey,vm.SceneKey));
+                if (copies.Count > 0) vm.Status = L.T("Conflicting edits saved as a local copy");
+            }
         }
         catch (Exception ex)
         {
-            baseline=null;
-            syncing=false;
-            Synchronize();
-            vm.Status=ex.Message;
+            // Write an independent recoverable document before any destructive reload.
+            try
+            {
+                string dir = Path.Combine(OakPaths.Current.State,"effects-recovery");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir,Guid.NewGuid().ToString("N")+".oakfx");
+                File.WriteAllText(path,vm.SerializeProject());
+                baseline=null;
+                syncing=false;
+                Synchronize();
+                vm.Status=ex.Message+" · "+path;
+            }
+            catch (Exception recovery)
+            {
+                recoveryPending = true;
+                vm.Status=ex.Message+" · "+recovery.Message;
+                return;
+            }
         }
         finally { syncing=false; }
         HostChanged();

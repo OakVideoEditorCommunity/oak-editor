@@ -69,6 +69,7 @@ public sealed partial class ProjectDocument
             (data["SceneFolders"] ??= new JsonObject())[scenes[^1]!["Id"]!.ToString()] = parent;
         }
         EditEffects(expected,data.ToJsonString());
+        RequestedComposition = scenes[^1]!["Id"]!.ToString();
         return scenes.Count - 1;
     }
 
@@ -196,6 +197,10 @@ public sealed partial class ProjectDocument
 
     private static string EncodeEffects(string expected, JsonObject data)
     {
+        // Keep v1 fields readable without sharing anyone's playhead or quality.
+        data["Selected"] = 0;
+        data["Frame"] = 0;
+        data["Quality"] = 0;
         var slots = new List<ulong>();
         var map = new JsonObject();
         foreach (var (name, reference) in data["Media"]!.AsObject())
@@ -243,7 +248,7 @@ public sealed partial class ProjectDocument
         } : ReadEffects(expected);
         var scenes = data["Scenes"]!.AsArray();
         if (added.Count == 0 || scenes.Count + added.Count > 4096) throw new InvalidDataException("Invalid composition count");
-        data["Selected"] = scenes.Count + incoming["Selected"]!.GetValue<int>();
+        var requested = added[incoming["Selected"]!.GetValue<int>()]!["Id"]!.ToString();
         data["Frame"] = 0;
         data["Report"] = (data["Report"]?.ToString() + "\n" + incoming["Report"]?.ToString()).Trim();
         var links = data["SceneFolders"] ??= new JsonObject();
@@ -275,6 +280,7 @@ public sealed partial class ProjectDocument
             }
             session.SetEffectsSnapshot(EncodeEffects(expected,data));
         });
+        RequestedComposition = requested;
     }
 
     public Dictionary<string,string> MissingCompositionMedia(ulong folder)

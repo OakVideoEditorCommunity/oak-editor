@@ -47,19 +47,8 @@ public sealed partial class Editor
 
     internal void WriteTransform(JsonArray layers, Dictionary<string,double> values)
     {
-        var curves = layers[Index]!["curves"] ??= new JsonObject();
         foreach (var (id,value) in values)
-        {
-            ValidateValue(id,value);
-            var keys = (curves[id] ??= new JsonArray()).AsArray();
-            if (AtKey(id) is { } key)
-                keys[Track(id)!.IndexOf(key)]!["value"] = value;
-            else
-            {
-                int i = keys.TakeWhile(k => Seconds(k!["time"]!) < LocalTime).Count();
-                keys.Insert(i,new JsonObject { ["time"]=Stamp(LocalTime), ["value"]=value, ["mode"]="linear" });
-            }
-        }
+            WriteProperty(layers[Index]!,id,value);
     }
 }
 
@@ -175,7 +164,7 @@ public sealed class TransformCanvas : Control
     void Commit(Dictionary<string,double> values)
     {
         if (values.Count == 0 || !Writable(values)) return;
-        try { Vm.Edit(ls => Vm.WriteTransform(ls,values)); }
+        try { Vm.EditParameters(ls => Vm.WriteTransform(ls,values)); }
         catch (Exception ex) { Vm.Status=ex.Message; }
     }
 
