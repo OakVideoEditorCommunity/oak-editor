@@ -380,9 +380,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
         {
             var target = e.Source as Visual;
             bool layerList = target == LayerList || target?.GetVisualAncestors().Contains(LayerList) == true;
-            if (layerList || target == Tracks && Tracks.LayerSelected && vm.Marked.Count == 0) DeleteLayer();
-            else if (vm.Marked.Count > 0 || vm.OnKey) RemoveKeys(this,e);
-            else if (target == Handles) DeleteLayer();
+            if (target == Tracks && vm.Marked.Count > 0) RemoveKeys(this,e);
+            else if (layerList || target == Handles || target == Tracks && Tracks.LayerSelected) DeleteLayer();
             e.Handled = true;
             return;
         }
@@ -467,12 +466,19 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     void SliderPreview(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (sender is Slider { Tag: Channel c, IsPointerOver:true } slider && c.Editable && vm.Channels.Contains(c))
+        if (sender is Slider cancelled && cancelled == cancelledSlider && cancelled.Value != cancelledValue)
+        {
+            cancelled.Value = cancelledValue;
+            return;
+        }
+        if (sender is Slider { Tag: Channel c } slider && activeSlider == slider && c.Editable && vm.Channels.Contains(c))
             PreviewDraft(slider,ls=>vm.WriteTransform(ls,new() { [c.Spec.Id]=e.NewValue/c.Spec.Factor }));
     }
     void SliderLoaded(object? sender, RoutedEventArgs e)
     {
         var slider = (Slider)sender!;
+        slider.RemoveHandler(PointerPressedEvent, SliderPressed);
+        slider.AddHandler(PointerPressedEvent, SliderPressed, RoutingStrategies.Tunnel);
         slider.ValueChanged -= SliderPreview;
         slider.ValueChanged += SliderPreview;
         slider.RemoveHandler(PointerReleasedEvent, SliderReleased);
@@ -481,6 +487,12 @@ public sealed partial class EffectsView : UserControl, IDisposable
     void SliderReleased(object? sender, PointerReleasedEventArgs e)
     {
         var slider = (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Slider>().FirstOrDefault();
+        if (cancelledSlider == slider && slider != null)
+        {
+            cancelledSlider = null;
+            return;
+        }
+        activeSlider = null;
         CommitSlider(slider);
     }
     void SliderKey(object? sender, KeyEventArgs e)
@@ -502,28 +514,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
         channel.Value = slider.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         Change(() => vm.ChangeChannel(channel, false));
     }
-    void SetLane(object? sender, RoutedEventArgs e) => Change(() =>
-    {
-        var c = vm.SelectedChannel;
-        c.Value = LaneValue.Text ?? "";
-        vm.ChangeChannel(c, false);
-    });
     void ApplyText(object? s, RoutedEventArgs e) => Change(vm.ApplyText);
     internal void RemoveKeys(object? sender, RoutedEventArgs e) => Change(() => vm.Batch("remove"));
     void Keyframe(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel(vm.Channels.ElementAt(vm.ChannelIndex), true));
     void NextKey(object? s, RoutedEventArgs e) => vm.JumpKey(1);
     void PrevKey(object? s, RoutedEventArgs e) => vm.JumpKey(-1);
     void CycleMode(object? s, RoutedEventArgs e) => Change(() => vm.Interpolation((vm.ModeIndex + 1) % 3));
-    void SetChannel(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel((Channel)((Control)s!).Tag!, false));
     void ToggleKey(object? s, RoutedEventArgs e) => Change(() => vm.ChangeChannel((Channel)((Control)s!).Tag!, true));
-    void ValueKey(object? s, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            SetChannel(s, e);
-        }
-    }
     void EffectUp(object? s, RoutedEventArgs e) => Change(() => vm.MoveEffect(((EffectRow)((Control)s!).Tag!).Index, -1));
     void EffectDown(object? s, RoutedEventArgs e) => Change(() => vm.MoveEffect(((EffectRow)((Control)s!).Tag!).Index, 1));
     async void Properties(object? s, RoutedEventArgs e)
@@ -626,12 +623,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
             throw new InvalidOperationException(L.T("This layer already has a perspective plane"));
         effects.Add((JsonNode)NewEffect(vm.Effects[vm.EffectIndex], vm));
     }));
-    void EffectValueKey(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter || sender is not TextBox { Tag: EffectInput input }) return;
-        e.Handled = true;
-        Change(() => vm.SetInput(input));
-    }
     void SetInput(object? s, RoutedEventArgs e)
     {
         if (s is Button { Tag: EffectInput input })

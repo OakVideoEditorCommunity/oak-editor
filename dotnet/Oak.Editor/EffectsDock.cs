@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Avalonia.Controls;
 using Avalonia.Input;
 using OakEffects;
@@ -28,14 +29,23 @@ internal sealed partial class Workspace
         };
         view.RevealPreview = () => effectsPanels[1].FocusPanel(0);
         view.ShowGraph = () => { effectsPanels[4].FocusPanel(0); flow.Board.Focus(); };
-        void DropMedia(DragEventArgs e, bool drop)
+        void DropMedia(Control target, DragEventArgs e, bool drop)
         {
             if (e.DataTransfer.TryGetValue(GraphFormat) is { } fx && fx.Owner == this)
             {
-                if (!ReferenceEquals(e.Source,flow.Board)) return;
+                int row = target == view.Tracks ? view.Tracks.LayerAt(e.GetPosition(target).Y)
+                    : target == view.LayerList && (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors()
+                        .OfType<ListBoxItem>().FirstOrDefault()?.DataContext is LayerRow item ? item.Index : -1;
+                if (target != flow.Board && row < 0) return;
                 e.DragEffects = DragDropEffects.Copy;
                 e.Handled = true;
-                if (drop) flow.Board.Add(fx.Id,e.GetPosition(flow.Board));
+                if (!drop) return;
+                if (target == flow.Board) flow.Board.DropEffect(fx.Id,e.GetPosition(flow.Board));
+                else
+                {
+                    view.Model.SelectOnly(row);
+                    view.ApplyLibraryEffect(fx.Id);
+                }
                 return;
             }
             if (e.DataTransfer.TryGetValue(SceneFormat) is { } scene && scene.Document == document &&
@@ -57,14 +67,10 @@ internal sealed partial class Workspace
         foreach (var target in new Control[] { view.PreviewPane,view.Tracks,view.LayerList,flow.Board })
         {
             DragDrop.SetAllowDrop(target,true);
-            DragDrop.AddDragOverHandler(target,(_,e) => DropMedia(e,false));
-            DragDrop.AddDropHandler(target,(_,e) => DropMedia(e,true));
+            DragDrop.AddDragOverHandler(target,(_,e) => DropMedia(target,e,false));
+            DragDrop.AddDropHandler(target,(_,e) => DropMedia(target,e,true));
         }
-        effectsBrowser = new EffectBrowser { Selected=id =>
-            {
-                if (flow.Board.IsEffectivelyVisible) flow.Board.Add(id);
-                else view.ApplyLibraryEffect(id);
-            },
+        effectsBrowser = new EffectBrowser { Selected=view.ApplyLibraryEffect,
             DragSource=b => WireDrag(b,() => DataTransferItem.Create(GraphFormat,new GraphDrag(this,(string)b.Tag!))) };
         flow.Board.SearchEffects = () =>
         {

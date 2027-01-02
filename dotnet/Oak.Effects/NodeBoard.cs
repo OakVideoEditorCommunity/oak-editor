@@ -91,7 +91,9 @@ public sealed class NodeBoard : Control
     }
     internal Func<string, string> EditorEffectName = L.T;
     static readonly IBrush Mint = Brush.Parse("#94DBBB"), Green = Brush.Parse("#80D8C0"), Quiet = Brush.Parse("#B9C1D1");
-    internal static void Wire(DrawingContext dc, Point a, Point b, IBrush ink)
+    internal static void Wire(DrawingContext dc, Point a, Point b, IBrush ink) =>
+        dc.DrawGeometry(null, new Pen(ink, 1.8), WirePath(a,b));
+    internal static StreamGeometry WirePath(Point a,Point b)
     {
         var path = new StreamGeometry();
         using (var g = path.Open())
@@ -101,7 +103,7 @@ public sealed class NodeBoard : Control
             g.CubicBezierTo(a + new Point(dx, 0), b - new Point(dx, 0), b);
             g.EndFigure(false);
         }
-        dc.DrawGeometry(null, new Pen(ink, 1.8), path);
+        return path;
     }
     public override void Render(DrawingContext dc)
     {
@@ -157,7 +159,7 @@ public sealed class NodeBoard : Control
                 Selected = c;
                 Picked?.Invoke();
             }
-            e.Pointer.Capture(this);
+            GestureCapture.Start(this,e.Pointer);
             InvalidateVisual();
             return;
         }

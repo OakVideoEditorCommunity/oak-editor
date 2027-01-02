@@ -49,10 +49,17 @@ public sealed partial class EffectBrowser : UserControl
             .GroupBy(e => e.Group)
             .Select(g => new EffectGroup(g.Key,g.OrderBy(e => e.Label).ToArray(),text.Length != 0))
             .ToArray();
-        Hint.Text = results.Length > 0 ? L.Format("{0} effects · Select a layer and click an effect to apply",results.Sum(r => r.Entries.Length)) :
+        Hint.Text = results.Length > 0 ? L.Format("{0} effects · Select a layer and double-click an effect to apply",results.Sum(r => r.Entries.Length)) :
             Filter.SelectedIndex == 2 && !EditorSession.OpenFxEnabled ? L.T("OpenFX is disabled in this session") :
             Filter.SelectedIndex == 2 && !catalog.Any(e => e.OpenFx) ? L.T("No OpenFX filters registered") : L.T("No matching effects");
         Groups.ItemsSource = results;
+    }
+
+    void ApplyKey(object? sender,Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key is not (Avalonia.Input.Key.Enter or Avalonia.Input.Key.Space)) return;
+        e.Handled = true;
+        Apply(sender,e);
     }
 
     void Apply(object? sender,RoutedEventArgs e)

@@ -505,7 +505,7 @@
 "effects.search_library": "搜索特效或插件…"
 "effects.all_filters": "全部特效"
 "effects.builtins": "内置特效"
-"effects.filter_count": "{0} 个特效 · 选中图层后点击特效即可应用"
+"effects.filter_count": "{0} 个特效 · 选中图层后双击特效即可应用"
 "effects.ofx_disabled": "本次启动未启用 OpenFX"
 "effects.ofx_empty": "没有已注册的 OpenFX 滤镜"
 "effects.no_filters": "没有匹配的特效"

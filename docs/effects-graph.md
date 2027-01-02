@@ -3,13 +3,13 @@
 Open **Effects → Window → Node graph** or toggle it from the timeline toolbar. Drag the divider to resize the viewer and graph. Closing the graph restores the full viewer width.
 Drag its tab out to view the graph and timeline side by side.
 
-1. Select a layer. Press Ctrl+Space to focus the effects library. With the
-   graph visible, click a filter or drag it onto the graph to create a
-   connected layer. The original layer stays editable upstream.
-2. To fork, drag the small output on the right to an empty area. The new
-   branch starts disconnected from the composition output. Add filters
-   or connect its output to another node. Drag to the final Output card
-   to composite it directly.
+1. Select a layer. Press Ctrl+Space to focus the library. Double-click a filter
+   to apply it to the selected layer, or drag it onto a layer row or node.
+   Drop on an image wire to insert a filter, or on empty space to create
+   a disconnected node. Matte connections cannot be split.
+2. Choose Fork to create a disconnected branch. Drag an output to another
+   input or the final Output card to connect it. Release over empty space
+   or press Escape to cancel.
 3. Select a background, then Ctrl-click a foreground. Choose Merge or
    KeyMix. For KeyMix, connect a third image to the blue mask input.
    Green accepts the main image and amber accepts the foreground.

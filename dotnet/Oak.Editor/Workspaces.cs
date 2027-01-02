@@ -404,6 +404,9 @@ internal sealed partial class Workspace
         model.KeyAtCursor(false,0,1);
         double beforeKeyDelete = Property("x");
         var keyed = document.EffectsSnapshot;
+        model.Marked.Clear();
+        SendKey(effectsView.Tracks,Key.Delete,KeyModifiers.None);
+        if (document.EffectsSnapshot != keyed) throw new Exception("Implicit key deletion");
         model.MarkLayerKey(0,false);
         effectsView.Tracks.Focus();
         SendKey(effectsView.Tracks,Avalonia.Input.Key.Delete,Avalonia.Input.KeyModifiers.None);
@@ -985,7 +988,7 @@ internal sealed partial class Workspace
         UpdateLayout();
         var board = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(effectsPanels[4]).OfType<FlowCanvas>().Single();
         if (board.OutputScreen.X < board.Bounds.Width-205) throw new Exception("Output too far left");
-        void OutputGesture(Point delta)
+        void OutputGesture(Point delta,bool cancel=false)
         {
             using var pointer = new Pointer(712,PointerType.Mouse,true);
             var origin = board.TranslatePoint(board.OutputScreen+new Point(40,14),this)!.Value;
@@ -993,19 +996,23 @@ internal sealed partial class Workspace
                 new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,1));
             board.RaiseEvent(new PointerEventArgs(PointerMovedEvent,board,pointer,this,origin+delta,1,
                 new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
+            if (cancel) SendKey(board, Key.Escape, KeyModifiers.None);
             board.RaiseEvent(new PointerReleasedEventArgs(board,pointer,this,origin+delta,2,
                 new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
         }
         board.Preview(true);
         var initialOutput = board.OutputScreen;
         var dragDelta = new Point(-84,18);
+        OutputGesture(dragDelta,true);
+        if (model.OutputPosition != null || board.OutputScreen != initialOutput) throw new Exception("Output drag cancellation");
         OutputGesture(dragDelta);
         if (effectsView.Solo == 0 || model.OutputPosition == null ||
             ((Vector)(board.OutputScreen-initialOutput-dragDelta)).Length > .01) throw new Exception("Output drag");
         OutputGesture(new Point(1,1));
         if (effectsView.Solo != 0) throw new Exception("Output click");
         var manual = model.OutputPosition;
-        board.Add("Invert",new Point(300,60));
+        var upstream = Editor.NodeId(model.Selected!);
+        model.InsertFilter("Invert",new Point(300,60),upstream);
         if (model.OutputPosition != manual) throw new Exception("Output position lost");
         if (!Editor.IsBranch(model.Selected!) || model.Selected!["effects"] == null) throw new Exception("Graph filter drop");
         board.ArrangeNodes();
@@ -1015,6 +1022,20 @@ internal sealed partial class Workspace
         if (effectsView.Solo == 0) throw new Exception("Solo not active");
         effectsView.ToggleGraph!();
         if (effectsView.Solo != 0) throw new Exception("Stale solo");
+        var beforeBlank = model.Json;
+        model.ClearLayerSelection();
+        SendKey(board,Key.Delete,KeyModifiers.None);
+        if (model.HasLayer || model.SelectedNodes.Count != 0 || model.Json != beforeBlank)
+            throw new Exception("Empty graph selection");
+        model.InsertFilter("Invert",new Point(0,0));
+        if (!Editor.Routed(model.Selected!) || Editor.MainInput(model.Selected!) != 0)
+            throw new Exception("Unconnected filter");
+        var filterId = model.NextId;
+        model.InsertFilter("Invert",new Point(250,75),9,pass);
+        if (Editor.NodeId(model.Selected!) != filterId) throw new Exception("Wire selection "+model.Json);
+        if (Editor.MainInput(Editor.Node(model.Layers,pass)) != Editor.PortId(model.Selected!) ||
+            Editor.MainInput(model.Selected!) != Editor.PortId(Editor.Node(model.Layers,9)))
+            throw new Exception("Image wire insertion "+model.Json);
         Console.WriteLine("FLOW_GRAPH_OK");
         model.SetComposition("Picker",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
@@ -1130,6 +1151,19 @@ internal sealed partial class Workspace
             if (Math.Abs(model.TransformRows.Single(c=>c.Spec.Id==id).Initial-75)>.001) throw new Exception($"Slider {id} {model.Status}");
         }
         Console.WriteLine("TRANSFORM_SLIDERS_OK");
+        model.ChannelIndex = 0;
+        UpdateLayout();
+        var fieldBox = effectsView.LaneValue;
+        fieldBox.Focus();
+        string? oldNumber = fieldBox.Text;
+        var beforeNumber = model.Json;
+        fieldBox.Text = "42";
+        SendKey(fieldBox,Key.Escape,KeyModifiers.None);
+        if (model.Json != beforeNumber || fieldBox.Text != oldNumber) throw new Exception("Cancel number edit");
+        fieldBox.Text = "42";
+        SendKey(fieldBox,Key.Enter,KeyModifiers.None);
+        if (model.TransformRows[0].Initial != 42) throw new Exception("Commit number edit "+model.Status);
+        Console.WriteLine("NUMBER_EDIT_OK");
         model.SetComposition("Masks",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
         effectsView.MaskSides.Value = 6;

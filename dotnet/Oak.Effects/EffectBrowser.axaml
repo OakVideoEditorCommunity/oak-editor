@@ -13,7 +13,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:LibraryEffect">
                     <Button Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                            Loaded="PrepareDrag" Tag="{Binding Id}" Click="Apply" ToolTip.Tip="{Binding Id}">
+                            Loaded="PrepareDrag" Tag="{Binding Id}" DoubleTapped="Apply" KeyDown="ApplyKey" ToolTip.Tip="{Binding Id}">
                       <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
                     </Button>
                   </DataTemplate>

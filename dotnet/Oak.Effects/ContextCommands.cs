@@ -83,7 +83,7 @@ public sealed partial class EffectsView
         LayerList.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (e.Source is not Visual v || (v as ListBoxItem ?? v.FindAncestorOfType<ListBoxItem>())?.DataContext is not LayerRow row) return;
-            vm.Selection = row.Index;
+            vm.SelectOnly(row.Index);
             vm.Marked.Clear();
             Tracks.InvalidateVisual();
             LayerList.Focus();

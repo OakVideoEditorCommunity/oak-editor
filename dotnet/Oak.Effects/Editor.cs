@@ -242,10 +242,32 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
             scope.Clear();
             sceneIndex = value;
             (DocumentName, doc, Fps) = scenes[value];
+            SelectedNodes.Clear();
             frame = selection = 0;
             Reload();
         }
     }
+    internal HashSet<ulong> SelectedNodes { get; } = [];
+    internal void SelectOnly(int row)
+    {
+        if (row != Selection) Selection = row;
+        else if (Selected != null && SelectedNodes.Count > 1)
+        {
+            SelectedNodes.Clear();
+            SelectedNodes.Add(NodeId(Selected));
+            Notify(nameof(Selection));
+        }
+    }
+    internal void ClearLayerSelection()
+    {
+        SelectedNodes.Clear();
+        Marked.Clear();
+        selection = -1;
+        Fields();
+        Notify(nameof(Selection));
+        TimelineChanged?.Invoke();
+    }
+
     public int Selection
     {
         get => selection;
@@ -255,6 +277,8 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
                 return;
             Marked.Clear();
             selection = value;
+            SelectedNodes.Clear();
+            SelectedNodes.Add(NodeId(Selected!));
             Fields();
             Notify(nameof(Selection));
             TimelineChanged?.Invoke();
@@ -290,8 +314,11 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         UpdateDirty();
         playing = false;
         Paused?.Invoke();
-        selection = Math.Clamp(selection, 0, Math.Max(0, Layers.Count - 1));
+        selection = Math.Clamp(selection, -1, Math.Max(0, Layers.Count - 1));
         frame = Math.Min(frame, Count - 1);
+        if (Selected == null || !SelectedNodes.Contains(NodeId(Selected))) SelectedNodes.Clear();
+        SelectedNodes.IntersectWith(Layers.Select(l => NodeId(l!)));
+        if (Selected != null) SelectedNodes.Add(NodeId(Selected));
         RenderPlan = new RenderGraph(this, Layers);
         Rows = RenderPlan.Passes.AsEnumerable().Reverse().Select(pass=>Layers[pass.Layer]).Select(Row).ToArray();
         Fields(retainStack);

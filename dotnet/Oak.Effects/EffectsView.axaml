@@ -6,18 +6,17 @@
   <UserControl.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="ChannelTemplate" x:DataType="local:Channel">
-      <Grid ColumnDefinitions="*,72,30,40" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
+      <Grid ColumnDefinitions="*,96,30" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Tag="{Binding}" DoubleTapped="ResetNumber" Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet" TextTrimming="CharacterEllipsis"/>
           <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates" IsVisible="{Binding CanPick}"
                   IsEnabled="{Binding Editable}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
         </Grid>
         <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
-                 KeyDown="ValueKey" Tag="{Binding}" Padding="6,4"/>
+                 Loaded="NumberLoaded" Tag="{Binding}" Padding="6,4"/>
         <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
                 ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" IsEnabled="{Binding Editable}"/>
-        <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetChannel" Padding="3" IsEnabled="{Binding Editable}"/>
-        <Slider Grid.Row="1" Grid.ColumnSpan="4" Minimum="{Binding Min}" Maximum="{Binding Max}"
+        <Slider Grid.Row="1" Grid.ColumnSpan="3" Minimum="{Binding Min}" Maximum="{Binding Max}"
                 Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding HasSlider}" IsEnabled="{Binding Editable}"
                 Tag="{Binding}" Height="24" Classes="effect-slider" KeyUp="SliderKey" Loaded="SliderLoaded"/>
       </Grid>
@@ -459,16 +458,16 @@
                           <DataTemplate x:DataType="local:EffectInput">
                             <Grid ColumnDefinitions="*,84,Auto,Auto" ColumnSpacing="4" Margin="0,2">
                               <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
+                                <TextBlock Tag="{Binding}" DoubleTapped="ResetNumber" Text="{Binding Label}" Classes="quiet" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
                                 <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates"
                                         IsVisible="{Binding CanPick}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
                               </Grid>
-                              <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" KeyDown="EffectValueKey"/>
+                              <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" Loaded="NumberLoaded"/>
                               <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                               <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleEffectInput" Padding="4,0"
                                       ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
-                              <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput"/>
+                              <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput" IsVisible="{Binding Choice}"/>
                             </Grid>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -499,8 +498,7 @@
               <ComboBox Width="154" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex,Mode=TwoWay}"/>
               <Button Content="‹" Click="PrevKey" ToolTip.Tip="{DynamicResource effects.previous_key}"/>
               <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
-                       Tag="{Binding SelectedChannel}" KeyDown="ValueKey" x:Name="LaneValue"/>
-              <Button x:Name="LaneSet" Content="{DynamicResource effects.set}" Tag="{Binding SelectedChannel}" Click="SetLane"/>
+                       Tag="{Binding SelectedChannel}" Loaded="NumberLoaded" x:Name="LaneValue"/>
               <Button x:Name="DeleteKeys" Content="−" Click="RemoveKeys" ToolTip.Tip="{DynamicResource mg.remove}"/>
               <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
               <Button Content="›" Click="NextKey" ToolTip.Tip="{DynamicResource effects.next_key}"/>

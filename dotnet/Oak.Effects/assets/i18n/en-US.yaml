@@ -505,7 +505,7 @@
 "effects.search_library": "Search effects or plug-ins…"
 "effects.all_filters": "All effects"
 "effects.builtins": "Built-in effects"
-"effects.filter_count": "{0} effects · Select a layer and click an effect to apply"
+"effects.filter_count": "{0} effects · Select a layer and double-click an effect to apply"
 "effects.ofx_disabled": "OpenFX is disabled in this session"
 "effects.ofx_empty": "No OpenFX filters registered"
 "effects.no_filters": "No matching effects"

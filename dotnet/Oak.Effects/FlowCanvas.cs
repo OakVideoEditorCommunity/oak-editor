@@ -30,7 +30,7 @@ public sealed class FlowCanvas : Control
         Green = Brush.Parse("#77d3ad"), Blue = Brush.Parse("#80bef2"), Amber = Brush.Parse("#ffbd6d");
     readonly List<Card> cards = [];
     readonly Dictionary<ulong,Card> sources = [];
-    readonly HashSet<ulong> picked = [];
+    HashSet<ulong> picked => Model.SelectedNodes;
     EffectsView view = null!;
     Editor Model => view.Model;
     ulong Active => Model.Selected is {} layer ? NodeId(layer) : 0;
@@ -58,7 +58,7 @@ public sealed class FlowCanvas : Control
     }
     Gesture gesture;
     ulong wire;
-    bool selecting;
+    ulong[] prior = [];
     string scope = "";
 
     internal void Attach(EffectsView owner)
@@ -71,12 +71,7 @@ public sealed class FlowCanvas : Control
         Model.PropertyChanged += (_,e) =>
         {
             if (e.PropertyName == nameof(Editor.Rows)) Build();
-            if (e.PropertyName == nameof(Editor.Selection) && !selecting)
-            {
-                picked.Clear();
-                if (Active != 0) picked.Add(Active);
-                InvalidateVisual();
-            }
+            if (e.PropertyName == nameof(Editor.Selection)) InvalidateVisual();
         };
         Build();
     }
@@ -135,6 +130,7 @@ public sealed class FlowCanvas : Control
         var next = Model.SceneKey + "/" + Model.Breadcrumb;
         if (next != scope || !sources.ContainsKey(view.Solo) && view.Solo != 0)
         {
+            if (scope != next) picked.Clear();
             scope = next;
             manualViewport = false;
             Preview(false);
@@ -154,18 +150,39 @@ public sealed class FlowCanvas : Control
         catch (Exception ex) { Model.Status = ex.Message; Build(); }
     }
 
-    internal void Add(string? effect,Point? screen=null) => Run(() =>
+    internal void DropEffect(string effect,Point screen) => Run(() =>
     {
-        if (screen is Point drop && cards.LastOrDefault(c => c.Id != 0 && c.Bounds.Contains(World(drop))) is {} target)
+        var point = World(screen);
+        if (cards.LastOrDefault(c => c.Bounds.Contains(point)) is {} target)
         {
-            if (effect is not ("Merge" or "KeyMix")) Select(target.Id);
-            screen = null;
+            if (target.Id == 0) return;
+            picked.Clear();
+            picked.Add(target.Id);
+            Select(target.Id);
+            view.ApplyLibraryEffect(effect);
+            return;
         }
+        var hitPen = new Pen(Brushes.White,12/zoom);
+        foreach (var card in cards)
+            for (int n=0;n<card.Inputs.Count;n++)
+            {
+                var input = card.Inputs[n];
+                if (!sources.TryGetValue(input.Source,out var src) ||
+                    !NodeBoard.WirePath(src.Output,card.Pin(n)).StrokeContains(hitPen,point)) continue;
+                if (card.Id == 0 || input.Effect != -2)
+                    Model.InsertFilter(effect,point,src.Id,card.Id,input.Effect,input.Key);
+                return;
+            }
+        Model.InsertFilter(effect,point);
+    });
+
+    internal void Add(string? effect) => Run(() =>
+    {
         if (Active == 0) throw new InvalidOperationException(L.T("Choose a visual source"));
         bool merge = effect is "Merge" or "KeyMix";
         if (merge && picked.Count != 2) throw new InvalidOperationException(L.T("Select two images to merge"));
         var from = merge ? picked.First(id => id != Active) : Active;
-        Model.Branch(from,effect,merge ? Active : 0,screen is Point p ? World(p) : null);
+        Model.Branch(from,effect,merge ? Active : 0);
     });
     internal void ToggleOutput() => Run(() =>
     {
@@ -224,9 +241,9 @@ public sealed class FlowCanvas : Control
     }
     void Select(ulong id)
     {
-        selecting = true;
-        try { Model.Selection = Model.Layers.Count-1-Model.Layers.IndexOf(Node(Model.Layers,id)); }
-        finally { selecting = false; }
+        var group = picked.ToArray();
+        Model.Selection = Model.Layers.Count-1-Model.Layers.IndexOf(Node(Model.Layers,id));
+        picked.UnionWith(group);
     }
 
     (Card Card,Socket Pin)? Hit(Point p)
@@ -240,6 +257,7 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         Focus();
+        prior = picked.ToArray();
         press=last=e.GetPosition(this);
         moved=false;
         start=cursor=World(last);
@@ -267,7 +285,7 @@ public sealed class FlowCanvas : Control
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && picked.Remove(card.Id))
             {
-                if (picked.Count>0) Select(picked.Last());
+                if (picked.Count>0) Select(picked.Last()); else Model.ClearLayerSelection();
                 InvalidateVisual();
                 return;
             }
@@ -284,7 +302,7 @@ public sealed class FlowCanvas : Control
             foreach (var c in cards.Where(c=>picked.Contains(c.Id))) anchors[c.Id]=c.Origin;
             gesture=Gesture.Move;
         }
-        e.Pointer.Capture(this);
+        GestureCapture.Start(this,e.Pointer);
         InvalidateVisual();
     }
 
@@ -325,7 +343,7 @@ public sealed class FlowCanvas : Control
         if (mode==Gesture.Box)
         {
             foreach (var c in cards.Where(c=>c.Id!=0 && Box.Intersects(c.Bounds))) picked.Add(c.Id);
-            if (picked.Count>0) Select(picked.Last());
+            if (picked.Count>0) Select(picked.Last()); else Model.ClearLayerSelection();
         }
         if (mode==Gesture.Wire) Run(() =>
         {
@@ -334,8 +352,6 @@ public sealed class FlowCanvas : Control
             {
                 if (hit.Pin.Effect!=-2) Model.Route(wire,hit.Card.Id,hit.Pin.Effect,hit.Pin.Key);
             }
-            else if (!Near(cursor,start) && !cards.Any(c=>c.Bounds.Contains(cursor)))
-                Model.Branch(wire,position:cursor);
         });
         InvalidateVisual();
     }
@@ -343,6 +359,11 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         if (gesture==Gesture.Idle) return;
+        if (gesture == Gesture.Box)
+        {
+            picked.Clear();
+            picked.UnionWith(prior);
+        }
         gesture=Gesture.Idle;
         Build();
     }
@@ -366,7 +387,7 @@ public sealed class FlowCanvas : Control
             case Key.D1: Preview(true); break;
             case Key.D2: Preview(false); break;
             case Key.F: Fit(); break;
-            case Key.Delete when picked.Count>0: Run(()=>Model.RemoveNodes(picked.ToArray())); break;
+            case Key.Delete or Key.Back when picked.Count>0: Run(()=>Model.RemoveNodes(picked.ToArray())); break;
             default: return;
         }
         e.Handled=true;

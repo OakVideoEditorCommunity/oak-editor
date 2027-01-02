@@ -35,6 +35,8 @@ public sealed class Timeline : Control
         InvalidateVisual();
     }
 
+    internal int LayerAt(double y) => DataContext is Editor e && y >= Ruler
+        ? Lanes(e).ElementAtOrDefault((int)((y-Ruler)/Row))?.Layer.Index ?? -1 : -1;
     internal int LaneCount(Editor e) => Lanes(e).Count();
 
     IEnumerable<Lane> Lanes(Editor e)
@@ -239,7 +241,7 @@ public sealed class Timeline : Control
         editor.Playing = false;
         LayerSelected = lane is { Property: null };
         if (lane != null)
-            editor.Selection = lane.Layer.Index;
+            editor.SelectOnly(lane.Layer.Index);
         if (LayerSelected && p.X < Left) editor.Marked.Clear();
         if (lane is { Property: null } && p.X < 28 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -280,13 +282,14 @@ public sealed class Timeline : Control
                 version = editor.Version;
                 UpdateArea(editor, origin);
                 IsPointerCaptured = true;
-                e.Pointer.Capture(this);
+                GestureCapture.Start(this,e.Pointer);
                 e.Handled = true;
                 return;
             }
         }
         if (p.X < Left)
             return;
+        var previousMarks = editor.Marked.ToArray();
         drag = null;
         if (lane != null)
         {
@@ -380,7 +383,14 @@ public sealed class Timeline : Control
         }
         if (LayerSelected) editor.Marked.Clear();
         IsPointerCaptured = true;
-        e.Pointer.Capture(this);
+        GestureCapture.Start(this,e.Pointer,() =>
+        {
+            if (editor.Version != version || editor.Selection != selection) return;
+            editor.Marked.Clear();
+            editor.Marked.UnionWith(previousMarks);
+            editor.Status = "Ready";
+            InvalidateVisual();
+        });
         if (drag == null)
         {
             editor.Marked.Clear();

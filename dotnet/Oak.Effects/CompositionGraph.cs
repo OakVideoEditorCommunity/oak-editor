@@ -75,6 +75,36 @@ public sealed partial class Editor
         Selection = Layers.Count-1-Layers.IndexOf(Node(Layers,to));
     }
 
+    internal void InsertFilter(string name, Point point, ulong from=0, ulong to=0, int input=-1, string slot="")
+    {
+        int index = to != 0 ? Layers.IndexOf(Node(Layers,to))
+            : from != 0 ? Layers.IndexOf(Node(Layers,from))+1 : Layers.Count;
+        if (to != 0 && Layers[index]!["matte"] != null) index--;
+        var id = NextId;
+        Edit(ls =>
+        {
+            var source = from == 0 ? null : Node(ls,from);
+            var port = source == null ? 0UL : Publish(ls,source);
+            var fx = EffectsView.NewEffect(name,this,0);
+            if (fx.Remove("sources")) fx["enabled"] = false;
+            var branch = new JsonObject
+            {
+                ["id"]=id, ["name"]=EffectName(name),
+                ["source"]=new JsonObject { ["branch"]=new JsonObject { ["layer"]=port } },
+                ["effects"]=new JsonArray(fx), ["graph_position"]=new JsonArray(point.X,point.Y)
+            };
+            if (source == null || to != 0) branch["node_only"]=true;
+            else source["node_only"]=true;
+            ls.Insert(index,branch);
+            if (to == 0) return;
+            var target = Node(ls,to);
+            var output = Publish(ls,branch);
+            if (input == -1) target["source"]!["branch"]!["layer"]=output;
+            else target["effects"]![input]!["sources"]![slot]=output;
+        },Layers.Count-index);
+        SelectOnly(Layers.Count-1-Layers.IndexOf(Node(Layers,id)));
+    }
+
     internal ulong Branch(ulong from, string? effect = null, ulong blend = 0, Point? position = null)
     {
         var id = NextId;

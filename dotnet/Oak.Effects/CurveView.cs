@@ -211,7 +211,7 @@ public sealed partial class CurveView : Control
         selection = vm.Selection;
         channel = vm.ChannelIndex;
         cursor = drag.P;
-        e.Pointer.Capture(this);
+        GestureCapture.Start(this,e.Pointer);
     }
     protected override void OnPointerMoved(PointerEventArgs e)
     {

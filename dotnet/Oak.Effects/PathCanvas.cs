@@ -236,7 +236,7 @@ public sealed partial class PathCanvas : Control
             return;
         }
         if (Begin(e.GetPosition(this), e.KeyModifiers))
-            e.Pointer.Capture(this);
+            GestureCapture.Start(this,e.Pointer);
     }
     protected override void OnPointerMoved(PointerEventArgs e)
     {
