@@ -280,10 +280,12 @@ public sealed class TransformCanvas : Control
         drag=new(pose,index,inverse.Transform(point),inverse,Vm.Selected!,Vm.Frame,Vm.Version);
     }
 
+    internal bool SnapPixels;
     internal void MoveTo(Point point,bool uniform)
     {
         if (drag is not { } g) return;
         var next=g.Start.Drag(g.Handle,g.From,g.Inverse.Transform(point),uniform);
+        if (SnapPixels && g.Handle==8) next=next with { Position=new Point(Math.Round(next.Position.X),Math.Round(next.Position.Y)) };
         var values=g.Start.Changes(next);
         if (!Writable(values)) return;
         var doc=JsonNode.Parse(Vm.Json)!;

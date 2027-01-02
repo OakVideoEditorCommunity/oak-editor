@@ -151,6 +151,10 @@ public sealed partial class EffectsView
             })); break;
             case "CenterX": Handles.Center(true); break;
             case "CenterY": Handles.Center(false); break;
+            case "Linear": case "Hold": case "Bezier":
+                Change(()=>vm.KeyMode(command=="Linear"?0:command=="Hold"?1:2)); break;
+            case "Incoming": case "Outgoing": EditVelocity(command=="Incoming"); break;
+            case "Value": Dispatcher.UIThread.Post(()=>Tracks.EditKeyValue?.Invoke()); break;
             case "Key": Keyframe(this,args); break;
             case "Previous": vm.JumpKey(-1); break;
             case "Next": vm.JumpKey(1); break;

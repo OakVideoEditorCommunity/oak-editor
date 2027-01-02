@@ -239,6 +239,12 @@ public sealed partial class EffectsView
             case "paste":
                 vm.PasteKeys();
                 break;
+            case "overlay":
+                Curves.Overlay=!Curves.Overlay;
+                Curves.Speed=false;
+                vm.Graph=true;
+                Curves.InvalidateVisual();
+                break;
             case "speed":
                 Curves.Speed = !Curves.Speed;
                 vm.Graph = true;

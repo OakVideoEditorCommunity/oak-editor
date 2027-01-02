@@ -92,9 +92,17 @@ public sealed partial class CurveView : Control
             DrawSpeed(dc, vm, keys, Text);
             return;
         }
+        var extras=vm.Channels.Where(ch=>Overlay && ch.Spec.Id!=vm.ActiveId && vm.KeysOf(ch.Spec.Id)?.Count>0).ToArray();
         if (drag == null)
         {
             low = high = V(0);
+            foreach(var ch in extras)
+            foreach(var item in vm.KeysOf(ch.Spec.Id)!)
+            {
+                double v=Editor.Scalar(item!["value"])*ch.Spec.Factor/c.Spec.Factor;
+                low=Math.Min(low,v);
+                high=Math.Max(high,v);
+            }
             for (int i = 0; i < keys.Count; i++)
             {
                 void Include(double v)
@@ -129,6 +137,13 @@ public sealed partial class CurveView : Control
             var p = Map(t, high);
             dc.DrawLine(Grid, p, Map(t, low));
             Text($"{t:0.##}s", p.X - 10, 9, Muted);
+        }
+        for(int n=0;n<extras.Length;n++)
+        {
+            var ch=extras[n];
+            var ink=inks[n%inks.Length];
+            OverlayTrack(dc,vm.KeysOf(ch.Spec.Id)!,ch.Spec.Factor/c.Spec.Factor,ink);
+            Text(ch.Name,Left+5,Top+16*n,ink);
         }
         var path = new StreamGeometry();
         using (var g = path.Open())

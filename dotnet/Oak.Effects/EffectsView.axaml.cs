@@ -114,6 +114,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
         vm.LoadPlugins();
         WireLayerSelection();
         SetupLayerTools();
+        GuideX.ValueChanged+=(_,_)=>Request();
+        GuideY.ValueChanged+=(_,_)=>Request();
         WireTimelineNavigation();
         Handles.Changed += () => { cacheEpoch++; Request(); };
         Paths.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdateHandles(); };
@@ -254,6 +256,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                             BeforeViewer.IsVisible=false;
                             beforeSurface!.Show(beforePixels,new(width,height),pq,BeforeHost.Bounds.Size);
                         }
+                        Guides(width,height,pixels,null,pq);
                         Handles.Paint(pixels,(vm.Width + div - 1) / div,(vm.Height + div - 1) / div,pq);
                         surface!.Show(pixels, new((vm.Width + div - 1) / div, (vm.Height + div - 1) / div), pq, SurfaceHost.Bounds.Size);
                         Viewer.IsVisible = false;
@@ -267,7 +270,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
                             BeforeViewer.IsVisible=true;
                             Present(beforeBytes,BeforeViewer,ref beforeBitmap);
                         }
-                        Present(previewBuffer,Viewer,ref bitmap);
+                        var display=previewBuffer;
+                        if (Checker.IsChecked==true || Rulers.IsChecked==true || SafeFrames.IsChecked==true || CrossGuide.IsChecked==true)
+                        {
+                            display=(byte[])previewBuffer.Clone();
+                            Guides((vm.Width+(int)divider-1)/(int)divider,(vm.Height+(int)divider-1)/(int)divider,null,display,false);
+                        }
+                        Present(display,Viewer,ref bitmap);
                         Signal.Text = "SDR · 8 bit";
                     }
                     Tracks.Previewed(version,epoch,frame,divider,budget,native ? checked(16*((vm.Width+(int)divider-1)/(int)divider)*((vm.Height+(int)divider-1)/(int)divider)) : previewBuffer.Length);

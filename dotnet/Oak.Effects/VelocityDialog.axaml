@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OakEffects.VelocityDialog" Title="{DynamicResource p2.velocity}"
+        Width="320" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="14" Spacing="6">
+    <TextBlock Text="{DynamicResource p2.velocity}"/>
+    <TextBox x:Name="Speed"/>
+    <TextBlock Text="{DynamicResource p2.influence}"/>
+    <NumericUpDown x:Name="Influence" Minimum="1" Maximum="99"/>
+    <Button x:Name="Apply" IsDefault="True" Content="{DynamicResource effects.apply}"/>
+  </StackPanel>
+</Window>

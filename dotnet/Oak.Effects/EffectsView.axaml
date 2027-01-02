@@ -214,7 +214,24 @@
               <ToggleButton Grid.Column="2" Classes="motion" x:Name="HandleToggle" Content="{DynamicResource effects.handles}" IsChecked="True" Click="ToggleHandles" ToolTip.Tip="{DynamicResource effects.handles_help}"/>
               <ToggleButton Grid.Column="3" Classes="motion" x:Name="PathToggle" Content="{DynamicResource effects.paths}" Click="ShowPaths" ToolTip.Tip="{DynamicResource effects.drag_vertices_shift_or_alt_drag_creates_outgoing_or_incoming_handles}"/>
             </Grid>
-            <TextBlock x:Name="ViewerDimensions" Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
+              <Button Content="▦" ToolTip.Tip="{DynamicResource p2.guides}">
+                <Button.Flyout><Flyout>
+                  <StackPanel Width="228" Spacing="4">
+                    <CheckBox x:Name="Checker" Content="{DynamicResource p2.check}" Click="GuideChange"/>
+                    <CheckBox x:Name="SafeFrames" Content="{DynamicResource p2.safe}" Click="GuideChange"/>
+                    <CheckBox x:Name="Rulers" Content="{DynamicResource p2.ruler}" Click="GuideChange"/>
+                    <CheckBox x:Name="PixelSnap" Content="{DynamicResource p2.pixel}" Click="GuideChange"/>
+                    <CheckBox x:Name="CrossGuide" Content="{DynamicResource p2.guide}" Click="GuideChange"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                      <NumericUpDown x:Name="GuideX" Minimum="0" Maximum="100" Value="50"/>
+                      <NumericUpDown x:Name="GuideY" Grid.Column="1" Minimum="0" Maximum="100" Value="50"/>
+                    </Grid>
+                  </StackPanel>
+                </Flyout></Button.Flyout>
+              </Button>
+            <TextBlock x:Name="ViewerDimensions" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
+            </StackPanel>
           </Grid>
         </Border>
         <Grid Grid.Row="1" Margin="12" ColumnDefinitions="Auto,*">
@@ -333,7 +350,9 @@
                   <TextBlock Grid.Column="1" Text="{DynamicResource vector.sides}" VerticalAlignment="Center"/>
                   <NumericUpDown Grid.Column="2" x:Name="MaskSides" Minimum="3" Maximum="128" Increment="1" FormatString="0" Value="5"/>
                 </Grid>
+                <Button HorizontalAlignment="Stretch" Content="{DynamicResource p2.pen}" Click="BeginMask" ToolTip.Tip="{DynamicResource p2.penhelp}"/>
                 <StackPanel IsVisible="{Binding HasMask}" Spacing="5">
+                  <Button Content="{DynamicResource p2.closePath}" Tag="closePath" Click="Structure"/>
                   <TextBlock Classes="quiet" TextWrapping="Wrap" Text="{DynamicResource vector.insert}"/>
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
                     <ComboBox ItemsSource="{Binding MaskNames}" SelectedIndex="{Binding MaskIndex,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
@@ -525,6 +544,7 @@
               <Button Content="{DynamicResource mg.motion}" ToolTip.Tip="{DynamicResource mg.hint}">
                 <Button.Flyout>
                   <MenuFlyout>
+                    <MenuItem Header="{DynamicResource p2.overlay}" Tag="overlay" Click="MotionAction"/>
                     <MenuItem Header="{DynamicResource mg.speed}" Tag="speed" Click="MotionAction"/>
                     <MenuItem Header="{DynamicResource mg.trajectory}" Tag="trajectory" Click="MotionAction"/>
                     <MenuItem Header="{DynamicResource track.motion}">
@@ -590,6 +610,14 @@
           <local:CurveView.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.interpolation}">
+                  <MenuItem Header="{DynamicResource p2.linear}" Tag="Linear" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.hold}" Tag="Hold" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.bezier}" Tag="Bezier" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.in}" Tag="Incoming" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.out}" Tag="Outgoing" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.editvalue}" Tag="Value" Click="ContextAction"/>
+                </MenuItem>
                 <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next" Click="ContextAction"/>
                 <Separator/>
@@ -606,6 +634,14 @@
             <local:Timeline.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" Tag="Key" Click="ContextAction"/>
+                <MenuItem Header="{DynamicResource p2.interpolation}">
+                  <MenuItem Header="{DynamicResource p2.linear}" Tag="Linear" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.hold}" Tag="Hold" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.bezier}" Tag="Bezier" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.in}" Tag="Incoming" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.out}" Tag="Outgoing" Click="ContextAction"/>
+                  <MenuItem Header="{DynamicResource p2.editvalue}" Tag="Value" Click="ContextAction"/>
+                </MenuItem>
                 <MenuItem Header="{DynamicResource effects.previous_key}" Tag="Previous" Click="ContextAction"/>
                 <MenuItem Header="{DynamicResource effects.next_key}" Tag="Next" Click="ContextAction"/>
                 <Separator/>

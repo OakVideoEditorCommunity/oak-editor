@@ -52,6 +52,8 @@ public sealed partial class PathCanvas : Control
     public void Refresh()
     {
         active = null;
+        layerScreen=null;
+        penPoints=null;
         trajectory.Clear();
         points.Clear();
         moving = null;
@@ -83,6 +85,7 @@ public sealed partial class PathCanvas : Control
             double w = Math.Ceiling(vm.Width / (double)div), h = Math.Ceiling(vm.Height / (double)div);
             var scale = Math.Min(Bounds.Width / w, Bounds.Height / h);
             var screen = world * Matrix.CreateScale(scale / div, scale / div) * Matrix.CreateTranslation((Bounds.Width - w * scale) / 2, (Bounds.Height - h * scale) / 2);
+            if (screen.HasInverse) layerScreen=screen;
             void Add(JsonNode contour, Matrix matrix)
             {
                 if (!matrix.HasInverse)
@@ -112,6 +115,12 @@ public sealed partial class PathCanvas : Control
     public override void Render(DrawingContext dc)
     {
         dc.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        if (penPoints!=null)
+            for(int i=0;i<penPoints.Count;i++)
+            {
+                if (i>0) dc.DrawLine(Line,penPoints[i-1],penPoints[i]);
+                dc.DrawEllipse(Brushes.Black,Line,penPoints[i],i==0?6:4,i==0?6:4);
+            }
         if (Motion)
         {
             DrawTrajectory(dc);
@@ -193,6 +202,7 @@ public sealed partial class PathCanvas : Control
             return;
         var v = a.Shape.Points[a.Vertex]!;
         var pos = a.Shape.Transform.Invert().Transform(p);
+        if (SnapPixels) pos=new(Math.Round(pos.X),Math.Round(pos.Y));
         if (a.Offset != 0)
             pos -= (Vector)At(v, 0);
         v[a.Offset] = pos.X;
@@ -228,6 +238,7 @@ public sealed partial class PathCanvas : Control
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if (PenPress(e)) {e.Handled=true;return;}
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (!Motion && (e.ClickCount == 2 || e.KeyModifiers.HasFlag(KeyModifiers.Control)) &&
             InsertMaskPoint(e.GetPosition(this)))

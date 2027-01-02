@@ -192,6 +192,13 @@ public sealed partial class Editor
                 masks.RemoveAt(maskIndex);
                 return;
             }
+            if (command == "closePath")
+            {
+                bool closed = !(mask["closed"]?.GetValue<bool>() ?? true);
+                mask["closed"] = closed;
+                mask["stroke"] = closed ? 0 : 8;
+                return;
+            }
             if (command == "apply")
             {
                 var feather = double.Parse(Feather, NumberStyles.Float, CultureInfo.InvariantCulture);
