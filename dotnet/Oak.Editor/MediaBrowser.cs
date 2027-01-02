@@ -64,6 +64,13 @@ internal sealed partial class Workspace
         AskValue(Local("重命名合成", "Rename composition"), name, value =>
             Change(() => document.RenameComposition(key, value)));
 
+    private void RemoveSelection()
+    {
+        var ids = SelectionIds();
+        if (ids.Length != 0) RequestRemoveEntries(ids, selectedScenes.ToArray());
+        else if (selectedScenes.Count > 0) RemoveScenes(selectedScenes.ToArray());
+    }
+
     private void RemoveScenes(string[] keys)
     {
         var title = Local("删除合成", "Delete composition");
@@ -151,8 +158,7 @@ internal sealed partial class Workspace
                 case Key.A: SelectAllMedia(true); break;
                 case Key.X:
                 case Key.C:
-                    if (selectedScenes.Count > 0) binClipboard = new(document!, [], Scenes:selectedScenes.ToArray(), Duplicate:e.Key == Key.C);
-                    else Try(() => CopyBin(SelectedEntries(), e.Key == Key.X));
+                    Try(() => CopyBinSelection(e.Key == Key.X));
                     break;
                 case Key.V: Try(() => PasteBin((bins.SelectedItem as Folder)?.Id)); break;
                 default: return;
@@ -305,9 +311,9 @@ internal sealed partial class Workspace
                 Item(Local("重命名合成", "Rename composition"), () => RenameScene(scene.Key, scene.Name)),
                 ReferencesMenu(scene.Key),
                 Item(Local("独立复制（含嵌套合成）", "Duplicate with nested compositions"), () => Change(() => document!.CopyCompositionTree(scene.Key))),
-                Item(Local("删除合成", "Delete composition"), () => RemoveScenes(SceneTargets(scene.Key))),
-                Item(Labels.Translate("menu.edit.cut", "Cut"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key))),
-                Item(Labels.Translate("menu.edit.copy", "Copy"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key), Duplicate:true)),
+                Item(Local("删除合成", "Delete composition"), () => RemoveSelection()),
+                Item(Labels.Translate("menu.edit.cut", "Cut"), () => CopyBinSelection(true)),
+                Item(Labels.Translate("menu.edit.copy", "Copy"), () => CopyBinSelection(false)),
                 MoveEntryMenu(() => [], () => SceneTargets(scene.Key))
             } };
             sceneButtons.Add(scene.Key, entry);
@@ -338,8 +344,9 @@ internal sealed partial class Workspace
                 Item(Labels.Translate("ui.AssistantSessions.rename", "Rename"), () => RenameSequence(seq)),
                 Item(Labels.Properties, () => EditSequenceProperties(seq)),
                 ProxyMenu(() => selectedSequences.Contains(seq.Id) ? SelectedEntries() : []),
+                Item(Labels.Translate("menu.edit.cut", "Cut"), () => CopyBinSelection(true)),
                 MoveEntryMenu(() => [seq.Id]),
-                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries([seq.Id]))
+                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RemoveSelection())
             } };
             sequenceButtons.Add(seq.Id, entry);
             sequenceSymbols.Add(seq.Id, symbol);
@@ -547,7 +554,7 @@ internal sealed partial class Workspace
 
     /// <summary>Request removal from the project without touching source files.</summary>
     private void RequestMediaRemoval(ulong id) =>
-        RequestRemoveEntries(BinTargets(id));
+        RemoveSelection();
 
     /// <summary>Route Delete according to the current browser selection.</summary>
     private MenuItem ReferencesMenu(string key)
@@ -598,15 +605,9 @@ internal sealed partial class Workspace
         }
         if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None ||
             TextOrPickerHasFocus(e) || !mediaScroll.IsKeyboardFocusWithin) return false;
-        if (selectedScenes.Count > 0)
+        if (selectedScenes.Count > 0 || SelectionIds().Length != 0)
         {
-            Try(() => RemoveScenes(selectedScenes.ToArray()));
-            return true;
-        }
-        var ids = SelectedEntries();
-        if (ids.Length != 0)
-        {
-            Try(() => RequestRemoveEntries(ids));
+            Try(RemoveSelection);
             return true;
         }
         foreach (var (id, button) in sequenceButtons.Concat(mediaButtons).Concat(folderButtons))

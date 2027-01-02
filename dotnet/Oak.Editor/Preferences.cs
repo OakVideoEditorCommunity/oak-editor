@@ -141,14 +141,35 @@ internal sealed partial class Workspace
                     (next.DisplayProfilePath != preferences.DisplayProfilePath || !preferences.UseDisplayProfile))
                     Quercus.DisplayProfile.Open(next.DisplayProfilePath).Dispose();
                 if (next.CacheRoot != preferences.CacheRoot) _ = next.CacheDirectory;
-                if (App.Smoke) next.Validate();
-                else next.Save(SettingsFile);
-                ai.Save(nextAi);
-                keyboard.Apply();
-                if (next.OutputDevice != preferences.OutputDevice || next.InputDevice != preferences.InputDevice)
-                    transport.ResetDevices();
-                ApplyPreviewDefaults(next);
-                if (document != null) SetBrowser(next.Grid);
+                next.Validate();
+                var previous = preferences;
+                var bindings = shortcutFile;
+                void Activate()
+                {
+                    try
+                    {
+                        keyboard.Apply();
+                        if (next.OutputDevice != previous.OutputDevice || next.InputDevice != previous.InputDevice)
+                            transport.ResetDevices();
+                        ApplyPreviewDefaults(next);
+                        if (document != null) SetBrowser(next.Grid);
+                        ai.Activate(nextAi);
+                    }
+                    catch
+                    {
+                        SetShortcuts(bindings);
+                        ApplyPreviewDefaults(previous);
+                        if (document != null) SetBrowser(previous.Grid);
+                        throw;
+                    }
+                }
+                if (App.Smoke) Activate();
+                else PreferenceBatch.Publish(OakPaths.Current.Config, folder =>
+                {
+                    next.Save(Path.Combine(folder,Path.GetFileName(SettingsFile)));
+                    keyboard.Stage(folder);
+                    ai.Stage(folder,nextAi);
+                }, Activate);
                 dialog.Close();
             }
             catch (Exception ex) { error.Text = ex.Message; }

@@ -43,11 +43,18 @@ public sealed class SpeechService
     public void Configure(string modelPath, string language)
     {
         language = language.Trim().ToLowerInvariant();
+        StageModel(Config, modelPath, language);
+        (ModelPath, Language) = (modelPath, language);
+    }
+
+    internal void ActivateModel(string path) => ModelPath = path;
+
+    internal static void StageModel(string file, string modelPath, string language)
+    {
         if (!ValidLanguage(language)) throw new ArgumentException("Expected auto or ISO language code");
         if (!Path.IsPathFullyQualified(modelPath) || modelPath.IndexOfAny(['\n','\r']) >= 0 || !File.Exists(modelPath))
             throw new ArgumentException("Choose a local GGML model");
-        AtomicWrite(Config, Encoding.UTF8.GetBytes(modelPath + "\n" + language));
-        (ModelPath, Language) = (modelPath, language);
+        AtomicWrite(file, Encoding.UTF8.GetBytes(modelPath + "\n" + language));
     }
 
     /// <summary>Publish speech data through a temporary file.</summary>

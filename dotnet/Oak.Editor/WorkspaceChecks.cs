@@ -1912,8 +1912,8 @@ internal sealed partial class Workspace
     private async Task VerifyProjectSwitch(string path)
     {
         FileAction(Operation.Save, path);
-        string saved = title.Text!;
-        title.Text = "Unsaved";
+        string saved = "Autosaved";
+        title.Text = saved;
         Apply();
         if (!document.Dirty || !revertItem.IsEnabled) throw new Exception("Missing revert target");
         // Restore the fixture before switching again.
@@ -1925,31 +1925,31 @@ internal sealed partial class Workspace
             for (int i = 0; switching && i < 100; i++) await Task.Delay(20);
             if (switching) throw new Exception("Revert did not finish");
         }
-        SwitchProject(false);
-        var closing = OwnedWindows.Single(w => w.Title == Local("关闭项目", "Close project"));
-        closing.Close(false);
-        for (int i = 0; switching && i < 100; i++) await Task.Delay(20);
-        if (switching || windowClosed || !document.Dirty) throw new Exception("Dirty close cancellation");
+        SaveLocal(periodic:true, forceFixture:true);
+        if (document.Dirty) throw new Exception("Local autosave failed");
         await Revert(false);
-        if (windowClosed || title.Text != "Unsaved") throw new Exception("Cancelled revert changed project");
+        if (windowClosed || title.Text != saved) throw new Exception("Cancelled revert changed project");
         byte[] original = File.ReadAllBytes(path);
         File.WriteAllBytes(path, []);
         await Revert(true);
-        if (windowClosed || title.Text != "Unsaved" || !document.Dirty) throw new Exception("Lost project on failed revert");
+        if (windowClosed || title.Text != saved || document.Dirty) throw new Exception("Lost project on failed revert");
         File.WriteAllBytes(path, original);
         await Revert(true);
         if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             throw new Exception("Missing desktop lifetime");
         var restored = (Workspace)desktop.MainWindow!;
         if (!windowClosed || restored.document == null || !restored.document.Sequences.Any(s => s.Name == saved) ||
-            restored.document.Sequences.Any(s => s.Name == "Unsaved") || restored.document.SavedPath != null ||
+            restored.document.SavedPath != path ||
             restored.RevertPath != path || EditHistory.CanUndo) throw new Exception("Revert failed: " + status.Text);
         await restored.ReleaseMedia();
         restored.title.Text = "Checkpoint";
         restored.Apply();
         restored.document.Flush();
         string checkpoint = restored.document.Id.ToString("N");
-        restored.FileAction(Operation.Save, path + ".ove");
+        restored.SaveLocal(forceFixture:true);
+        using (var persisted = EditorSession.RestoreOve(File.ReadAllBytes(path)))
+            if (!persisted.VideoSequences().Any(s => s.Name == "Checkpoint")) throw new Exception("Reopened autosave failed");
+        Console.WriteLine("LOCAL_AUTOSAVE_OK");
         restored.SwitchProject(false);
         var manager = (Workspace)desktop.MainWindow!;
         if (!restored.windowClosed || manager.document != null || manager.windowClosed) throw new Exception("Close project");
@@ -5568,8 +5568,14 @@ internal sealed partial class Workspace
             static T Tagged<T>(Control dialog, string tag) where T : Control =>
                 dialog.GetVisualDescendants().OfType<T>().Single(control => Equals(control.Tag, tag));
             // Open sequence export settings.
-            async Task<Oak.Views.SequenceExportView> OpenSequenceDialog()
+            async Task<Oak.Views.SequenceExportView> OpenSequenceDialog(bool fresh = true)
             {
+                if (fresh)
+                {
+                    // Independent encoder fixtures start from defaults.
+                    deliveryDrafts.Clear();
+                    captureDelivery = null;
+                }
                 sequenceItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 for (int i = 0; i < 100; i++)
                 {
@@ -5624,9 +5630,14 @@ internal sealed partial class Workspace
             dialog.UpdateLayout();
             if (!captions.IsEnabled || captions.IsChecked != true || !quality.IsEffectivelyVisible)
                 throw new Exception("H264 export options");
+            quality.Text = "21";
+            dialog.Destination.Text = video;
             Press(Tagged<Button>(dialog, "export-cancel"));
             if (Delivery.IsVisible || requested.Count != 0 || exports.Count != 0 || picking)
                 throw new Exception("Sequence export cancel");
+            dialog = await OpenSequenceDialog(false);
+            if (dialog.Destination.Text != video || dialog.Quality.Text != "21") throw new Exception("Lost delivery draft");
+            Console.WriteLine("DELIVERY_DRAFT_OK");
 
             dialog = await OpenSequenceDialog();
             mode = Tagged<ComboBox>(dialog, "export-quality-mode");
@@ -5719,6 +5730,9 @@ internal sealed partial class Workspace
                 "Queue missing snapshot");
             if (!exportHistory.TakeLast(3).Select(j => j.Path).SequenceEqual([video, audio, clean]))
                 throw new Exception("Wrong snapshot order");
+            await Until(() => exportHistory.Last().Done, "Immediate export waited for parked job");
+            if (File.Exists(video) || exportHistory[^3].Gate.Task.IsCompleted) throw new Exception("Unexpected queue release");
+            StartQueue();
             await Wait();
             if (File.Exists(audio) || new FileInfo(video).Length == 0) throw new Exception("Isolated cancellation");
             if (!requested.SequenceEqual([Operation.Video, Operation.Wave, Operation.CleanVideo]))

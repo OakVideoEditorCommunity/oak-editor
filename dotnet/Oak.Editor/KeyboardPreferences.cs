@@ -10,7 +10,7 @@ internal sealed partial class Workspace
     // Work on a private copy until Apply. The original file may also contain
     // commands from a newer or older Rust version that we cannot execute.
     /// <summary>Edit bindings without applying them until preferences are confirmed.</summary>
-    private (TabItem Tab, Action Apply) KeyboardPreferences()
+    private (TabItem Tab, Action<string> Stage, Action Apply) KeyboardPreferences()
     {
         // Localize a shortcut editor label.
         string T(string key, string fallback) => Labels.Translate("preferences.keyboard." + key, fallback);
@@ -198,12 +198,10 @@ internal sealed partial class Workspace
         var tab = new TabItem { Header = Labels.Translate("preferences.section.keyboard", Local("键盘", "Keyboard")),
             Content = new StackPanel { Spacing = 7, Margin = new Thickness(12),
                 Children = { search, list, Row(capture, clear, reset), actions, note } } };
-        return (tab, () =>
+        return (tab, folder =>
         {
-            if (draft.ToString() == shortcutFile.ToString()) return;
             _ = Shortcuts.Build(draft);
-            if (!App.Smoke) draft.Save(ShortcutPath, true);
-            SetShortcuts(draft);
-        });
+            if (draft.ToString() != shortcutFile.ToString()) draft.Save(Path.Combine(folder,Path.GetFileName(ShortcutPath)),true);
+        }, () => SetShortcuts(draft));
     }
 }

@@ -175,6 +175,7 @@ internal sealed partial class Workspace
                 row.Content = $"{Labels.CancelExport} · {name} · {value:P0}";
                 UpdateExportQueue();
             });
+            if (!queueOnly) job.Gate.TrySetResult();
             var work = composition != null
                 ? document.ExportEffects(path, () => () => composition.Encode(path,progress,cancel.Token), job.Gate.Task,cancel.Token)
                 : document.ExportAsync(sequence, path, preset, progress, cancel.Token,
@@ -195,7 +196,7 @@ internal sealed partial class Workspace
                     throw new InvalidOperationException(error.Message, error);
                 }
             }
-            else StartQueue();
+            else UpdateExportQueue();
             await work;
             job.State = ExportState.Completed;
             job.Progress = 1;

@@ -2,11 +2,17 @@
 
 [中文](zh/project-storage.md)
 
-Oak persists projects in a **database** (SQLite by default, PostgreSQL
-supported), with **write-through persistence**: every edit is committed
-to the database as it happens — there is no Save button and nothing to
-lose. The `.ove` XML file, OTIO and FCPXML are import/export formats,
-not the working store.
+New desktop projects use SQLite or PostgreSQL. The editor commits edits
+through the active writer lease. Closing or switching projects waits for
+outstanding saves.
+
+Opening a local `.ove` directly enables automatic updates to that file.
+The editor checks for changes every two seconds and retries if a preview
+holds the render lock. Closing flushes remaining edits. If the destination
+was replaced or modified externally, use Save As to preserve both versions.
+Independent copies and imported timelines without a destination receive
+a private `.ove` in the `projects` subdirectory of Oak's state directory.
+The path appears in Project Settings and recent projects.
 
 ## Design principles
 

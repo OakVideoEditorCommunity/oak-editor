@@ -233,6 +233,8 @@ internal sealed partial class Workspace
         right.SwitchWorkspace(3, fx ? effectsPanels[2] : right);
         SetMediaPage(id == "media",fx);
         shellBody.IsVisible = id == "edit";
+        captureDelivery?.Invoke();
+        captureDelivery = null;
         Delivery.IsVisible = id == "deliver";
         if (!Delivery.IsVisible) ExportSlot.Content = null;
         compositor.IsVisible=fx;
@@ -690,6 +692,22 @@ internal sealed partial class Workspace
         document.Undo();
         if (!document.UsesScene(sceneKey)) throw new Exception("Scene undo failed");
         Console.WriteLine("SCENE_USES_OK");
+        var beforeMixed = document.EffectsSnapshot;
+        var folderCount = document.BinEntries.Count;
+        document.TransferMixedBin([destinationFolder], document.CopyBin([destinationFolder]), [sceneKey], null);
+        var mixed = Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot);
+        var clonedScene = mixed["Scenes"]!.AsArray().Last()!["Id"]!.ToString();
+        var clonedFolder = document.BinEntries.Single(f => f.Folder == "Comps" && f.Id != destinationFolder).Id;
+        document.RemoveFromBin([clonedFolder], document.BinRemoval([clonedFolder]), [clonedScene]);
+        if (document.BinEntries.Count != folderCount) throw new Exception("Mixed removal");
+        document.Undo();
+        if (document.BinEntries.Count != folderCount+1 ||
+            !Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot)["Scenes"]!.AsArray().Any(s => s!["Id"]!.ToString()==clonedScene))
+            throw new Exception("Mixed undo");
+        document.Undo();
+        if (document.BinEntries.Count != folderCount || document.EffectsSnapshot != beforeMixed)
+            throw new Exception("Mixed paste undo");
+        Console.WriteLine("MIXED_BIN_UNDO_OK");
         var linkTools = new Oak.Application.AutonomousTools(document,seq,false,true);
         linkTools.Call("composition_link_clip",new(){["scene"]=0,["start"]=90});
         await CheckColor(session,seq.Id,0,3);
@@ -1116,6 +1134,11 @@ internal sealed partial class Workspace
         portable.Clear();
         if (saved[0]!["curves"]!["x"]![0]!["value"]!.GetValue<int>()!=2) throw new Exception("Preset keys");
         Console.WriteLine("INSPECTOR_PRESETS_OK");
+        effectsView.LayerFilter.Text="no-such-layer-123456";
+        await Task.Delay(50);
+        if (model.HasLayer || model.SelectedNodes.Count != 0) throw new Exception("Hidden layer selection");
+        effectsView.LayerFilter.Text="";
+        Console.WriteLine("FILTER_SELECTION_OK");
         model.SetComposition("Picker",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
         UpdateLayout();

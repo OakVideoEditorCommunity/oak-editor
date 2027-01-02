@@ -6,17 +6,25 @@ internal sealed class ExportQueue
     internal const int Limit = 8;
     private readonly Dictionary<string, Task> pending = new(OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    private Task tail = Task.CompletedTask;
+    private readonly Dictionary<Task,Task> gates = [];
+    private readonly SemaphoreSlim encoder = new(1,1);
 
     /// <summary>Queue a frozen export operation with optional start gating and cancellation.</summary>
     internal Task Enqueue(string path, Func<Action> freeze, Task? start = null, CancellationToken cancel = default)
     {
         foreach (string key in pending.Where(p => p.Value.IsCompleted).Select(p => p.Key).ToArray())
+        {
+            gates.Remove(pending[key]);
             pending.Remove(key);
+        }
         if (pending.ContainsKey(path)) throw new IOException("Output already queued");
         if (pending.Count >= Limit) throw new InvalidOperationException("Export queue full");
         var encode = freeze();
-        var previous = tail;
+        // An explicitly released job skips parked snapshots. Preserve FIFO for
+        // ordinary callers and serialize with any parked jobs released later.
+        bool immediate = start?.IsCompletedSuccessfully == true;
+        var previous = Task.WhenAll(pending.Values.Where(t =>
+            !immediate || !gates.TryGetValue(t,out var gate) || gate.IsCompleted));
         var work = Task.Run(async () =>
         {
             await previous.WaitAsync(cancel).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -24,11 +32,12 @@ internal sealed class ExportQueue
             // cancelled job still enters its encode delegate to release ownership.
             if (start != null)
                 await start.WaitAsync(cancel).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            encode();
+            if (cancel.IsCancellationRequested) { encode(); return; }
+            await encoder.WaitAsync().ConfigureAwait(false);
+            try { encode(); }
+            finally { encoder.Release(); }
         });
-        // A cancelled waiter can release its snapshot immediately. Later jobs
-        // must still respect all earlier encoders, even if this one finished first.
-        tail = previous.IsCompleted ? work : Task.WhenAll(previous, work);
+        if (start != null) gates.Add(work,start);
         pending.Add(path, work);
         return work;
     }

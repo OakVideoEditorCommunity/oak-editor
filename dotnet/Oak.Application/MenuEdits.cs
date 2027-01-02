@@ -51,7 +51,18 @@ public sealed partial class ProjectDocument
     /// <summary>Inspect references before asking the user to remove bin items.</summary>
     public BinRemovalPlan BinRemoval(ulong[] ids) => session.BinRemoval(ids);
     /// <summary>Apply the reviewed removal plan to project entries without deleting media files.</summary>
-    public void RemoveFromBin(ulong[] ids, BinRemovalPlan plan) => Change(() => session.RemoveFromBin(ids, plan));
+    public void RemoveFromBin(ulong[] ids, BinRemovalPlan plan, string[]? scenes = null)
+    {
+        var snapshot = scenes is { Length: > 0 } ? WithoutCompositions(scenes) : null;
+        Change(() => session.RemoveFromBin(ids, plan, snapshot));
+    }
+
+    public void TransferMixedBin(ulong[] ids, EditorSession.BinCopy[]? copies, string[] scenes, ulong? destination)
+    {
+        var snapshot = WithMovedCompositions(scenes, destination, copies != null);
+        if (copies != null) Change(() => session.PasteBin(copies, destination, snapshot));
+        else Change(() => session.EditBin(ids, destination, false, snapshot));
+    }
     /// <summary>Move bin entries or remove their project membership.</summary>
     public void EditBin(ulong[] ids, ulong? destination, bool remove = false) => Change(() => session.EditBin(ids, destination, remove));
     public EditorSession.BinCopy[] CopyBin(ulong[] ids)

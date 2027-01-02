@@ -16,7 +16,13 @@ public sealed partial class EffectsView
             if (e.PropertyName==nameof(Editor.Rows)) RefreshLayers();
             if (e.PropertyName==nameof(Editor.Selection)) SyncLayers();
         };
-        LayerFilter.TextChanged+=(_,_)=>RefreshLayers();
+        LayerFilter.TextChanged+=(_,_)=>{
+            RefreshLayers();
+            rangeAnchor=-1;
+            var visible=LayerList.SelectedItems!.OfType<LayerRow>().ToArray();
+            if (visible.Length==0) vm.ClearLayerSelection();
+            else SelectRows(visible,visible.FirstOrDefault(r=>r.Index==vm.Selection) ?? visible[0]);
+        };
         TrackFilter.TextChanged+=(_,_)=>{
             Tracks.Search=TrackFilter.Text?.Trim()??"";
             Tracks.InvalidateMeasure();

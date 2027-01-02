@@ -12,6 +12,19 @@ internal sealed partial class Workspace
     private ulong[] SelectedEntries() => folderButtons.Keys.Where(folderSelection.Contains)
         .Concat(mediaButtons.Keys.Where(mediaSelection.Contains)).ToArray();
 
+    private ulong[] SelectionIds() => SelectedEntries().Concat(selectedSequences).Distinct().ToArray();
+
+    private void CopyBinSelection(bool cut)
+    {
+        var ids = SelectionIds();
+        if (selectedScenes.Count == 0) { CopyBin(ids, cut); return; }
+        binClipboard = null;
+        if (!cut && selectedSequences.Count > 0)
+            throw new InvalidOperationException(Local("无法复制序列。请剪切移动或取消选择序列。", "Cannot copy sequences. Cut to move or deselect sequences."));
+        binClipboard = new(document, ids, cut || ids.Length == 0 ? null : document.CopyBin(ids),
+            selectedScenes.ToArray(), !cut);
+    }
+
     private void CopyBin(ulong[] ids, bool cut)
     {
         if (ids.Length == 0) return;
@@ -34,7 +47,10 @@ internal sealed partial class Workspace
         if (binClipboard is not { } data || data.Document != document) return;
         if (data.Scenes is { } scenes)
         {
-            Change(() => document.MoveCompositions(scenes, destination, data.Duplicate));
+            if (data.Ids.Length == 0)
+                Change(() => document.MoveCompositions(scenes, destination, data.Duplicate));
+            else
+                Change(() => document.TransferMixedBin(data.Ids, data.Copies, scenes, destination));
             if (!data.Duplicate) binClipboard = null;
         }
         else if (data.Copies is { } copies)
@@ -47,8 +63,8 @@ internal sealed partial class Workspace
         mediaScroll.Focus();
     }
 
-    private MenuItem CopyBinMenu(ulong id) => Item(Labels.Translate("menu.edit.copy", "Copy"), () => CopyBin(BinTargets(id), false));
-    private MenuItem CutBinMenu(ulong id) => Item(Labels.Translate("menu.edit.cut", "Cut"), () => CopyBin(BinTargets(id), true));
+    private MenuItem CopyBinMenu(ulong id) => Item(Labels.Translate("menu.edit.copy", "Copy"), () => CopyBinSelection(false));
+    private MenuItem CutBinMenu(ulong id) => Item(Labels.Translate("menu.edit.cut", "Cut"), () => CopyBinSelection(true));
     private MenuItem PasteBinMenu(ulong? folder) => Item(Labels.Translate("menu.edit.paste", "Paste"), () => PasteBin(folder));
 
     // Follow ancestors rather than traversing the entire subtree on every drag-over.

@@ -6,7 +6,7 @@ public sealed unsafe partial class EditorSession
     // IDs, even when the original item is still present in the destination.
     public sealed record BinCopy(ulong Id, ulong? Parent, string? Folder, string? Path);
 
-    public void PasteBin(IReadOnlyList<BinCopy> snapshot, ulong? destination)
+    public void PasteBin(IReadOnlyList<BinCopy> snapshot, ulong? destination, string? compositions = null)
     {
         if (snapshot.Count == 0) return;
         var copies = new Dictionary<ulong, ulong>();
@@ -20,6 +20,7 @@ public sealed unsafe partial class EditorSession
                 if (parent is ulong folder) MoveImported(copy, folder);
                 copies.Add(item.Id, copy);
             }
+            if (compositions != null) SetEffectsSnapshot(compositions);
         }
         catch { FinishEditGroup(false); throw; }
         FinishEditGroup(true);
@@ -27,18 +28,19 @@ public sealed unsafe partial class EditorSession
 
     // Bin commands only change project nodes. Never delete a file, proxy or library row.
     /// <summary>Apply a project-bin move or removal to the specified entries.</summary>
-    public void EditBin(ulong[] ids, ulong? destination, bool remove)
+    public void EditBin(ulong[] ids, ulong? destination, bool remove, string? compositions = null)
     {
         var entries = BinEntries().ToDictionary(item => item.Id);
         if (ids.Any(id => !entries.ContainsKey(id))) throw new ArgumentException("Missing bin entry");
         var targets = ids.Distinct().Where(id => remove || entries[id].Parent != destination).ToArray();
-        if (targets.Length == 0) return;
+        if (targets.Length == 0 && compositions == null) return;
         ulong folder = destination ?? Native.project_root(project);
         BeginEditGroup(remove ? "Remove from project" : "Move to folder");
         try
         {
             foreach (ulong id in targets)
                 RunEdit(remove ? EditOperation.DeleteEntry : EditOperation.MoveEntry, new() { a = id, b = folder }, "");
+            if (compositions != null) SetEffectsSnapshot(compositions);
         }
         catch { FinishEditGroup(false); throw; }
         FinishEditGroup(true);

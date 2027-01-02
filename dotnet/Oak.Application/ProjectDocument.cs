@@ -622,6 +622,15 @@ public sealed partial class ProjectDocument : IDisposable
     /// <summary>Persist to the destination already known to the journal.</summary>
     public void Save() => SaveCore(null);
 
+    public void AttachOpenedFile(string path, byte[] opened) => journal.Attach(path, opened);
+    public bool TryAutosave()
+    {
+        if (extensionGroup || !dirty || SavedPath == null || !journal.TrySave()) return false;
+        dirty = false;
+        return true;
+    }
+    public bool EditingGesture => extensionGroup;
+
     /// <summary>Keep dirty state until the journal successfully saves the complete transaction.</summary>
     private void SaveCore(string? path, ExportReplacement? replacement = null)
     {

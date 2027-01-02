@@ -174,7 +174,7 @@ internal sealed partial class Workspace
                 CutBinMenu(item.Id), CopyBinMenu(item.Id), PasteBinMenu(item.Id),
                 MoveEntryMenu(() => BinTargets(item.Id)),
                 ProxyMenu(() => BinTargets(item.Id)),
-                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RequestRemoveEntries(BinTargets(item.Id)))
+                Item(Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project"), () => RemoveSelection())
             } };
             folderButtons[item.Id] = button;
             folderSymbols[item.Id] = symbol;
@@ -211,10 +211,11 @@ internal sealed partial class Workspace
     }
 
     /// <summary>Preview reference consequences before removing project entries.</summary>
-    private void RequestRemoveEntries(ulong[] ids)
+    private void RequestRemoveEntries(ulong[] ids, string[]? scenes = null)
     {
         if (ids.Length == 0) return;
         var plan = document.BinRemoval(ids);
+        var snapshot = scenes is { Length: > 0 } ? document.EffectsSnapshot : null;
         var title = Labels.Translate("ui.MediaBrowser.remove_from_project", "Remove from project");
         var dialog = new Oak.Views.RemoveMediaView { DataContext = new Oak.Views.DialogHeading(title) };
         var body = dialog.Groups;
@@ -268,7 +269,7 @@ internal sealed partial class Workspace
         }
 
         body.Children.Clear();
-        int count = plan.ItemNames.Length > 0 ? plan.ItemNames.Length : ids.Length;
+        int count = (plan.ItemNames.Length > 0 ? plan.ItemNames.Length : ids.Length) + (scenes?.Length ?? 0);
         if (plan.IncludesDescendants)
             body.Children.Add(Paragraph(Labels.Translate("ui.ProjectBin.remove_contents",
                 "All items in the selected folders and subfolders will be removed from the project. Files on disk will be kept.")));
@@ -290,13 +291,17 @@ internal sealed partial class Workspace
         AddNames(Labels.Translate("ui.ProjectBin.selected_items", "Selected items:"), plan.ItemNames);
 
         var cancel = new Button { Content = Labels.Translate("ui.CameraWizard.cancel", "Cancel"), IsCancel = true, IsDefault = true };
+        if (snapshot != null)
+            AddNames(Local("合成", "Compositions"),binScenes.Where(s=>scenes!.Contains(s.Key)).Select(s=>s.Name).ToArray());
         var confirm = new Button { Content = confirmLabel };
         cancel.Click += (_, _) => dialog.Close();
         confirm.Click += (_, _) =>
         {
             try
             {
-                Change(() => document.RemoveFromBin(ids, plan));
+                if (snapshot != null && snapshot != document.EffectsSnapshot)
+                    throw new InvalidOperationException(Local("合成已变更，请重新选择", "Composition changed. Select again."));
+                Change(() => document.RemoveFromBin(ids, plan, scenes));
                 dialog.Close();
             }
             catch (Exception ex)

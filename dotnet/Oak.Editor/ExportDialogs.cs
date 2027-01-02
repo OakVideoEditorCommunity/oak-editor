@@ -17,6 +17,11 @@ internal sealed partial class Workspace
         SelectPage("deliver");
     }
 
+    private sealed record DeliveryDraft(string? Path, int Preset, int Format, int Video, int Audio,
+        int Range, int Mode, string[] Values, int Rate, bool Sound, bool Captions);
+    private readonly Dictionary<ulong,DeliveryDraft> deliveryDrafts = [];
+    private Action? captureDelivery;
+
     private void BuildDelivery()
     {
         if (selected is not { } seq)
@@ -268,7 +273,27 @@ internal sealed partial class Workspace
             qualityValues[qualityMode] = value.Text ?? "";
             Customize();
         };
+        if (deliveryDrafts.TryGetValue(sequence,out var draft))
+        {
+            updating = true;
+            presets.SelectedIndex = draft.Preset;
+            format.SelectedIndex = draft.Format;
+            videoCodec.SelectedIndex = draft.Video;
+            audioCodec.SelectedIndex = draft.Audio;
+            range.SelectedIndex = area.HasValue ? draft.Range : 0;
+            mode.SelectedIndex = qualityMode = draft.Mode;
+            qualityValues = draft.Values;
+            value.Text = qualityValues[qualityMode];
+            aac.SelectedIndex = draft.Rate;
+            audioWanted = draft.Sound;
+            captionsWanted = draft.Captions;
+            destination.Text = draft.Path;
+            updating = false;
+        }
         Refresh();
+        captureDelivery = () => deliveryDrafts[sequence] = new(destination.Text,presets.SelectedIndex,
+            format.SelectedIndex,videoCodec.SelectedIndex,audioCodec.SelectedIndex,range.SelectedIndex,
+            qualityMode,qualityValues.ToArray(),aac.SelectedIndex,audioWanted,captionsWanted);
 
         browse.Click += async (_, _) =>
         {

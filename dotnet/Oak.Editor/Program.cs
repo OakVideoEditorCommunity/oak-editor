@@ -456,7 +456,9 @@ internal sealed partial class Workspace : Oak.Views.Shell
                     _ = SaveLive(automatic: true);
                 return;
             }
-            if (document?.Tick() == true) status.Text = $"{Labels.AutoSave}   {DateTime.Now:HH:mm:ss}";
+            if (document != null && !switching && !picking && !sequenceViewer.DraggingOverlay &&
+                !document.EditingGesture)
+                SaveLocal(periodic:true);
         });
         Closing += (_, e) =>
         {
@@ -485,6 +487,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
                     CloseAfterLibrarySave();
                     return;
                 }
+                if (!HasWriterLease) SaveLocal();
                 document.Flush();
                 DockState(left.SaveGroups, false);
             }
@@ -740,6 +743,32 @@ internal sealed partial class Workspace : Oak.Views.Shell
         return new() { Spacing = 5, Children = { new TextBlock { Text = label }, input } };
     }
 
+    private void SaveLocal(bool periodic = false, bool forceFixture = false)
+    {
+        document.ObserveProxy();
+        if (!document.Dirty && document.SavedPath != null) return;
+        if (App.Smoke && !forceFixture) { document.Tick(); return; }
+        try
+        {
+            if (document.SavedPath == null)
+            {
+                var folder = Path.Combine(WorkspaceState, "projects");
+                Directory.CreateDirectory(folder);
+                document.SaveCopy(Path.Combine(folder, $"Oak-{DateTime.Now:yyyyMMdd-HHmmss}-{document.Id:N}.ove"));
+                RememberProject(document.SavedPath!);
+                revertItem.IsEnabled = true;
+            }
+            else if (!periodic) document.Save();
+            else if (!document.TryAutosave()) return;
+            status.Text = $"{Labels.AutoSave}   {document.SavedPath}   {DateTime.Now:HH:mm:ss}";
+        }
+        catch
+        {
+            document.Flush();
+            throw;
+        }
+    }
+
     /// <summary>Attach the editing session and initialize document views.</summary>
     private void Begin(EditorSession session, string? libraryName = null)
     {
@@ -750,7 +779,7 @@ internal sealed partial class Workspace : Oak.Views.Shell
         BuildLayout();
         pageStrip.IsVisible=true;
         UpdateMenu();
-        status.Text = Labels.WorkingCopy;
+        status.Text = Local("自动保存已开启", "Autosave enabled");
         Refresh();
         DockState(left.LoadGroups, true);
         timer.Start();
@@ -1311,8 +1340,11 @@ internal sealed partial class Workspace : Oak.Views.Shell
         switch (op)
         {
             case Operation.Open:
-                Begin(EditorSession.RestoreOve(File.ReadAllBytes(path)));
+                var opened = File.ReadAllBytes(path);
+                Begin(EditorSession.RestoreOve(opened));
+                document.AttachOpenedFile(path, opened);
                 openedOve = Path.GetFullPath(path);
+                status.Text = $"{Labels.AutoSave}   {openedOve}";
                 ResumeLastChat();
                 revertItem.IsEnabled = true;
                 RememberProject(path);

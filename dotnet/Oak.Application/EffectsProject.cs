@@ -139,6 +139,12 @@ public sealed partial class ProjectDocument
     public void DeleteCompositions(string[] keys)
     {
         if (keys.Length == 0) return;
+        var snapshot = WithoutCompositions(keys);
+        Change(() => session.SetEffectsSnapshot(snapshot));
+    }
+
+    private string WithoutCompositions(string[] keys)
+    {
         var expected = EffectsSnapshot;
         var data = ReadEffects(expected);
         var scenes = data["Scenes"]!.AsArray();
@@ -151,16 +157,21 @@ public sealed partial class ProjectDocument
         if (scenes.Count == 0)
         {
             if (expected != EffectsSnapshot) throw new InvalidOperationException("Composition changed");
-            Change(() => session.SetEffectsSnapshot(""));
-            return;
+            return "";
         }
         int index = scenes.IndexOf(active);
         data["Selected"] = Math.Max(index, 0);
         if (index < 0) data["Frame"] = 0;
-        EditEffects(expected, data.ToJsonString());
+        return EncodeEffects(expected, data);
     }
 
     public void MoveCompositions(string[] keys, ulong? destination, bool duplicate = false)
+    {
+        var snapshot = WithMovedCompositions(keys, destination, duplicate);
+        if (snapshot != EffectsSnapshot) Change(() => session.SetEffectsSnapshot(snapshot));
+    }
+
+    private string WithMovedCompositions(string[] keys, ulong? destination, bool duplicate)
     {
         if (destination.HasValue && !BinEntries.Any(e => e.Id == destination && e.Folder != null))
             throw new ArgumentException("Missing folder");
@@ -185,7 +196,7 @@ public sealed partial class ProjectDocument
             if (destination is ulong folder) parents[target] = folder;
             else parents.Remove(target);
         }
-        EditEffects(expected, data.ToJsonString());
+        return EncodeEffects(expected, data);
     }
 
     public string EditEffects(string expected, string json)

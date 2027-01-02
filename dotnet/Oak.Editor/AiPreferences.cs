@@ -13,7 +13,7 @@ internal sealed partial class Workspace
 
     /// <summary>Edit chat, transcription and generation settings together before persisting the
     /// draft.</summary>
-    private (TabItem Tab, Func<AiSettings> Draft, Action<AiSettings> Save, Action Cancel, Action Validate) AiPreferences(
+    private (TabItem Tab, Func<AiSettings> Draft, Action<AiSettings> Save, Action Cancel, Action Validate, Action<string,AiSettings> Stage, Action<AiSettings> Activate) AiPreferences(
         Window? dialog = null, Button? save = null, TextBlock? error = null)
     {
         // Resolve an AI preference label through the active language pack.
@@ -328,20 +328,31 @@ internal sealed partial class Workspace
         scan.Click += (_, _) => Scan();
         AutomationProperties.SetName(scan, scan.Content as string ?? "");
         // Commit validated settings and refresh the assistant’s service bindings.
+        Action? activateSpeech = null;
+        void Stage(string folder, AiSettings next)
+        {
+            activateSpeech = speechDraft?.Stage(folder);
+            AiSettingsStore.Save(Path.Combine(folder,AiSettingsStore.FileName), next);
+            if (GenerationDraft() is {} gen && gen != initialGeneration)
+            {
+                // GenerationStore needs the previous endpoint to reject stale credentials.
+                string original = Path.Combine(OakPaths.Current.Config,GenerationStore.FileName);
+                if (File.Exists(original)) File.Copy(original,Path.Combine(folder,GenerationStore.FileName));
+                GenerationStore.Save(OakPaths.Current with { Config=folder }, gen);
+            }
+        }
         void Save(AiSettings next)
         {
             Validate();
+            if (App.Smoke) Activate(next);
+            else PreferenceBatch.Publish(OakPaths.Current.Config, folder=>Stage(folder,next), ()=>Activate(next));
+        }
+        void Activate(AiSettings next)
+        {
             var nextGeneration = GenerationDraft();
+            if (App.Smoke) speechDraft?.Save();
             scanCancel?.Cancel();
-            if (App.Smoke) assistantSessionSettings = AiSettingsStore.Resolve(next, assistantSetting);
-            else
-            {
-                AiSettingsStore.Save(AiSettingsFile, next);
-                if (nextGeneration != null && nextGeneration != initialGeneration)
-                    GenerationStore.Save(OakPaths.Current, nextGeneration);
-                assistantSessionSettings = null;
-            }
-            speechDraft?.Save();
+            assistantSessionSettings = App.Smoke ? AiSettingsStore.Resolve(next, assistantSetting) : null;
             if (nextGeneration != null) initialGeneration = nextGeneration;
             assistantScannedModels.Clear();
             assistantScannedModels.AddRange(draftModels);
@@ -355,9 +366,10 @@ internal sealed partial class Workspace
             }
             assistantState.SessionModel = null;
             if (assistantPanel != null) RefreshAssistantConfiguration();
+            activateSpeech?.Invoke();
         }
         // Dismiss the draft without applying the edited configuration.
         void Cancel() { signing?.Cancel(); scanCancel?.Cancel(); }
-        return (tab, Draft, Save, Cancel, Validate);
+        return (tab, Draft, Save, Cancel, Validate, Stage, Activate);
     }
 }

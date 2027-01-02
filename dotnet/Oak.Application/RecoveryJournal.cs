@@ -89,7 +89,16 @@ public sealed class RecoveryJournal : IDisposable
     }
 
     // A file opened from disk or the library never becomes a write target.
-    // Only a successful Save Copy establishes the target for subsequent saves.
+    internal void Attach(string path, byte[] opened)
+    {
+        var target = OveDestination(path);
+        var pin = ProjectFileIdentity.Pin(target);
+        savedFile?.Dispose();
+        savedFile = pin;
+        savedDigest = SHA256.HashData(opened);
+        SavedPath = target;
+    }
+
     public string? SavedPath { get; private set; }
     private byte[]? savedDigest;
     private SafeFileHandle? savedFile;
@@ -127,6 +136,16 @@ public sealed class RecoveryJournal : IDisposable
         if (SavedPath is not { } target || savedDigest == null)
             throw new InvalidOperationException("Save a new copy first");
         SaveFile(target, editor.CaptureOve(), update: true);
+    }
+
+    // A preview can hold the render lock. A timer tick may skip that frame,
+    // while an explicit save or shutdown always waits for a complete snapshot.
+    internal bool TrySave()
+    {
+        ObjectDisposedException.ThrowIf(closed, this);
+        if (SavedPath == null || savedDigest == null || editor.TryCaptureOve() is not {} bytes) return false;
+        SaveFile(SavedPath, bytes, update:true);
+        return true;
     }
 
     /// <summary>Stage bytes beside the destination so the final move stays on one filesystem.</summary>

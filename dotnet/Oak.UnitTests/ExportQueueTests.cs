@@ -40,6 +40,21 @@ public sealed class ExportQueueTests
         Assert.Equal(4, log.Last());
     }
 
+    [Fact]
+    public async Task ImmediateExportBypassesUnreleasedSnapshots()
+    {
+        var queue = new ExportQueue();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = queue.Enqueue("held", () => () => { }, gate.Task);
+        try
+        {
+            await queue.Enqueue("now", () => () => { }, Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(held.IsCompleted);
+        }
+        finally { gate.TrySetResult(); }
+        await held;
+    }
+
     /// <summary>Bound queued snapshots and reserve destinations.</summary>
     [Fact]
     public async Task ReservesPathsAndLimitsSnapshots()

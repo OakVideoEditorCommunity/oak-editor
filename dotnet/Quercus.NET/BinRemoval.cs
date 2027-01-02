@@ -91,7 +91,7 @@ public sealed unsafe partial class EditorSession
     }
 
     /// <summary>Apply a reviewed removal plan without deleting source files.</summary>
-    public void RemoveFromBin(ulong[] ids, BinRemovalPlan confirmed)
+    public void RemoveFromBin(ulong[] ids, BinRemovalPlan confirmed, string? compositions = null)
     {
         var plan = BinRemoval(ids);
         if (plan.Locked || plan.IncludesDescendants != confirmed.IncludesDescendants || !plan.Targets.SequenceEqual(confirmed.Targets) ||
@@ -101,6 +101,7 @@ public sealed unsafe partial class EditorSession
         BeginEditGroup("Remove from project");
         try
         {
+            if (compositions != null) SetEffectsSnapshot(compositions);
             foreach (var clip in plan.Clips)
                 RunEdit(EditOperation.DeleteClip, new() { a = clip }, "");
             // Deleting a clip leaves its upstream effects in the graph.

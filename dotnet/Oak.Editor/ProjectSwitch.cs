@@ -72,16 +72,21 @@ internal sealed partial class Workspace
                 sequenceViewer.EndOverlay();
                 if (!await FinishLibraryEdits()) return;
             }
-            if (revert || document.Dirty)
+            if (!HasWriterLease)
             {
-                var prompt = new Oak.Views.ProjectSwitchView { DataContext = new Oak.Views.DialogHeading(revert ? Labels.Translate("ui.ProjectSwitch.revert_project", "Revert project") : Labels.Translate("ui.ProjectSwitch.close_project", "Close project")) };
+                sequenceViewer.EndOverlay();
+                SaveLocal();
+            }
+            byte[]? opened = null;
+            path = revert ? RevertPath : null;
+            if (revert)
+            {
+                var prompt = new Oak.Views.ProjectSwitchView { DataContext = new Oak.Views.DialogHeading(Labels.Translate("ui.ProjectSwitch.revert_project", "Revert project")) };
                 var cancel = ActionButton(Labels.Translate("ui.CameraWizard.cancel", "Cancel"), () => prompt.Close(false));
                 cancel.IsCancel = true;
                 cancel.IsDefault = true;
                 var proceed = ActionButton(prompt.Title!, () => prompt.Close(true));
-                prompt.Message2.Text = revert
-                        ? Labels.Translate("ui.ProjectSwitch.reload_from_disk_without_saving_current", "Reload from disk without saving current edits?") + "\n" + path
-                        : Labels.Translate("ui.ProjectSwitch.close_and_return_to_the_project", "Close and return to the project manager? Unsaved edits will only remain in recovery.");
+                prompt.Message2.Text = Local("重新载入已自动保存的工程？", "Reload the autosaved project?") + "\n" + path;
                 prompt.Fields.Children.Insert(1, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, proceed } });
                 if (!await prompt.ShowDialog<bool>(this) || windowClosed) return;
             }
@@ -93,7 +98,7 @@ internal sealed partial class Workspace
                 status.Text = Labels.Translate("ui.ProjectSwitch.wait_for_preview_to_finish_and", "Wait for preview to finish and retry");
                 return;
             }
-            pending = path == null ? null : EditorSession.RestoreOve(File.ReadAllBytes(path));
+            pending = path == null ? null : EditorSession.RestoreOve(opened = File.ReadAllBytes(path));
             picking = true;
             menu.IsEnabled = shellBody.IsEnabled = false;
             try
@@ -125,6 +130,7 @@ internal sealed partial class Workspace
                 var loaded = pending;
                 pending = null;
                 next.Begin(loaded);
+                next.document.AttachOpenedFile(path!, opened!);
             }
             else if (!App.Smoke) await next.RestoreLibrary();
         }
