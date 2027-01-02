@@ -43,9 +43,18 @@ public sealed partial class EffectsView : UserControl, IDisposable
     }
     internal Action? ShowGraph, ToggleGraph;
     internal ulong Solo;
-    internal void PreviewGraph(ulong id)
+    internal bool Comparing;
+    CompositionPlayer? beforePlayer;
+    WriteableBitmap? beforeBitmap;
+    internal void PreviewGraph(ulong id,bool compare=false)
     {
-        if (Solo == id) return;
+        if (Solo == id && Comparing==compare) return;
+        Comparing=compare;
+        BeforeHost.IsVisible=compare;
+        ((Grid)BeforeHost.Parent!).ColumnDefinitions[0].Width=compare ? GridLength.Star : new GridLength(0);
+#if OAK_WAYLAND
+        if (!compare) beforeSurface?.Hide();
+#endif
         Solo = id;
         cacheEpoch++;
         UpdateHandles();
@@ -81,6 +90,16 @@ public sealed partial class EffectsView : UserControl, IDisposable
     {
         InitializeComponent();
         DataContext = vm = editor;
+        Tracks.InspectRow=(mask,effect)=>
+        {
+            RevealInspector?.Invoke();
+            if (mask>=0) vm.MaskIndex=mask;
+            Dispatcher.UIThread.Post(()=>
+            {
+                if (mask>=0) MaskFeather.BringIntoView();
+                else EffectStack.ContainerFromIndex(effect)?.BringIntoView();
+            });
+        };
         Tracks.EditKeyValue = () => { LaneValue.Focus(); LaneValue.SelectAll(); };
         Tracks.KeyDown += (_, e) =>
         {
@@ -90,6 +109,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         };
         if (Design.IsDesignMode)
             return;
+        SetupPresets();
         SetupTitleColors();
         vm.LoadPlugins();
         WireLayerSelection();
@@ -102,7 +122,6 @@ public sealed partial class EffectsView : UserControl, IDisposable
         {
             if (args.PropertyName == nameof(Editor.Selection))
             {
-                if (!Tracks.IsExpanded(vm)) Tracks.SetExpanded(vm,false);
                 Handles.Refresh();
                 Dispatcher.UIThread.Post(Request);
             }
@@ -131,8 +150,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
         vm.Playing=false;
             timer.Stop();
 
-            if (!busy)
-                player?.Dispose();
+            if (!busy) { player?.Dispose(); beforePlayer?.Dispose(); }
+            beforeBitmap?.Dispose();
             bitmap?.Dispose();
             profile?.Dispose();
             vm.Dispose();
@@ -154,10 +173,12 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 var divider = vm.Divider;
                 var frame = vm.Frame;
                 var fps = vm.Fps;
+                bool compare=Comparing;
+                byte[]? beforeBytes=null;
                 bool native = UsePlane;
                 bool pq = OutputChoice.SelectedIndex == 1;
 #if OAK_WAYLAND
-                float[]? pixels = null;
+                float[]? pixels = null, beforePixels=null;
                 int width = (vm.Width+(int)divider-1)/(int)divider;
                 int height = (vm.Height+(int)divider-1)/(int)divider;
 #endif
@@ -168,6 +189,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 try
                 {
                     string? json = version == loaded && epoch == loadedEpoch ? null : Solo != 0 && vm.Layers.Any(l => Editor.NodeId(l!) == Solo) ? vm.PreviewNode(Solo) : Handles.PreviewJson ?? DraftJson();
+                    var beforeJson=compare && json!=null ? vm.PreviewNode(Solo,true) : null;
                     var files = json == null ? null : vm.Bindings;
                     var result = await Task.Run(() =>
                     {
@@ -178,6 +200,13 @@ public sealed partial class EffectsView : UserControl, IDisposable
                                 player = scene.CreatePlayer(files!, budget);
                             else
                                 player.Replace(scene, files!, budget);
+                            if (beforeJson!=null)
+                            {
+                                using var prior=Composition.Load(System.Text.Encoding.UTF8.GetBytes(beforeJson));
+                                if (beforePlayer==null) beforePlayer=prior.CreatePlayer(files!,budget);
+                                else beforePlayer.Replace(prior,files!,budget);
+                            }
+                            else { beforePlayer?.Dispose(); beforePlayer=null; }
                             loaded = version;
                             loadedEpoch = epoch;
                         }
@@ -186,6 +215,11 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #if OAK_WAYLAND
                         if (native)
                         {
+                            if (compare)
+                            {
+                                beforePixels=beforeSurface!.Acquire(length);
+                                beforePlayer!.RenderDisplay(n,d,beforePixels,divider,pq);
+                            }
                             pixels = surface!.Acquire(length);
                             player.RenderDisplay(n, d, pixels, divider, pq);
                             // Text colors are straight sRGB bytes, independent of the
@@ -198,6 +232,11 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #endif
                         if (previewBuffer.Length != length)
                             previewBuffer = new byte[length];
+                        if (compare)
+                        {
+                            beforeBytes=new byte[length];
+                            beforePlayer!.Render(n,d,beforeBytes,divider);
+                        }
                         player.Render(n, d, previewBuffer, divider);
                         return player.Backend;
                     });
@@ -209,6 +248,11 @@ public sealed partial class EffectsView : UserControl, IDisposable
                     if (pixels != null)
                     {
                         int div = (int)divider;
+                        if (beforePixels!=null)
+                        {
+                            BeforeViewer.IsVisible=false;
+                            beforeSurface!.Show(beforePixels,new(width,height),pq,BeforeHost.Bounds.Size);
+                        }
                         Handles.Paint(pixels,(vm.Width + div - 1) / div,(vm.Height + div - 1) / div,pq);
                         surface!.Show(pixels, new((vm.Width + div - 1) / div, (vm.Height + div - 1) / div), pq, SurfaceHost.Bounds.Size);
                         Viewer.IsVisible = false;
@@ -217,7 +261,12 @@ public sealed partial class EffectsView : UserControl, IDisposable
 #endif
                     {
                         HidePlane();
-                        Present(previewBuffer);
+                        if (beforeBytes!=null)
+                        {
+                            BeforeViewer.IsVisible=true;
+                            Present(beforeBytes,BeforeViewer,ref beforeBitmap);
+                        }
+                        Present(previewBuffer,Viewer,ref bitmap);
                         Signal.Text = "SDR · 8 bit";
                     }
                     vm.Backend = result;
@@ -238,10 +287,10 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 }
             }
         }
-        finally { busy = false; if (closed) player?.Dispose(); }
+        finally { busy = false; if (closed) { player?.Dispose(); beforePlayer?.Dispose(); } }
     }
 
-    void Present(byte[] bytes)
+    void Present(byte[] bytes,Image target,ref WriteableBitmap? bitmap)
     {
         int div = (int)vm.Divider;
         var size = new PixelSize((vm.Width + div - 1) / div, (vm.Height + div - 1) / div);
@@ -262,8 +311,8 @@ public sealed partial class EffectsView : UserControl, IDisposable
                 for (int y = 0; y < size.Height; y++)
                     Marshal.Copy(bytes, y * stride, buffer.Address + y * buffer.RowBytes, stride);
         }
-        Viewer.Source = bitmap;
-        Viewer.InvalidateVisual();
+        target.Source = bitmap;
+        target.InvalidateVisual();
     }
 
     void ToggleHandles(object? sender, RoutedEventArgs args) => UpdateHandles();

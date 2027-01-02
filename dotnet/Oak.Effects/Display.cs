@@ -10,7 +10,7 @@ public sealed partial class EffectsView
     DisplayProfile? profile;
     bool unavailable;
 #if OAK_WAYLAND
-    WaylandPreview? surface;
+    WaylandPreview? surface, beforeSurface;
 #endif
     bool UsePlane => (!WindowBackend.SdrOnly) && !unavailable && !vm.Empty && !Paths.IsVisible && OutputChoice.SelectedIndex != 2;
     static bool CanProfile => DisplayPolicy.UseProfile(DisplayPolicy.Host, DisplayProfile.WindowsAcm, true);
@@ -49,6 +49,10 @@ public sealed partial class EffectsView
             vm.Status = error.Message;
             RefreshDisplay();
         };
+        beforeSurface = new(_=>{});
+        beforeSurface.Plane.Failed += error => { unavailable=true; vm.Status=error.Message; RefreshDisplay(); };
+        BeforeHost.Children.Add(beforeSurface.Plane);
+        BeforeHost.SizeChanged+=(_,_)=>beforeSurface.Fit(BeforeHost.Bounds.Size);
         SurfaceHost.Children.Add(surface.Plane);
         SurfaceHost.SizeChanged += (_, _) => surface.Fit(SurfaceHost.Bounds.Size);
         Paths.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) RefreshDisplay(); };
@@ -67,6 +71,7 @@ public sealed partial class EffectsView
     {
 #if OAK_WAYLAND
         surface?.Hide();
+        beforeSurface?.Hide();
 #endif
         Viewer.IsVisible = true;
     }

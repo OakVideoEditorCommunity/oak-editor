@@ -7,6 +7,7 @@
       <Button x:Name="Mix" Content="{DynamicResource motiontool.keymix}"/>
       <Button x:Name="Send" Content="{DynamicResource graph.send}"/>
       <ToggleButton x:Name="Solo" Content="{DynamicResource graph.solo}"/>
+      <ToggleButton x:Name="Compare" Content="{DynamicResource p1.compare}"/>
       <Button x:Name="All" Content="{DynamicResource graph.all}"/>
       <Button x:Name="ArrangeButton" Content="{DynamicResource graph.arrange}"/>
       <Button x:Name="Fit" Content="{DynamicResource graph.fit}"/>

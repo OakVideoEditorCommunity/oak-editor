@@ -203,7 +203,7 @@ public sealed partial class CurveView : Control
         if (vm.KeysOf(vm.ActiveId) is { } keys)
         {
             double local = Editor.Seconds(keys[drag.Index]!["time"]!);
-            vm.Marked.Add((vm.ActiveId,local));
+            vm.Marked.Add((vm.Selection,vm.ActiveId,local));
             vm.Frame = (int)Math.Round((start+local)*vm.Fps);
         }
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { drag=null; return; }

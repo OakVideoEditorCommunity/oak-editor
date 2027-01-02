@@ -6,18 +6,18 @@
   <UserControl.Styles><StyleInclude Source="avares://oak-editor/Effects/EffectsStyles.axaml"/></UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="ChannelTemplate" x:DataType="local:Channel">
-      <Grid ColumnDefinitions="*,96,30" RowDefinitions="Auto,Auto" ColumnSpacing="3" Margin="0,2">
+      <Grid ColumnDefinitions="*,Auto,78,26" ColumnSpacing="3" Margin="0,2">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Tag="{Binding}" DoubleTapped="ResetNumber" Text="{Binding Name}" VerticalAlignment="Center" Classes="quiet" TextTrimming="CharacterEllipsis"/>
           <Button Grid.Column="1" Content="{DynamicResource effects.pick_button}" AutomationProperties.Name="{DynamicResource effects.pick_point}" Padding="5,0" Tag="{Binding}" Click="PickCoordinates" IsVisible="{Binding CanPick}"
                   IsEnabled="{Binding Editable}" ToolTip.Tip="{DynamicResource effects.pick_point}"/>
         </Grid>
-        <TextBox Grid.Column="1" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
+        <TextBox Grid.Column="2" Text="{Binding Value,Mode=TwoWay}" IsEnabled="{Binding Editable}"
                  Loaded="NumberLoaded" Tag="{Binding}" Padding="6,4"/>
-        <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
-                ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}" IsEnabled="{Binding Editable}"/>
-        <Slider Grid.Row="1" Grid.ColumnSpan="3" Minimum="{Binding Min}" Maximum="{Binding Max}"
-                Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding HasSlider}" IsEnabled="{Binding Editable}"
+        <Button Grid.Column="3" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleKey" Padding="2"
+                ToolTip.Tip="{Binding KeyHelp}" IsEnabled="{Binding Editable}"/>
+        <Slider Grid.Column="1" Width="72" Minimum="{Binding Min}" Maximum="{Binding Max}"
+                Value="{Binding Initial,Mode=OneWay}" IsVisible="{Binding ShowSlider}" IsEnabled="{Binding Editable}"
                 Tag="{Binding}" Height="24" Classes="effect-slider" KeyUp="SliderKey" Loaded="SliderLoaded"/>
       </Grid>
     </DataTemplate>
@@ -211,7 +211,11 @@
             <TextBlock x:Name="ViewerDimensions" Grid.Column="1" Classes="quiet" Text="{Binding Dimensions}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
-        <Grid Grid.Row="1" Margin="12">
+        <Grid Grid.Row="1" Margin="12" ColumnDefinitions="Auto,*">
+          <Grid x:Name="BeforeHost" IsVisible="False" ClipToBounds="True" Margin="0,0,6,0">
+            <Image x:Name="BeforeViewer" Stretch="Uniform"/>
+          </Grid>
+          <Grid Grid.Column="1">
           <Image x:Name="Viewer" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
           <Grid x:Name="SurfaceHost" IsHitTestVisible="False" ClipToBounds="True"/>
           <StackPanel IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
@@ -238,6 +242,7 @@
                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
             <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFAD9D"/>
           </Border>
+          </Grid>
         </Grid>
         <Border Grid.Row="2" Classes="panel" Padding="14,0">
           <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
@@ -424,6 +429,7 @@
                       <Button x:Name="CenterHorizontal" Content="{DynamicResource effects.align_x}" Click="CenterLayer" HorizontalAlignment="Stretch"/>
                       <Button Grid.Column="1" x:Name="CenterVertical" Content="{DynamicResource effects.align_y}" Click="CenterLayer" HorizontalAlignment="Stretch"/>
                     </Grid>
+                    <CheckBox Content="{DynamicResource p1.link}" IsChecked="{Binding LinkScale,Mode=TwoWay}"/>
                     <ItemsControl ItemsSource="{Binding TransformRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
                   </StackPanel>
                 </Expander>
@@ -444,7 +450,7 @@
                           SelectedIndex="{Binding EffectIndex,Mode=TwoWay}"/>
                 <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
               </Grid>
-              <ItemsControl ItemsSource="{Binding Stack}">
+              <ItemsControl x:Name="EffectStack" ItemsSource="{Binding Stack}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:EffectRow">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
@@ -466,7 +472,7 @@
                               <TextBox Grid.Column="1" IsVisible="{Binding !Choice}" Text="{Binding Value,Mode=TwoWay}" Tag="{Binding}" Loaded="NumberLoaded"/>
                               <ComboBox Grid.Column="1" IsVisible="{Binding Choice}" ItemsSource="{Binding Options}" SelectedIndex="{Binding Option,Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                               <Button Grid.Column="2" Content="{Binding KeyIcon}" Tag="{Binding}" Click="ToggleEffectInput" Padding="4,0"
-                                      ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
+                                      ToolTip.Tip="{Binding KeyHelp}"/>
                               <Button Grid.Column="3" Content="{DynamicResource effects.set}" Tag="{Binding}" Click="SetInput" IsVisible="{Binding Choice}"/>
                             </Grid>
                           </DataTemplate>
@@ -500,7 +506,7 @@
               <TextBox Width="96" Text="{Binding SelectedChannel.Value,Mode=TwoWay}" IsEnabled="{Binding SelectedChannel.Editable}"
                        Tag="{Binding SelectedChannel}" Loaded="NumberLoaded" x:Name="LaneValue"/>
               <Button x:Name="DeleteKeys" Content="−" Click="RemoveKeys" ToolTip.Tip="{DynamicResource mg.remove}"/>
-              <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{DynamicResource effects.add_or_remove_a_key_at_the_playhead}"/>
+              <Button Content="{Binding SelectedChannel.KeyIcon}" Click="Keyframe" ToolTip.Tip="{Binding SelectedChannel.KeyHelp}"/>
               <Button Content="›" Click="NextKey" ToolTip.Tip="{DynamicResource effects.next_key}"/>
               <Button Content="{Binding ModeName}" IsEnabled="{Binding OnKey}" Click="CycleMode" ToolTip.Tip="{DynamicResource effects.cycle_linear_hold_and_b_zier}"/>
               <ToggleButton Classes="motion" x:Name="GraphToggle" IsChecked="{Binding Graph,Mode=TwoWay}">
@@ -521,6 +527,7 @@
                       <MenuItem Header="{DynamicResource track.cancel}" Tag="cancel" Click="TrackMotion"/>
                     </MenuItem>
                     <MenuItem Header="{DynamicResource ws.keys}">
+                      <MenuItem Header="{DynamicResource mg.align_keys}" Tag="align" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource mg.ease}" Tag="ease" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource track.smooth}" Tag="smoothPath" Click="MotionAction"/>
                       <MenuItem Header="{DynamicResource mg.in}" Tag="in" Click="MotionAction"/>
@@ -552,10 +559,24 @@
                 </Button.Flyout>
               </Button>
               <Button x:Name="NodesButton" Click="OpenGraph" Content="{DynamicResource graph.title}"/>
-              <CheckBox Content="{DynamicResource effects.auto_key}" IsChecked="{Binding AutoKey,Mode=TwoWay}"/>
+              <CheckBox Foreground="{Binding AutoBrush}" Content="{DynamicResource effects.auto_key}" IsChecked="{Binding AutoKey,Mode=TwoWay}"/>
               <CheckBox IsVisible="{Binding !Graph}" Content="{DynamicResource effects.animated_only}" IsChecked="{Binding AnimatedOnly,Mode=TwoWay}"/>
             </StackPanel>
-            <TextBlock Grid.Column="2" Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+              <Button Content="⌨" ToolTip.Tip="{DynamicResource p1.shortcuts}">
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Width="240" Spacing="6">
+                      <TextBlock Text="{DynamicResource p1.shortcuts}"/>
+                      <ComboBox x:Name="PresetBox" HorizontalAlignment="Stretch"/>
+                      <ComboBox x:Name="CommandBox" HorizontalAlignment="Stretch"/>
+                      <Button x:Name="BindCommand" HorizontalAlignment="Stretch" ToolTip.Tip="{DynamicResource p1.record}"/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <TextBlock Classes="quiet" Text="{Binding FrameInfo}" VerticalAlignment="Center"/>
+            </StackPanel>
           </Grid>
         </Border>
         <local:CurveView Grid.Row="1" ClipToBounds="True" x:Name="Curves" Focusable="True" IsVisible="{Binding Graph}">

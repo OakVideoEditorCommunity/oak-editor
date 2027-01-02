@@ -41,7 +41,7 @@ public sealed partial class Editor
         Marked.Clear();
         if (!remove)
             foreach (var c in channels)
-                if (AtKey(c.Spec.Id) is {} key) Marked.Add((c.Spec.Id,Seconds(key["time"]!)));
+                if (AtKey(c.Spec.Id) is {} key) Marked.Add((Selection,c.Spec.Id,Seconds(key["time"]!)));
         TimelineChanged?.Invoke();
     }
 
@@ -58,6 +58,7 @@ public sealed partial class Editor
 
 public sealed partial class EffectsView
 {
+    (Key Key,long Time,ulong Layer) lastFilter;
     bool TimelineShortcut(KeyEventArgs e)
     {
         var modifiers=e.KeyModifiers;
@@ -69,10 +70,12 @@ public sealed partial class EffectsView
         };
         bool keyGroup=modifiers==(KeyModifiers.Alt|KeyModifiers.Shift) ||
             (OperatingSystem.IsMacOS() && modifiers==KeyModifiers.Alt);
-        if (vm.HasLayer && group.Length>0 && (plain || keyGroup))
+        if (vm.HasLayer && group.Length>0 && (plain || shift || keyGroup))
         {
             vm.Playing=false;
+            vm.AnimatedOnly=false;
             vm.ChannelIndex=group[0];
+            if (!keyGroup) Tracks.Filter(vm,group.Select(i=>Editor.Specs[i].Id),shift);
             if (keyGroup) Change(()=>vm.KeyAtCursor(true,group));
             Tracks.Reveal(vm);
             return true;
@@ -87,6 +90,10 @@ public sealed partial class EffectsView
             return true;
         }
         if (!plain) return false;
+        var now=Environment.TickCount64;
+        var layer=vm.Selected==null ? 0 : Editor.NodeId(vm.Selected);
+        bool twice=lastFilter.Key==e.Key && now-lastFilter.Time<500 && layer==lastFilter.Layer;
+        lastFilter=twice ? default : (e.Key,now,layer);
         switch (e.Key)
         {
             case Key.Home: Seek(0); break;
@@ -95,10 +102,23 @@ public sealed partial class EffectsView
             case Key.I when vm.HasLayer: Seek((int)Math.Round(vm.Rows[vm.Selection].Start*vm.Fps)); break;
             case Key.O when vm.HasLayer: Seek((int)Math.Ceiling(vm.Rows[vm.Selection].End*vm.Fps)-1); break;
             case Key.U when vm.HasLayer:
-                vm.AnimatedOnly=!vm.AnimatedOnly;
+                vm.AnimatedOnly=false;
+                Tracks.Filter(vm,[twice?"@modified":"@animated"]);
                 Tracks.Reveal(vm);
                 break;
+            case Key.M when vm.HasLayer:
+                RevealInspector?.Invoke();
+                vm.AnimatedOnly=false;
+                vm.Playing=false;
+                Paths.Motion=false;
+                Tracks.Filter(vm,twice ? ["@mask","@details"] : ["@mask"]);
+                PathToggle.IsChecked=Paths.IsVisible=true;
+                Paths.Refresh();
+                Dispatcher.UIThread.Post(() => (twice && vm.HasMask ? (Control)MaskFeather : RectMask).BringIntoView());
+                break;
             case Key.E when vm.HasLayer:
+                vm.AnimatedOnly=false;
+                Tracks.Filter(vm,["exposure","saturation","blur","@effects"]);
                 RevealInspector?.Invoke();
                 Dispatcher.UIThread.Post(()=>EffectChoice.BringIntoView());
                 break;

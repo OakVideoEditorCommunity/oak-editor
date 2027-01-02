@@ -144,7 +144,7 @@ public sealed partial class EffectsView
             dragging = true;
             double step = field is EffectInput && Math.Abs(initial)<=1 ? .01 : 1;
             double value = initial + delta*step*(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? .1 : 1);
-            if (field is Channel { HasSlider:true } bounded) value=Math.Clamp(value,bounded.Min,bounded.Max);
+            if (field is Channel { ShowSlider:true } bounded) value=Math.Clamp(value,bounded.Min,bounded.Max);
             box.Text = value.ToString("0.######",CultureInfo.InvariantCulture);
             if (field is Channel c) PreviewDraft(box,ls=>vm.WriteTransform(ls,new(){ [c.Spec.Id]=value/c.Spec.Factor }));
             if (field is EffectInput i) PreviewDraft(box,ls=>vm.WriteFx(ls[vm.Index]!["effects"]![i.Effect]!,i.Key,value,i.Component,i.Vector));

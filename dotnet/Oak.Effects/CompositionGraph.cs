@@ -160,7 +160,7 @@ public sealed partial class Editor
 
     internal void SendToOutput(ulong id, bool send) => Edit(ls => Node(ls,id)["node_only"] = !send);
 
-    internal void RemoveNodes(IReadOnlyCollection<ulong> ids) => Edit(ls =>
+    internal void RemoveNodes(IReadOnlyCollection<ulong> ids) => EditCore(ls =>
     {
         var ports = ls.Where(l => ids.Contains(NodeId(l!))).Select(l => PortId(l!)).Where(x => x != 0).ToHashSet();
         var restore = new HashSet<ulong>();
@@ -196,13 +196,24 @@ public sealed partial class Editor
         }
         foreach (var layer in ls)
             if (restore.Contains(PortId(layer!))) layer!["node_only"] = false;
+    },null,null,afterValidation:()=>
+    {
+        if (notes.TryGetValue(SceneKey,out var data))
+            foreach (var id in ids)
+            {
+                var key=NoteKey(id);
+                foreach (var existing in data.Keys.Where(k=>k==key || k.StartsWith(key+"/",StringComparison.Ordinal)).ToArray())
+                    data.Remove(existing);
+            }
     });
 
-    internal string PreviewNode(ulong id)
+    internal string PreviewNode(ulong id,bool before=false)
     {
         var preview = JsonNode.Parse(Json)!.AsObject();
         var ls = preview["root"]!["layers"]!.AsArray();
         var selected = Node(ls,id);
+        if (before && selected["effects"] is JsonArray stack)
+            foreach (var fx in stack) fx!["enabled"]=false;
         if (ls.IndexOf(selected)+1 < ls.Count) ls[ls.IndexOf(selected)+1]!.AsObject().Remove("matte");
         foreach (var layer in ls) layer!["node_only"] = layer != selected;
         // Keep other layers for parenting and expressions even if later

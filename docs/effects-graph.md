@@ -65,3 +65,39 @@ The expression editor uses the Quercus expression service. Common AE syntax
 uses the AEP parser. Layer lookups, selector variables and Oak-specific
 operators also have a managed parser in Quercus.NET. This does not enable
 arbitrary JavaScript execution.
+
+## Editing multiple layers
+
+Open each layer with its disclosure arrow. P, S, R, T and A isolate position,
+scale, rotation, opacity and anchor tracks for the current layer. Shift toggles
+a property group in the current view. U shows animated properties, and pressing
+U twice includes edited values and expressions. E reveals effects. M reveals mask
+paths, and pressing M twice includes feather and invert. Click an effect or mask
+row to open the corresponding inspector controls.
+
+Drag a box across expanded property rows to select keys. Drag a selected key
+to move the set. The animation menu can align each track's first selected key
+to the playhead while preserving the spacing on that track. Multi-layer paste
+targets the original layers in the same composition and uses composition time.
+
+The keyboard button on the timeline selects the shortcut preset. Oak uses
+Ctrl+Y and Ctrl+Shift+Z for redo. The After Effects preset assigns Ctrl+Y to
+a new solid. In Custom, choose a command, focus its shortcut button and press
+a combination. These preferences stay on this machine.
+
+Hover a property's key control for its edit behavior. A clock indicates a
+static value, an empty diamond an animated property, and a filled diamond
+a key on this frame. The scale lock preserves the existing X/Y ratio.
+
+## Editing nodes
+
+Right-click a card for grouping, alignment, distribution, bypass and node
+properties. F2 opens the name, label color and comment dialog. Ctrl-click
+selects individual cards in a group. Ctrl+D duplicates a selection. Ctrl+C
+and Ctrl+V copy and paste within the current graph, reconnecting internal
+ports to their copies. Shift-drag from an input to pick a different source,
+or from the body of a source to connect an input.
+
+Before / after shows the selected node at the same frame in both panes.
+The left pane disables its effect stack and the right pane keeps it enabled
+as authored. The comparison does not edit the project.

@@ -6,7 +6,7 @@ using Quercus;
 
 namespace OakEffects;
 
-public record SceneFile(string Name, double Fps, JsonObject Document, string? Id = null);
+public record SceneFile(string Name, double Fps, JsonObject Document, string? Id = null, Dictionary<string,NodeNote>? Annotations=null);
 public record ProjectFile(int Version, SceneFile[] Scenes, int Selected, int Frame, int Quality,
     Dictionary<string, string> Media, string Report);
 public record MediaEntry(string Key, string Path, bool Linked);
@@ -30,7 +30,7 @@ public sealed partial class Editor
         Snapshot();
         RefreshReferences();
         var used = bindings ?? Assets().ToDictionary(a => a.Key, a => a.Path);
-        return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select((s, i) => new SceneFile(s.Name, s.Fps, s.Doc, sceneIds[i])).ToArray(),
+        return JsonSerializer.Serialize(new ProjectFile(1, scenes.Select((s, i) => new SceneFile(s.Name, s.Fps, s.Doc, sceneIds[i],notes.GetValueOrDefault(sceneIds[i]))).ToArray(),
             SceneIndex, Frame, Quality, used, ImportReport), EffectsJson.Default.ProjectFile);
     }
     void RefreshReferences()
@@ -75,12 +75,14 @@ public sealed partial class Editor
         baselines.Clear();
         dirty.Clear();
         sceneIds.Clear();
+        notes.Clear();
         foreach (var scene in data.Scenes)
         {
             var key = scene.Id ?? NewSceneId();
             if (!Guid.TryParseExact(key, "N", out _) || sceneIds.Contains(key))
                 throw new InvalidDataException("Invalid composition identifier");
             sceneIds.Add(key);
+            if (scene.Annotations is {} annotations) notes[key]=new(annotations);
         }
         scenes.Clear();
         foreach (var scene in data.Scenes)
@@ -207,6 +209,7 @@ public sealed partial class Editor
         {
             scenes.Clear();
             sceneIds.Clear();
+            notes.Clear();
             baselines.Clear();
             sceneIndex = -1;
         }
@@ -217,6 +220,8 @@ public sealed partial class Editor
         int first = scenes.Count;
         scenes.AddRange(added);
         sceneIds.AddRange(ids);
+        for(int i=0;i<ids.Length;i++)
+            if (other.Scenes[i].Annotations is {} imported) notes[ids[i]]=new(imported);
         projectChanged = true;
         Notify(nameof(SceneNames), nameof(MultipleScenes), nameof(ImportReport), nameof(HasReport));
         SceneIndex = first + other.Selected;

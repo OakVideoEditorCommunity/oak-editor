@@ -40,7 +40,11 @@ public sealed partial class Editor
                     }
                 }
                 var row=Describe(fx,i);
-                foreach (var input in row.Inputs) input.KeyIcon=EffectIcon(i,input.Key,input.Component);
+                foreach (var input in row.Inputs)
+                {
+                    input.KeyIcon=EffectIcon(i,input.Key,input.Component);
+                    input.SetAuto(AutoKey);
+                }
                 return row;
             }).ToArray() ?? [];
         }
@@ -90,7 +94,7 @@ public sealed partial class Editor
     internal string EffectIcon(int index,string key,int axis=-1)
     {
         var id=Fx(index,Lane(key,axis));
-        return AtKey(id)!=null ? "◆" : Track(id)?.Count>0 ? "◇" : "+";
+        return AtKey(id)!=null ? "◆" : Track(id)?.Count>0 ? "◇" : "◷";
     }
 
     internal void WriteFx(JsonNode fx,string key,double value,int axis=-1,JsonArray? defaults=null,
@@ -175,7 +179,7 @@ public sealed partial class Editor
         if (AtKey(id) is not {} current) return;
         ChannelIndex=Array.FindIndex(AllSpecs,s=>s.Id==id);
         Marked.Clear();
-        for (int i=0;i<count;i++) Marked.Add((Fx(index,Lane(key,axis+i)),Seconds(current["time"]!)));
+        for (int i=0;i<count;i++) Marked.Add((Selection,Fx(index,Lane(key,axis+i)),Seconds(current["time"]!)));
         TimelineChanged?.Invoke();
     }
 }
@@ -192,11 +196,14 @@ public sealed partial class EffectsView
     Button EffectKeyButton(int index,string key,Action toggle,bool color=false)
     {
         var b=new Button {Content=vm.EffectIcon(index,key,color?0:-1),Padding=new Avalonia.Thickness(4,0)};
-        ToolTip.SetTip(b,L.T("Toggle keyframe"));
+        ToolTip.SetTip(b,Editor.KeyHint((string)b.Content!,vm.AutoKey));
         void Refresh(object? sender,System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if (args.PropertyName==nameof(Editor.SelectedChannel) && index<vm.Stack.Count)
+            if (args.PropertyName is nameof(Editor.SelectedChannel) or nameof(Editor.AutoKey) && index<vm.Stack.Count)
+            {
                 b.Content=vm.EffectIcon(index,key,color?0:-1);
+                ToolTip.SetTip(b,Editor.KeyHint((string)b.Content!,vm.AutoKey));
+            }
         }
         b.AttachedToVisualTree+=(_,_)=>vm.PropertyChanged+=Refresh;
         b.DetachedFromVisualTree+=(_,_)=>vm.PropertyChanged-=Refresh;

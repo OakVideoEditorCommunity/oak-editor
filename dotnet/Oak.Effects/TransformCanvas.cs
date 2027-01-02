@@ -47,6 +47,18 @@ public sealed partial class Editor
 
     internal void WriteTransform(JsonArray layers, Dictionary<string,double> values)
     {
+        if (LinkScale && (values.ContainsKey("scale_x") || values.ContainsKey("scale_y")))
+        {
+            var x=TransformRows[2];
+            var y=TransformRows[3];
+            if (!x.Editable || !y.Editable) throw new InvalidOperationException(L.T("Controlled by an expression"));
+            double sx=x.Initial/100, sy=y.Initial/100;
+            bool horizontal=values.ContainsKey("scale_x") && (!values.ContainsKey("scale_y") ||
+                Math.Abs(values["scale_x"]-sx)>=Math.Abs(values["scale_y"]-sy));
+            double v=values[horizontal?"scale_x":"scale_y"];
+            double old=horizontal?sx:sy;
+            values[horizontal?"scale_y":"scale_x"]=old==0 ? v : v*(horizontal?sy:sx)/old;
+        }
         foreach (var (id,value) in values)
             WriteProperty(layers[Index]!,id,value);
     }

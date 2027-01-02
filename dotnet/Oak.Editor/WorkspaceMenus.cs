@@ -22,6 +22,8 @@ internal sealed partial class Workspace
             foreach (var item in head.Items.OfType<MenuItem>())
             {
                 var command=(string)item.Tag!;
+                if (command=="solid" || EffectsView.Gestures.ContainsKey(command))
+                    head.SubmenuOpened+=(_,_)=>item.InputGesture=effectsView?.BindingFor(command);
                 if (EffectsView.Gestures.TryGetValue(command,out var gesture)) item.InputGesture=gesture;
                 item.Click += (_,_) => Try(() => effectsView?.RunCommand(command));
             }

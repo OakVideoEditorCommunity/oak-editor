@@ -58,7 +58,7 @@ public sealed partial class Editor
                 continue;
             var keys = new JsonArray();
             foreach (var key in track)
-                if (Marked.Count == 0 || Marked.Contains((spec.Id, Seconds(key!["time"]!))))
+                if (Marked.Count == 0 || Marked.Contains((Selection,spec.Id, Seconds(key!["time"]!))))
                     keys.Add(key!.DeepClone());
             if (keys.Count > 0)
                 data[spec.Id] = keys;

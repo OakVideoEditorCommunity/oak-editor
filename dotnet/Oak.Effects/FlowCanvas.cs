@@ -8,7 +8,7 @@ using static OakEffects.Editor;
 
 namespace OakEffects;
 
-public sealed class FlowCanvas : Control
+public sealed partial class FlowCanvas : Control
 {
     const int WidthPx = 172;
     record Socket(ulong Source,int Effect,string Key,string Label,IBrush Ink);
@@ -71,7 +71,11 @@ public sealed class FlowCanvas : Control
         Model.PropertyChanged += (_,e) =>
         {
             if (e.PropertyName == nameof(Editor.Rows)) Build();
-            if (e.PropertyName == nameof(Editor.Selection)) InvalidateVisual();
+            if (e.PropertyName == nameof(Editor.Selection))
+            {
+                if (view.Comparing) Compare(Active!=0);
+                InvalidateVisual();
+            }
         };
         Build();
     }
@@ -88,9 +92,12 @@ public sealed class FlowCanvas : Control
             int i = pass.Layer;
             var layer = ls[i]!;
             var row = Model.Rows[ls.Count-1-i];
-            var card = new Card(NodeId(layer),row.Name,row.Color);
+            var note=Model.Note(NodeId(layer));
+            var color=note.Color!=null && Color.TryParse(note.Color,out var tag) ? new SolidColorBrush(tag) : row.Color;
+            var card = new Card(NodeId(layer),row.Name,color);
             if (!reset && layer["graph_position"] is JsonArray p)
                 saved[card.Id] = new(p[0]!.GetValue<double>(),p[1]!.GetValue<double>());
+            if (!string.IsNullOrWhiteSpace(note.Comment)) card.Stack.Add("✎ "+note.Comment);
             cards.Add(card);
             sources[card.Id] = card;
             if (pass.Port != 0) sources[pass.Port] = card;
@@ -127,7 +134,7 @@ public sealed class FlowCanvas : Control
             heights[c.Depth] = Math.Max(heights.GetValueOrDefault(c.Depth),c.Bounds.Bottom+28);
 
         }
-        var next = Model.SceneKey + "/" + Model.Breadcrumb;
+        var next = Model.GraphScope;
         if (next != scope || !sources.ContainsKey(view.Solo) && view.Solo != 0)
         {
             if (scope != next) picked.Clear();
@@ -188,6 +195,12 @@ public sealed class FlowCanvas : Control
     {
         if (Model.Selected is {} l) Model.SendToOutput(Active,Routed(l));
     });
+    internal void Compare(bool on)
+    {
+        view.PreviewGraph(on ? Active : 0,on && Active!=0);
+        PreviewChanged?.Invoke(view.Solo!=0);
+        InvalidateVisual();
+    }
     internal void Preview(bool on)
     {
         view.PreviewGraph(on ? Active : 0);
@@ -211,6 +224,9 @@ public sealed class FlowCanvas : Control
     {
         dc.FillRectangle(Back,new Rect(Bounds.Size));
         using var transform = dc.PushTransform(Matrix.CreateScale(zoom,zoom)*Matrix.CreateTranslation(offset.X,offset.Y));
+        foreach (var group in cards.Where(c=>c.Id!=0).GroupBy(c=>Model.Note(c.Id).Group))
+            if (group.Key!=null)
+                dc.DrawRectangle(Brush.Parse("#1826A889"),new Pen(Green),group.Select(c=>c.Bounds).Aggregate((a,b)=>a.Union(b)).Inflate(12),8,8);
         foreach (var c in cards)
             for (int i=0;i<c.Inputs.Count;i++)
                 if (sources.TryGetValue(c.Inputs[i].Source,out var src))
@@ -235,10 +251,12 @@ public sealed class FlowCanvas : Control
             }
             for (int i=0;i<c.Stack.Count;i++) Text(c.Stack[i],30+(i+c.Inputs.Count)*21,Green);
         }
+        if (gesture==Gesture.Wire && destination!=null) NodeBoard.Wire(dc,cursor,start,Brushes.White);
         if (gesture==Gesture.Wire && sources.TryGetValue(wire,out var source))
             NodeBoard.Wire(dc,source.Output,cursor,Brushes.White);
         if (gesture==Gesture.Box) dc.DrawRectangle(null,new Pen(Green),Box);
     }
+    (ulong Id,Socket Pin)? destination;
     void Select(ulong id)
     {
         var group = picked.ToArray();
@@ -257,6 +275,7 @@ public sealed class FlowCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         Focus();
+        destination=null;
         prior = picked.ToArray();
         press=last=e.GetPosition(this);
         moved=false;
@@ -272,7 +291,14 @@ public sealed class FlowCanvas : Control
                 if (hit.Card.Id==0) Model.SendToOutput(hit.Pin.Source,false);
                 else if (hit.Pin.Effect!=-2) Model.Route(0,hit.Card.Id,hit.Pin.Effect,hit.Pin.Key);
             });
+            else NodeMenu(card);
             return;
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && Hit(cursor) is {} pin && pin.Card.Id!=0 && pin.Pin.Effect!=-2)
+        {
+            destination=(pin.Card.Id,pin.Pin);
+            gesture=Gesture.Wire;
+            wire=0;
         }
         else if (card == null)
         {
@@ -280,7 +306,7 @@ public sealed class FlowCanvas : Control
             gesture=Gesture.Box;
         }
         else if (card.Id == 0) { outputAnchor=card.Origin; gesture=Gesture.Output; }
-        else if (Near(card.Output,cursor)) { gesture=Gesture.Wire; wire=card.Id; }
+        else if (Near(card.Output,cursor) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { gesture=Gesture.Wire; wire=card.Id; }
         else
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && picked.Remove(card.Id))
@@ -291,6 +317,8 @@ public sealed class FlowCanvas : Control
             }
             if (!picked.Contains(card.Id) && !e.KeyModifiers.HasFlag(KeyModifiers.Control)) picked.Clear();
             picked.Add(card.Id);
+            if (Model.Note(card.Id).Group is {} group && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                picked.UnionWith(cards.Where(c=>c.Id!=0 && Model.Note(c.Id).Group==group).Select(c=>c.Id));
             Select(card.Id);
             if (e.ClickCount==2)
             {
@@ -347,7 +375,12 @@ public sealed class FlowCanvas : Control
         }
         if (mode==Gesture.Wire) Run(() =>
         {
-            if (cards[^1].Bounds.Inflate(10).Contains(cursor)) Model.SendToOutput(wire,true);
+            if (destination is {} target)
+            {
+                var src=cards.LastOrDefault(c=>c.Id!=0 && c.Bounds.Inflate(8).Contains(cursor));
+                if (src!=null && src.Id!=target.Id) Model.Route(src.Id,target.Id,target.Pin.Effect,target.Pin.Key);
+            }
+            else if (cards[^1].Bounds.Inflate(10).Contains(cursor)) Model.SendToOutput(wire,true);
             else if (Hit(cursor) is {} hit)
             {
                 if (hit.Pin.Effect!=-2) Model.Route(wire,hit.Card.Id,hit.Pin.Effect,hit.Pin.Key);
@@ -381,9 +414,16 @@ public sealed class FlowCanvas : Control
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        bool command=e.KeyModifiers==(OperatingSystem.IsMacOS()?KeyModifiers.Meta:KeyModifiers.Control);
         switch (e.Key)
         {
             case Key.Space when e.KeyModifiers == KeyModifiers.Control: SearchEffects?.Invoke(); break;
+            case Key.C when command: CopySelection(); break;
+            case Key.V when command: Run(PasteSelection); break;
+            case Key.D when command:
+                if (picked.Count>0) Run(()=>{CopySelection(); PasteSelection();});
+                break;
+            case Key.F2 when Active!=0: EditNote(Active); break;
             case Key.D1: Preview(true); break;
             case Key.D2: Preview(false); break;
             case Key.F: Fit(); break;

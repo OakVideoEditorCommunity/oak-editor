@@ -7,8 +7,8 @@ namespace OakEffects;
 
 public sealed partial class Editor
 {
-    internal readonly HashSet<(string Id, double Time)> Marked = [];
-    readonly List<(string Id, double Offset, JsonNode Key)> clipboard = [];
+    internal readonly HashSet<(int Row,string Id, double Time)> Marked = [];
+    readonly List<(ulong Layer,string Id, double Offset, JsonNode Key)> clipboard = [];
     internal static double Scalar(JsonNode? n) => n == null ? 0 : double.Parse(n.ToString(), CultureInfo.InvariantCulture);
     internal void MarkLayerKey(double time, bool extend)
     {
@@ -19,7 +19,7 @@ public sealed partial class Editor
             foreach (var key in keys)
             {
                 double local = Seconds(key!["time"]!);
-                if (Math.Abs(local + Rows[Selection].Start - time) < 1e-8) Marked.Add((spec.Id,local));
+                if (Math.Abs(local + Rows[Selection].Start - time) < 1e-8) Marked.Add((Selection,spec.Id,local));
             }
         }
         TimelineChanged?.Invoke();
@@ -31,22 +31,24 @@ public sealed partial class Editor
         foreach (var spec in VisibleSpecs)
             if (Track(spec.Id) is { } track && Selected?["expressions"]?[spec.Id] == null)
                 foreach (var k in track)
-                    Marked.Add((spec.Id, Seconds(k!["time"]!)));
+                    Marked.Add((Selection,spec.Id, Seconds(k!["time"]!)));
         TimelineChanged?.Invoke();
     }
+    string? keyScope;
     internal void CopyKeys()
     {
         clipboard.Clear();
+        keyScope=GraphScope;
         if (Marked.Count == 0)
         {
             CopyKey();
             return;
         }
-        var start = Marked.Min(k => k.Time);
-        foreach (var (id, t) in Marked)
+        var start = Marked.Min(k => k.Time+Rows[k.Row].Start);
+        foreach (var (row,id, t) in Marked)
         {
-            var key = Track(id)!.First(k => Seconds(k!["time"]!) == t)!;
-            clipboard.Add((id, t - start, key.DeepClone()));
+            var key = RowKeys(row,id)!.First(k => Seconds(k!["time"]!) == t)!;
+            clipboard.Add((NodeId(RowLayer(row)),id, t+Rows[row].Start - start, key.DeepClone()));
         }
         Status = L.T("Key copied");
     }
@@ -80,11 +82,15 @@ public sealed partial class Editor
             return;
         Edit(ls =>
         {
-            foreach (var (id, offset, original) in clipboard)
+            bool multi = clipboard.Any(k=>k.Layer != clipboard[0].Layer);
+            if (multi && keyScope!=GraphScope) throw new InvalidOperationException(L.T("Paste keys in the source composition"));
+            foreach (var (layer,id, offset, original) in clipboard)
             {
                 var key = original.DeepClone();
-                key["time"] = Stamp(LocalTime + offset);
-                Put(Curve(ls[Index]!, id), key, true);
+                var target = multi ? Node(ls,layer) : ls[Index]!;
+                int row = ls.Count-1-ls.IndexOf(target);
+                key["time"] = Stamp(Frame/Fps-Rows[row].Start + offset);
+                Put(Curve(target, id), key, true);
             }
         });
     }
@@ -93,41 +99,45 @@ public sealed partial class Editor
         if (!HasLayer)
             return;
         if (Marked.Count == 0 && AtKey(ActiveId) is { } k)
-            Marked.Add((ActiveId, Seconds(k["time"]!)));
+            Marked.Add((Selection,ActiveId, Seconds(k["time"]!)));
         if (Marked.Count == 0)
             throw new InvalidOperationException(L.T("Select keys or move to a keyframe"));
-        var pivot = Marked.Min(k => k.Time);
+        var pivot = Marked.Min(k => k.Time+Rows[k.Row].Start);
         var scale = command == "double" ? 2 : command == "half" ? 0.5 : 1;
-        var updated = new List<(string, double)>();
+        var updated = new List<(int,string, double)>();
         Edit(ls =>
         {
-            foreach (var group in Marked.GroupBy(k => k.Id))
+            foreach (var group in Marked.GroupBy(k => (k.Row,k.Id)))
             {
-                var keys = Curve(ls[Index]!, group.Key);
+                var (row,id) = group.Key;
+                var layer = ls[ls.Count-1-row]!;
+                var keys = Curve(layer,id);
+                double origin = Rows[row].Start;
+                double shift = command=="align" ? Frame/Fps-origin-group.Min(k=>k.Time) : delta;
                 var moving = new List<JsonNode>();
-                foreach (var (_, t) in group)
+                foreach (var (_,_, t) in group)
                 {
                     int i = keys.TakeWhile(k => Seconds(k!["time"]!) != t).Count();
                     var key = keys[i]!;
                     if (command is "ease" or "in" or "out" or "smoothPath")
                     {
                         Ease(keys, i, command);
-                        updated.Add((group.Key, t));
+                        updated.Add((row,id, t));
                         continue;
                     }
                     keys.RemoveAt(i);
                     if (command == "remove")
                         continue;
-                    key["time"] = Stamp(pivot + (t - pivot) * scale + delta);
+                    key["time"] = Stamp(pivot-origin + (origin+t-pivot) * scale + shift);
                     foreach (var part in new[] { "incoming", "outgoing" })
                         if (key[part] is JsonArray h)
                             h[0] = Scalar(h[0]) * scale;
                     moving.Add(key);
-                    updated.Add((group.Key, Seconds(key["time"]!)));
+                    updated.Add((row,id, Seconds(key["time"]!)));
                 }
                 foreach (var key in moving)
                     Put(keys, key, false);
-                FinishRemoval(ls[Index]!,group.Key);
+                FinishRemoval(layer,id,row);
             }
         });
         Marked.UnionWith(updated);

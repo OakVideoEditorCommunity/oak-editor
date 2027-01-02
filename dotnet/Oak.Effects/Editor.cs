@@ -22,8 +22,16 @@ public record EffectRow(int Index, string Name, bool Enabled, EffectInput[] Inpu
     internal List<RampStops.Stop>? Stops { get; init; }
     internal int RampMode { get; init; }
 }
-public sealed class EffectInput(int effect, string key, string value, bool transform = false)
+public sealed class EffectInput(int effect, string key, string value, bool transform = false) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    bool auto;
+    public string KeyHelp=>Editor.KeyHint(KeyIcon,auto);
+    internal void SetAuto(bool enabled)
+    {
+        auto=enabled;
+        PropertyChanged?.Invoke(this,new(nameof(KeyHelp)));
+    }
     internal double InitialValue { get; } = double.TryParse(value,CultureInfo.InvariantCulture,out var initial) ? initial : 0;
     public int Effect { get; } = effect;
     public string Key { get; } = key;
@@ -309,7 +317,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
     private void Reload(bool retainStack = false, bool retainKeys = false)
     {
         if (!retainKeys) Marked.Clear();
-        else Marked.RemoveWhere(m => Track(m.Id)?.Any(k=>Seconds(k!["time"]!)==m.Time)!=true);
+        else Marked.RemoveWhere(m => RowKeys(m.Row,m.Id)?.Any(k=>Seconds(k!["time"]!)==m.Time)!=true);
         Version++;
         UpdateDirty();
         playing = false;
@@ -440,7 +448,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
 
     internal void EditParameters(Action<JsonArray> change) => EditCore(change,null,null,true);
 
-    private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor, bool retainKeys=false)
+    private void EditCore(Action<JsonArray> change, int? select, Action? refreshColor, bool retainKeys=false,Action? afterValidation=null)
     {
         var next = doc.DeepClone().AsObject();
         change(Resolve(next)["layers"]!.AsArray());
@@ -455,6 +463,7 @@ public sealed partial class Editor : INotifyPropertyChanged, IDisposable
         }
         baselines.TryAdd(sceneIndex, doc);
         doc = next;
+        afterValidation?.Invoke();
         selection = select ?? selection;
         refreshColor?.Invoke();
         Reload(retainStack: refreshColor != null, retainKeys: retainKeys || refreshColor != null);

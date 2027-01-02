@@ -14,8 +14,9 @@ public sealed partial class FlowPanel : UserControl
         Mix.Click += (_,_) => Board.Add("KeyMix");
         Send.Click += (_,_) => Board.ToggleOutput();
         Solo.Click += (_,_) => Board.Preview(Solo.IsChecked == true);
+        Compare.Click+=(_,_)=>Board.Compare(Compare.IsChecked==true);
         All.Click += (_,_) => Board.Preview(false);
-        Board.PreviewChanged = on => Solo.IsChecked = on;
+        Board.PreviewChanged = on => { Solo.IsChecked = on; Compare.IsChecked=view.Comparing; };
         ArrangeButton.Click += (_,_) => Board.ArrangeNodes();
         Fit.Click += (_,_) => Board.Fit();
         Expressions.Click += view.OpenNodes;

@@ -17,8 +17,16 @@ public sealed class Channel(ChannelSpec spec, double value, bool onKey, bool has
     public double Min => Spec.Id switch { "rotation" => Math.Min(-360, Initial), "scale_x" or "scale_y" => Math.Min(0, Initial), "exposure" => -16, _ => 0 };
     public double Max => Spec.Id switch { "rotation" => Math.Max(360, Initial), "scale_x" or "scale_y" => Math.Max(300, Initial), "exposure" => 16, "saturation" => 800, "blur" => 128, _ => 100 };
     public double Initial => value * Spec.Factor;
+    public bool ShowSlider => HasSlider && Spec.Id is not ("scale_x" or "scale_y" or "rotation");
+    bool auto;
+    public string KeyHelp=>Editor.KeyHint(KeyIcon,auto);
+    internal void SetAuto(bool enabled)
+    {
+        auto=enabled;
+        PropertyChanged?.Invoke(this,new(nameof(KeyHelp)));
+    }
     public bool HasSlider => Spec.Id is "scale_x" or "scale_y" or "rotation" or "opacity" or "exposure" or "saturation" or "blur";
-    public string KeyIcon => driven ? "ƒ" : onKey ? "◆" : hasKeys ? "◇" : "+";
+    public string KeyIcon => driven ? "ƒ" : onKey ? "◆" : hasKeys ? "◇" : "◷";
     public bool Editable => !driven;
     string input = (value * spec.Factor).ToString("0.####", CultureInfo.InvariantCulture);
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -106,7 +114,9 @@ public sealed partial class Editor
                     sampleVersion = Version;
                 }
                 var (n, d) = Time(Frame / Fps);
-                values = JsonNode.Parse(sampling!.Properties(n, d))![Index];
+                samples = JsonNode.Parse(sampling!.Properties(n, d));
+                sampleAt = (Version,Frame);
+                values = samples![Index];
             }
             catch (Exception ex) { Status = ex.Message; }
         }
@@ -115,6 +125,7 @@ public sealed partial class Editor
         TransformRows = rows[..9];
         FilterRows = rows[9..];
         SampleEffects(values,rebuild,retain);
+        foreach (var c in Channels) c.SetAuto(AutoKey);
         Notify(nameof(SelectedChannel), nameof(TransformRows), nameof(FilterRows), nameof(ModeName), nameof(OnKey), nameof(ModeIndex));
     }
     static void ValidateValue(string id, double value)
@@ -150,7 +161,7 @@ public sealed partial class Editor
             return;
         }
         double value = double.Parse(channel.Value, NumberStyles.Float, CultureInfo.InvariantCulture) / spec.Factor;
-        EditParameters(ls => WriteProperty(ls[Index]!,spec.Id,value));
+        EditParameters(ls => WriteTransform(ls,new(){[spec.Id]=value}));
     }
     (string Id, JsonNode Data)? copied;
     public void CopyKey()

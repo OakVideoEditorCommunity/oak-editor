@@ -428,6 +428,12 @@ internal sealed partial class Workspace
             if (model.ActiveId!="anchor_x") throw new Exception("Anchor shortcut");
             Hotkey(Key.P);
             if (model.ActiveId!="x") throw new Exception("Position shortcut");
+            if (timelineControl.LaneCount(model)!=model.Rows.Count+2) throw new Exception("Position isolation");
+            Hotkey(Key.S,KeyModifiers.Shift);
+            if (timelineControl.LaneCount(model)!=model.Rows.Count+4) throw new Exception("Add scale tracks");
+            Hotkey(Key.S,KeyModifiers.Shift);
+            if (timelineControl.LaneCount(model)!=model.Rows.Count+2) throw new Exception("Hide scale tracks");
+            Hotkey(Key.P);
             Hotkey(Key.PageDown,KeyModifiers.Shift);
             if (model.Frame!=10) throw new Exception("Step ten frames "+model.Frame);
             timelineControl.SetExpanded(model,true);
@@ -485,7 +491,9 @@ internal sealed partial class Workspace
             Hotkey(Key.OemMinus);
             var beforeLayers=model.Rows.Count;
             var cmd=OperatingSystem.IsMacOS()?KeyModifiers.Meta:KeyModifiers.Control;
+            effectsView.ShortcutPreset=1;
             Hotkey(Key.Y,cmd);
+            effectsView.ShortcutPreset=0;
             if (model.Rows.Count!=beforeLayers+1 || model.Selected!["source"]?["solid"]==null) throw new Exception("Solid shortcut");
             Hotkey(Key.PageDown,KeyModifiers.Shift);
             Hotkey(Key.OemCloseBrackets,KeyModifiers.Alt);
@@ -730,11 +738,14 @@ internal sealed partial class Workspace
                 var tracks = effectsView.Tracks;
                 tracks.SetExpanded(model,true);
                 if (tracks.LaneCount(model) <= model.Layers.Count) throw new Exception("Missing property rows");
+                int expandedHeight=tracks.LaneCount(model);
                 for (int i = model.Layers.Count - 1; i >= 0; --i)
                 {
                     model.Selection = i;
-                    if (tracks.LaneCount(model) != model.Layers.Count)
-                        throw new Exception("Selecting a layer changed the collapsed timeline height");
+                    if (tracks.LaneCount(model) != expandedHeight)
+                        throw new Exception("Selection collapsed a property track");
+                    tracks.SetExpanded(model,true);
+                    expandedHeight=tracks.LaneCount(model);
                 }
                 effectsView.ImportAudioButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 if (model.Selected?["source"]?["audio"] == null || document.Sources.Count != 1)
@@ -1018,6 +1029,13 @@ internal sealed partial class Workspace
         board.ArrangeNodes();
         if (model.OutputPosition != null) throw new Exception("Output auto layout");
         Console.WriteLine("OUTPUT_DRAG_OK");
+        board.Compare(true);
+        UpdateLayout();
+        for (int i=0; i<400 && effectsView.PreviewPending; i++) await Task.Delay(25);
+        if (!effectsView.Comparing || model.HasError || effectsView.BeforeHost.Bounds.Width<1 ||
+            effectsView.PreviewPending) throw new Exception("Graph comparison "+model.Error);
+        board.Compare(false);
+        Console.WriteLine("COMPARE_OK");
         board.Preview(true);
         if (effectsView.Solo == 0) throw new Exception("Solo not active");
         effectsView.ToggleGraph!();
@@ -1037,6 +1055,48 @@ internal sealed partial class Workspace
             Editor.MainInput(model.Selected!) != Editor.PortId(Editor.Node(model.Layers,9)))
             throw new Exception("Image wire insertion "+model.Json);
         Console.WriteLine("FLOW_GRAPH_OK");
+        model.Annotate([filterId],n=>n with {Comment="sample",Group="checking"});
+        var snapshotNotes=Editor.ReadProject(System.Text.Encoding.UTF8.GetBytes(model.SerializeProject()));
+        if (snapshotNotes.Scenes[model.SceneIndex].Annotations?["/"+filterId].Comment!="sample")
+            throw new Exception("Node notes");
+        model.Bypass([filterId]);
+        if (model.Selected!["effects"]![0]!["enabled"]!.GetValue<bool>()) throw new Exception("Bypass");
+        model.Bypass([filterId]);
+        if (!model.Selected!["effects"]![0]!["enabled"]!.GetValue<bool>()) throw new Exception("Restore bypass");
+        model.SelectedNodes.UnionWith([9,filterId]);
+        int beforePaste=model.Layers.Count;
+        SendKey(board,Key.D,OperatingSystem.IsMacOS()?KeyModifiers.Meta:KeyModifiers.Control);
+        if (model.Layers.Count!=beforePaste+2 || model.SelectedNodes.Count!=2 ||
+            Editor.MainInput(model.Layers[^1]!)!=Editor.PortId(model.Layers[^2]!))
+            throw new Exception("Copy graph selection "+model.Status);
+        Console.WriteLine("NODE_COPY_OK");
+        model.SetComposition("Cross-layer keys",64,32,2,30,"New composition");
+        for(int i=1;i<=2;i++)
+        {
+            var testSolid=System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[64,32],"rgba":[255,0,0,255]}}}""")!.AsObject();
+            testSolid["id"]=(ulong)i;
+            model.Add(testSolid);
+            model.Frame=i*3;
+            model.KeyAtCursor(false,0);
+        }
+        model.Marked.Clear();
+        for(int i=0;i<2;i++) model.Marked.Add((i,"x",Editor.Seconds(model.RowKeys(i,"x")![0]!["time"]!)));
+        model.Batch("move",.1);
+        model.Frame=12;
+        model.Batch("align");
+        if (model.Marked.Any(k=>Math.Abs(k.Time-.4)>1e-6)) throw new Exception("Align key tracks");
+        model.CopyKeys();
+        model.Frame=15;
+        model.PasteKeys();
+        if (model.RowKeys(0,"x")!.Count!=2 || model.RowKeys(1,"x")!.Count!=2)
+            throw new Exception("Cross-layer key copy");
+        model.LinkScale=true;
+        var scaleChannel=model.TransformRows[2];
+        scaleChannel.Value="130";
+        model.ChangeChannel(scaleChannel,false);
+        model.LinkScale=false;
+        if (Math.Abs(model.TransformRows[3].Initial-130)>.001) throw new Exception("Linked scale");
+        Console.WriteLine("CROSS_LAYER_KEYS_OK");
         model.SetComposition("Picker",640,360,2,30,"New composition");
         model.Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":1,"source":{"solid":{"size":[640,360],"rgba":[255,0,0,255]}}}""")!.AsObject());
         UpdateLayout();

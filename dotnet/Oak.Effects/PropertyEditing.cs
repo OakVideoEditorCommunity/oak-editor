@@ -5,7 +5,29 @@ namespace OakEffects;
 public sealed partial class Editor
 {
     // Session preference. Existing tracks remain animated regardless of this switch.
-    public bool AutoKey { get; set; }
+    bool autoKey;
+    public bool AutoKey
+    {
+        get=>autoKey;
+        set
+        {
+            if (autoKey==value) return;
+            autoKey=value;
+            Notify(nameof(AutoKey),nameof(AutoBrush));
+            foreach (var c in Channels) c.SetAuto(value);
+            foreach (var input in Stack.SelectMany(row=>row.Inputs)) input.SetAuto(value);
+        }
+    }
+    public Avalonia.Media.IBrush AutoBrush => AutoKey ? Avalonia.Media.Brushes.Orange : Avalonia.Media.Brushes.Silver;
+    public bool LinkScale {get;set;}
+    internal static string KeyHint(string icon,bool auto) => L.T(icon switch
+    {
+        "ƒ"=>"Expression drives this value",
+        "◆"=>"Edit the current key · Click to remove it",
+        "◇"=>"Editing inserts a key on this curve",
+        _ when auto=>"Editing starts animation",
+        _=>"Editing changes the static value · Click to add a key"
+    });
 
     void SetBase(JsonNode layer, string id, double value)
     {
@@ -20,11 +42,16 @@ public sealed partial class Editor
             (owner["params"] ??= new JsonObject())[key] = value;
     }
 
-    void FinishRemoval(JsonNode layer, string id)
+    void FinishRemoval(JsonNode layer, string id,int row=-1)
     {
         var curves = Curves(layer,id);
         if (curves[LocalKey(id)] is not JsonArray { Count: 0 }) return;
         curves.Remove(LocalKey(id));
+        if (row>=0 && row!=Selection)
+        {
+            SetBase(layer,id,SampleRow(row,id));
+            return;
+        }
         var channel = Channels.Single(c => c.Spec.Id == id);
         SetBase(layer,id,channel.Initial/channel.Spec.Factor);
     }

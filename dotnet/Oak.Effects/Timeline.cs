@@ -22,15 +22,32 @@ public sealed class Timeline : Control
     double Span => VisibleWidth * Viewport.Zoom;
     double At(double fraction) => Left + Viewport.At(fraction) * VisibleWidth;
     double Fraction(double x) => Viewport.Time((x-Left)/VisibleWidth);
-    record Lane(LayerRow Layer, ChannelSpec? Property);
+    record Lane(LayerRow Layer, ChannelSpec? Property,string? Label=null,int Mask=-1,int Effect=-1);
+    internal Action<int,int>? InspectRow;
     // Selecting a layer must not insert a stack of channels under the pointer.
-    (int Scene, ulong Layer)? expanded;
-    internal bool IsExpanded(Editor e) => expanded != null && e.HasLayer &&
-        expanded == (e.SceneIndex, e.Selected!["id"]!.GetValue<ulong>());
+    readonly Dictionary<(string Scope,ulong Layer),HashSet<string>?> expanded = [];
+    static (string,ulong) Token(Editor e,int row) => (e.GraphScope,Editor.NodeId(e.RowLayer(row)));
+    internal void Filter(Editor e,IEnumerable<string> names,bool toggle=false)
+    {
+        var key=Token(e,e.Selection);
+        var ids=names.ToHashSet();
+        if (toggle && expanded.TryGetValue(key,out var existing))
+        {
+            var set=existing ?? e.AllSpecs.Select(s=>s.Id).ToHashSet();
+            if (ids.IsSubsetOf(set)) set.ExceptWith(ids); else set.UnionWith(ids);
+            ids=set;
+        }
+        expanded[key]=ids;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+    internal bool IsExpanded(Editor e) => e.HasLayer && expanded.ContainsKey(Token(e,e.Selection));
 
     internal void SetExpanded(Editor e, bool show)
     {
-        expanded = show && e.HasLayer ? (e.SceneIndex, e.Selected!["id"]!.GetValue<ulong>()) : null;
+        if (!e.HasLayer) return;
+        var key=Token(e,e.Selection);
+        if (show) expanded[key]=null; else expanded.Remove(key);
         InvalidateMeasure();
         InvalidateVisual();
     }
@@ -44,9 +61,42 @@ public sealed class Timeline : Control
         foreach (var row in e.Rows)
         {
             yield return new(row, null);
-            if (row.Index == e.Selection && IsExpanded(e))
-                foreach (var spec in e.VisibleSpecs)
-                    yield return new(row, spec);
+            if (!expanded.TryGetValue(Token(e,row.Index),out var filter)) continue;
+            var layer=e.RowLayer(row.Index);
+            bool modified=filter?.Contains("@modified")==true;
+            bool animated=e.AnimatedOnly || filter?.Contains("@animated")==true;
+            foreach (var spec in e.RowSpecs(row.Index))
+            {
+                bool keys=e.RowKeys(row.Index,spec.Id)?.Count>0;
+                if (animated && !keys) continue;
+                if (modified && !keys && layer["expressions"]?[spec.Id]==null &&
+                    (layer["base_values"]?[spec.Id] is not {} value || Editor.Scalar(value)==spec.Default)) continue;
+                if (filter==null || modified || animated || filter.Contains(spec.Id) ||
+                    filter.Contains("@effects") && spec.Id.StartsWith("fx:",StringComparison.Ordinal))
+                    yield return new(row,spec);
+            }
+            if ((filter==null || modified || filter.Contains("@effects")) && !animated &&
+                layer["effects"] is System.Text.Json.Nodes.JsonArray stack)
+                for(int i=0;i<stack.Count;i++)
+                {
+                    var type=stack[i]!["type_id"]!.ToString();
+                    var name=e.Effects.FirstOrDefault(n=>type.Equals(n,StringComparison.OrdinalIgnoreCase) ||
+                        type.EndsWith("."+n,StringComparison.OrdinalIgnoreCase));
+                    yield return new(row,null,$"ƒ {i+1} · {(name==null ? type : e.EffectName(name))}",Effect:i);
+                }
+            if ((filter==null || modified || animated || filter.Contains("@mask")) &&
+                layer["masks"] is System.Text.Json.Nodes.JsonArray masks)
+                for(int i=0;i<masks.Count;i++)
+                {
+                    var mask=masks[i]!;
+                    if (animated && mask["keys"]?.AsArray().Count<=1) continue;
+                    yield return new(row,null,$"{L.T("Mask")} {i+1}",i);
+                    if (!animated && (modified || filter?.Contains("@details")==true))
+                    {
+                        yield return new(row,null,$"   {L.T("Feather · px")}  {mask["feather"] ?? 0}",i);
+                        yield return new(row,null,$"   {L.T("Invert")}  {(mask["invert"]?.GetValue<bool>()==true?"✓":"—")}",i);
+                    }
+                }
         }
     }
     protected override Size MeasureOverride(Size available) =>
@@ -56,8 +106,9 @@ public sealed class Timeline : Control
     string? property;
     public void Reveal(Editor e)
     {
+        if (!e.HasLayer) return;
         if (!IsExpanded(e)) SetExpanded(e,true);
-        var i = Lanes(e).ToList().FindIndex(l => l.Property?.Id == e.ActiveId);
+        var i = Lanes(e).ToList().FindIndex(l => l.Layer.Index==e.Selection && l.Property?.Id == e.ActiveId);
         if (i >= 0)
             this.BringIntoView(new Rect(0, Ruler + i * Row, Left, Row));
     }
@@ -94,25 +145,36 @@ public sealed class Timeline : Control
                 dc.DrawEllipse(Brushes.Gold, null, new(At(t), 24), 4, 4);
         }
         int line = 0;
-        if (!e.HasLayer)
+        if (e.Rows.Count==0)
             Text(L.T("Add a layer to begin"), 20, 48, Muted);
         foreach (var lane in Lanes(e))
         {
             var row = lane.Layer;
             double y = Ruler + line++ * Row;
+            if (lane.Label is {} label)
+            {
+                using (dc.PushClip(new Rect(24,y,Left-25,Row))) Text(label,27,y+8,Muted);
+                if (lane.Mask>=0 && !label.StartsWith(" ",StringComparison.Ordinal))
+                    foreach (var key in e.RowLayer(row.Index)["masks"]![lane.Mask]!["keys"]!.AsArray())
+                    {
+                        double maskX=At(row.Start+Editor.Seconds(key!["time"]!));
+                        if (maskX>=Left && maskX<Bounds.Width) dc.DrawEllipse(row.Color,null,new Point(maskX,y+Row/2),5,5);
+                    }
+                continue;
+            }
             if (lane.Property is { } prop)
             {
-                bool selected = prop.Id == e.ActiveId;
+                bool selected = row.Index==e.Selection && prop.Id == e.ActiveId;
                 if (selected)
                     dc.FillRectangle(Brush.Parse("#254B3E"), new Rect(0, y, Bounds.Width, Row));
                 dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
-                var channel = e.Channels.First(c => c.Spec == prop);
+                var channel = e.RowChannel(row.Index,prop);
                 Text(channel.KeyIcon, 23, y + 8, row.Color);
                 using (dc.PushClip(new Rect(45,y,105,Row))) Text(channel.Name, 47, y + 8, selected ? Brushes.White : Muted);
                 if (!e.Playing)
                     using (dc.PushClip(new Rect(150, y, 66, Row)))
                         Text(channel.Value, 151, y + 8, row.Color);
-                var keys = e.KeysOf(prop.Id);
+                var keys = e.RowKeys(row.Index,prop.Id);
                 if (keys == null)
                     continue;
                 using var propertyClip = dc.PushClip(clip);
@@ -125,7 +187,7 @@ public sealed class Timeline : Control
                     if (t < 0 || t > e.Duration)
                         continue;
                     double pos = At(t);
-                    var brush = e.Marked.Contains((prop.Id, Editor.Seconds(key["time"]!))) ? Brushes.Cyan : selected && Math.Round(t * e.Fps) == e.Frame ? Brushes.Gold : row.Color;
+                    var brush = e.Marked.Contains((row.Index,prop.Id, Editor.Seconds(key["time"]!))) ? Brushes.Cyan : selected && Math.Round(t * e.Fps) == e.Frame ? Brushes.Gold : row.Color;
                     switch (key["mode"]?.ToString())
                     {
                         case "hold":
@@ -146,7 +208,7 @@ public sealed class Timeline : Control
                 dc.FillRectangle(Brush.Parse("#213E35"), new Rect(0, y, Bounds.Width, Row));
             dc.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
             var arrow = new Pen(Muted, 1.6);
-            if (row.Index == e.Selection && IsExpanded(e))
+            if (expanded.ContainsKey(Token(e,row.Index)))
             {
                 dc.DrawLine(arrow, new(6,y+14), new(10,y+18));
                 dc.DrawLine(arrow, new(10,y+18), new(14,y+14));
@@ -168,7 +230,7 @@ public sealed class Timeline : Control
             foreach (var k in row.Keys.Where(k => k >= 0 && k <= e.Duration))
             {
                 using (dc.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(At(k), y + Row / 2)))
-                    dc.FillRectangle(row.Index == e.Selection && e.Marked.Any(m => Math.Abs(row.Start + m.Time - k) < 1e-8)
+                    dc.FillRectangle(e.Marked.Any(m => m.Row==row.Index && Math.Abs(row.Start + m.Time - k) < 1e-8)
                         ? Brushes.Cyan : Brushes.White, new Rect(-3, -3, 6, 6));
             }
         }
@@ -239,9 +301,21 @@ public sealed class Timeline : Control
         int index = (int)Math.Floor((p.Y - Ruler) / Row);
         var lane = index < 0 ? null : Lanes(editor).ElementAtOrDefault(index);
         editor.Playing = false;
-        LayerSelected = lane is { Property: null };
+        LayerSelected = lane is { Property: null, Label:null };
         if (lane != null)
+        {
+            var marks = editor.Marked.ToArray();
             editor.SelectOnly(lane.Layer.Index);
+            if (lane.Property!=null) editor.Marked.UnionWith(marks);
+        }
+        if (lane?.Label!=null)
+        {
+            editor.Marked.Clear();
+            InspectRow?.Invoke(lane.Mask,lane.Effect);
+            if (p.X>=Left) Seek(p.X);
+            e.Handled=true;
+            return;
+        }
         if (LayerSelected && p.X < Left) editor.Marked.Clear();
         if (lane is { Property: null } && p.X < 28 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -252,7 +326,7 @@ public sealed class Timeline : Control
         property = lane?.Property?.Id;
         if (lane?.Property is { } spec)
         {
-            editor.ChannelIndex = Array.IndexOf(editor.AllSpecs, spec);
+            editor.ChannelIndex = Array.FindIndex(editor.AllSpecs,s=>s.Id==spec.Id);
             if (p.X < Left)
             {
                 if (!context && p.X < 43)
@@ -310,7 +384,7 @@ public sealed class Timeline : Control
                 if (property != null)
                 {
                     var time = editor.KeysOf(property)!.Select(k => Editor.Seconds(k!["time"]!)).MinBy(t => Math.Abs(t + row.Start - key));
-                    var mark = (property, time);
+                    var mark = (editor.Selection,property, time);
                     bool extend = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
                     if (!extend && !editor.Marked.Contains(mark))
                         editor.Marked.Clear();
@@ -446,13 +520,13 @@ public sealed class Timeline : Control
                         foreach (var lane in Lanes(vm))
                         {
                             double y = Ruler + Row * (index++ + 0.5);
-                            if (lane.Property is not { } spec || vm.KeysOf(spec.Id) is not { } keys || vm.Selected?["expressions"]?[spec.Id] != null)
+                            if (lane.Property is not { } spec || vm.RowKeys(lane.Layer.Index,spec.Id) is not { } keys || vm.RowLayer(lane.Layer.Index)["expressions"]?[spec.Id] != null)
                                 continue;
                             foreach (var key in keys)
                             {
                                 double t = Editor.Seconds(key!["time"]!);
                                 if (rect.Contains(new Point(At((lane.Layer.Start + t) / vm.Duration), y)))
-                                    vm.Marked.Add((spec.Id, t));
+                                    vm.Marked.Add((lane.Layer.Index,spec.Id, t));
                             }
                         }
                     }

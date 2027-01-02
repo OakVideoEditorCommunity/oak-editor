@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Class="OakEffects.NodeProperties" Width="370" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+    Title="{DynamicResource p1.properties}">
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock Text="{DynamicResource effects.rename}"/>
+    <TextBox x:Name="TitleBox"/>
+    <TextBlock Text="{DynamicResource p1.comment}"/>
+    <TextBox x:Name="Comment" MaxLength="500"/>
+    <TextBlock Text="{DynamicResource p1.color}"/>
+    <ComboBox x:Name="TagColor" HorizontalAlignment="Stretch"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="Cancel" Content="{DynamicResource effects.cancel}" IsCancel="True"/>
+      <Button x:Name="Apply" Content="{DynamicResource effects.apply}" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
