@@ -303,6 +303,8 @@ internal sealed partial class Workspace
                 Item(Labels.OpenMedia, () => OpenComposition(scene.Key)),
                 ProxyMenu(() => selectedScenes.Contains(scene.Key) ? SelectedEntries() : []),
                 Item(Local("重命名合成", "Rename composition"), () => RenameScene(scene.Key, scene.Name)),
+                ReferencesMenu(scene.Key),
+                Item(Local("独立复制（含嵌套合成）", "Duplicate with nested compositions"), () => Change(() => document!.CopyCompositionTree(scene.Key))),
                 Item(Local("删除合成", "Delete composition"), () => RemoveScenes(SceneTargets(scene.Key))),
                 Item(Labels.Translate("menu.edit.cut", "Cut"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key))),
                 Item(Labels.Translate("menu.edit.copy", "Copy"), () => binClipboard = new(document!, [], Scenes:SceneTargets(scene.Key), Duplicate:true)),
@@ -548,8 +550,52 @@ internal sealed partial class Workspace
         RequestRemoveEntries(BinTargets(id));
 
     /// <summary>Route Delete according to the current browser selection.</summary>
+    private MenuItem ReferencesMenu(string key)
+    {
+        var menu = new MenuItem { Header = Local("查找引用并替换", "Find uses and replace") };
+        menu.SubmenuOpened += (_, args) => { if (args.Source != menu) return; Try(() =>
+        {
+            menu.Items.Clear();
+            var current = document;
+            foreach (var usage in current.CompositionUses(key))
+            {
+                var group = new MenuItem { Header = usage.Name };
+                foreach (var other in binScenes.Where(s => s.Key != key))
+                    group.Items.Add(Item(Local("替换为 ", "Replace with ") + other.Name, () =>
+                    {
+                        if (document == current) Change(() => usage.Replace(other.Key));
+                    }));
+                menu.Items.Add(group);
+            }
+            if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = Local("未被引用", "No references"), IsEnabled = false });
+        }); };
+        return menu;
+    }
+
     private bool BrowserDelete(KeyEventArgs e)
     {
+        if (!TextOrPickerHasFocus(e) && mediaScroll.IsKeyboardFocusWithin)
+        {
+            if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None)
+            {
+                if (selectedScenes.Count == 1)
+                {
+                    var scene = binScenes.Single(s => selectedScenes.Contains(s.Key));
+                    RenameScene(scene.Key, scene.Name);
+                    return true;
+                }
+                if (selectedSequences.Count == 1)
+                {
+                    RenameSequence(binSequences.Single(s => selectedSequences.Contains(s.Id)));
+                    return true;
+                }
+            }
+            if (e.Key == Key.R && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && mediaSelection.Count == 1)
+            {
+                _ = LocateMedia(fileId:mediaSelection.Single());
+                return true;
+            }
+        }
         if (e.Key != Key.Delete || e.KeyModifiers != KeyModifiers.None ||
             TextOrPickerHasFocus(e) || !mediaScroll.IsKeyboardFocusWithin) return false;
         if (selectedScenes.Count > 0)

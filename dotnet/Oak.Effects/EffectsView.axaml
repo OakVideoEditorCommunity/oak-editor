@@ -315,6 +315,7 @@
           </Border>
           <ScrollViewer Grid.Row="1" x:Name="InspectorScroll">
             <StackPanel Margin="10" Spacing="7" IsVisible="{Binding HasLayer}">
+              <TextBox Text="{Binding InspectorQuery,Mode=TwoWay}" PlaceholderText="{DynamicResource p2.inspect}"/>
               <StackPanel x:Name="LayerTools" Spacing="7">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                   <TextBox Text="{Binding LayerName,Mode=TwoWay}" PlaceholderText="{DynamicResource effects.layer_name}"/>
@@ -455,7 +456,8 @@
                       <Button Grid.Column="1" x:Name="CenterVertical" Content="{DynamicResource effects.align_y}" Click="CenterLayer" HorizontalAlignment="Stretch"/>
                     </Grid>
                     <CheckBox Content="{DynamicResource p1.link}" IsChecked="{Binding LinkScale,Mode=TwoWay}"/>
-                    <ItemsControl ItemsSource="{Binding TransformRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                    <Button Content="{DynamicResource p2.resetVisible}" Click="ResetGroup" Tag="transform"/>
+                    <ItemsControl ItemsSource="{Binding VisibleTransforms}" ItemTemplate="{StaticResource ChannelTemplate}"/>
                   </StackPanel>
                 </Expander>
               </StackPanel>
@@ -466,7 +468,10 @@
                 <Button Content="{DynamicResource motiontool.colormatrix}" Tag="ColorMatrix" Click="Grade" Margin="2"/>
               </WrapPanel>
               <Expander Header="{DynamicResource effects.basic_effects}" IsExpanded="True" HorizontalAlignment="Stretch">
-                <ItemsControl ItemsSource="{Binding FilterRows}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                <StackPanel>
+                  <Button Content="{DynamicResource p2.resetVisible}" Click="ResetGroup" Tag="filters"/>
+                  <ItemsControl ItemsSource="{Binding VisibleFilters}" ItemTemplate="{StaticResource ChannelTemplate}"/>
+                </StackPanel>
               </Expander>
               <Border Height="1" Background="{StaticResource LineBrush}"/>
               <TextBlock Classes="section" Text="{DynamicResource effects.effects}"/>
@@ -475,15 +480,26 @@
                           SelectedIndex="{Binding EffectIndex,Mode=TwoWay}"/>
                 <Button Grid.Column="1" Content="+" Click="AddEffect" FontSize="16" ToolTip.Tip="{DynamicResource effects.add_effect}"/>
               </Grid>
-              <ItemsControl x:Name="EffectStack" ItemsSource="{Binding Stack}">
+              <WrapPanel>
+                <Button Content="{DynamicResource p2.saveStack}" Click="SavePreset"/>
+                <Button Content="{DynamicResource p2.loadStack}" Click="LoadPreset"/>
+              </WrapPanel>
+              <ItemsControl x:Name="EffectStack" ItemsSource="{Binding VisibleStack}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:EffectRow">
+                    <Expander HorizontalAlignment="Stretch" Header="{Binding Name}" IsExpanded="True">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
                       <Button Grid.Column="1" Content="↑" Click="EffectUp" Tag="{Binding}"/>
                       <Button Grid.Column="2" Content="↓" Click="EffectDown" Tag="{Binding}"/>
                       <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled,Mode=OneWay}" Click="ToggleEffect" Tag="{Binding}"/>
                       <Button Classes="flat" Grid.Column="3" Content="×" Tag="{Binding}" Click="RemoveEffect" ToolTip.Tip="{DynamicResource effects.remove_effect}"/>
-                      <StackPanel Grid.Row="1" Grid.ColumnSpan="4" DataContextChanged="ColorInputsChanged"/>
+                      <StackPanel Grid.Row="1" Grid.ColumnSpan="4">
+                        <WrapPanel>
+                          <Button Content="{DynamicResource p2.saveOne}" Tag="{Binding}" Click="SavePreset"/>
+                          <Button Content="{DynamicResource p2.resetOne}" Tag="{Binding}" Click="ResetEffect"/>
+                        </WrapPanel>
+                        <StackPanel DataContextChanged="ColorInputsChanged"/>
+                      </StackPanel>
                       <ItemsControl Grid.Row="2" Grid.ColumnSpan="4" ItemsSource="{Binding Inputs}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="local:EffectInput">
@@ -504,13 +520,14 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </Grid>
+                    </Expander>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <Button Content="{DynamicResource effects.layer_properties_label}" Click="Properties" HorizontalAlignment="Stretch" ToolTip.Tip="{DynamicResource effects.timing_parent_matte_audio_paths_animation_and_expressions}"/>
 
               <Button Content="{DynamicResource effects.edit_b_zier_vertices}" Click="Vertices" IsVisible="{Binding IsVector}" HorizontalAlignment="Stretch"/>
-              <Button Content="{DynamicResource effects.edit_layer_json}" Click="EditLayer" HorizontalAlignment="Stretch"/>
+              <Button x:Name="DeveloperJson" IsVisible="False" Content="{DynamicResource effects.edit_layer_json}" Click="EditLayer" HorizontalAlignment="Stretch"/>
               <Button Classes="flat" Content="{DynamicResource effects.delete_layer}" Click="Delete" HorizontalAlignment="Stretch"/>
             </StackPanel>
           </ScrollViewer>

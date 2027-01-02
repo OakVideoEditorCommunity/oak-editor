@@ -98,14 +98,14 @@ public sealed partial class PathCanvas
         foreach (var point in path)
         {
             var v=transform.Invert().Transform(point);
-            vertices.Add(new JsonArray(SnapPixels?Math.Round(v.X):v.X,SnapPixels?Math.Round(v.Y):v.Y,0,0,0,0));
+            vertices.Add((JsonNode)new JsonArray(SnapPixels?Math.Round(v.X):v.X,SnapPixels?Math.Round(v.Y):v.Y,0,0,0,0));
         }
         penPoints=null;
         try
         {
             vm.Edit(ls=>{
                 var masks=(ls[vm.Index]!["masks"]??=new JsonArray()).AsArray();
-                masks.Add(new JsonObject {["closed"]=closed,["stroke"]=closed?0:8,["keys"]=new JsonArray(
+                masks.Add((JsonNode)new JsonObject {["closed"]=closed,["stroke"]=closed?0:8,["keys"]=new JsonArray(
                     new JsonObject {["time"]=new JsonArray(0,1),["vertices"]=vertices})});
             });
             vm.MaskIndex=vm.MaskNames.Length-1;

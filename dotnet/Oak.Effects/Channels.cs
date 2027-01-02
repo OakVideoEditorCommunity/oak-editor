@@ -126,7 +126,7 @@ public sealed partial class Editor
         FilterRows = rows[9..];
         SampleEffects(values,rebuild,retain);
         foreach (var c in Channels) c.SetAuto(AutoKey);
-        Notify(nameof(SelectedChannel), nameof(TransformRows), nameof(FilterRows), nameof(ModeName), nameof(OnKey), nameof(ModeIndex));
+        Notify(nameof(SelectedChannel), nameof(TransformRows), nameof(FilterRows), nameof(VisibleTransforms), nameof(VisibleFilters), nameof(ModeName), nameof(OnKey), nameof(ModeIndex));
     }
     static void ValidateValue(string id, double value)
     {

@@ -88,7 +88,7 @@ public sealed partial class Editor
             channelIndex=saved;
             Notify(nameof(ChannelIndex));
         }
-        if (replace) Notify(nameof(Stack));
+        if (replace) Notify(nameof(Stack),nameof(VisibleStack));
     }
 
     internal string EffectIcon(int index,string key,int axis=-1)

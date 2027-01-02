@@ -114,6 +114,7 @@ public sealed partial class EffectsView : UserControl, IDisposable
         vm.LoadPlugins();
         WireLayerSelection();
         SetupLayerTools();
+        DeveloperJson.IsVisible = Environment.GetEnvironmentVariable("OAK_DEVELOPER") == "1";
         GuideX.ValueChanged+=(_,_)=>Request();
         GuideY.ValueChanged+=(_,_)=>Request();
         WireTimelineNavigation();
@@ -676,13 +677,19 @@ public sealed partial class EffectsView : UserControl, IDisposable
             fx["vectors"] = LayerFactory.Object(LayerFactory.Fields(("color_key", new[] { 0, 1, 0, 1 })));
         return fx;
     }
-    void AddEffect(object? s, RoutedEventArgs e) => Change(() => vm.Edit(ls =>
+    internal Action<string>? LibraryUsed;
+    void AddEffect(object? s, RoutedEventArgs e) => Change(() =>
     {
-        var effects = (ls[vm.Index]!["effects"] ??= new JsonArray()).AsArray();
-        if (vm.Effects[vm.EffectIndex]=="Perspective" && effects.Any(e => e?["type_id"]?.ToString()=="org.olivevideoeditor.Olive.perspective"))
-            throw new InvalidOperationException(L.T("This layer already has a perspective plane"));
-        effects.Add((JsonNode)NewEffect(vm.Effects[vm.EffectIndex], vm));
-    }));
+        var name = vm.Effects[vm.EffectIndex];
+        vm.Edit(ls =>
+        {
+            var effects = (ls[vm.Index]!["effects"] ??= new JsonArray()).AsArray();
+            if (vm.Effects[vm.EffectIndex]=="Perspective" && effects.Any(e => e?["type_id"]?.ToString()=="org.olivevideoeditor.Olive.perspective"))
+                throw new InvalidOperationException(L.T("This layer already has a perspective plane"));
+            effects.Add((JsonNode)NewEffect(name, vm));
+        });
+        LibraryUsed?.Invoke(name);
+    });
     void SetInput(object? s, RoutedEventArgs e)
     {
         if (s is Button { Tag: EffectInput input })

@@ -78,6 +78,7 @@ internal sealed partial class Workspace
             effectsBrowser.Search.Focus();
             effectsBrowser.Search.SelectAll();
         };
+        view.LibraryUsed = effectsBrowser.Used;
         effectsBrowser.SetCatalog(view.Catalog());
         Control[] children = [view.LayersPane,view.PreviewPane,view.InspectorPane,view.TimelinePane];
         effectsPanels = new Panels[children.Length+1];

@@ -682,6 +682,14 @@ internal sealed partial class Workspace
         if (document.Tracks(seq.Id).Single(t => t.Id == targetTrack.Id).Blocks.Count(b => b.IsClip) != 2)
             throw new Exception("Composition did not land on the requested track");
         Change(() => document.Undo());
+        document.CopyCompositionTree(sceneKey);
+        var copyId = Oak.Application.ProjectDocument.ReadEffects(document.EffectsSnapshot)["Scenes"]!.AsArray().Last()!["Id"]!.ToString();
+        document.CompositionUses(sceneKey).First(u => u.Name.StartsWith("▤")).Replace(copyId);
+        if (!document.UsesScene(copyId)) throw new Exception("Scene replacement failed");
+        document.Undo();
+        document.Undo();
+        if (!document.UsesScene(sceneKey)) throw new Exception("Scene undo failed");
+        Console.WriteLine("SCENE_USES_OK");
         var linkTools = new Oak.Application.AutonomousTools(document,seq,false,true);
         linkTools.Call("composition_link_clip",new(){["scene"]=0,["start"]=90});
         await CheckColor(session,seq.Id,0,3);

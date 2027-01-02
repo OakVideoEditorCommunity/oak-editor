@@ -12,10 +12,13 @@
               <ItemsControl ItemsSource="{Binding Entries}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="local:LibraryEffect">
-                    <Button Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    <Grid ColumnDefinitions="Auto,*">
+                    <Button Content="{Binding Star}" Tag="{Binding Id}" Click="Favorite" ToolTip.Tip="{DynamicResource p2.favorite}"/>
+                    <Button Grid.Column="1" Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                             Loaded="PrepareDrag" Tag="{Binding Id}" DoubleTapped="Apply" KeyDown="ApplyKey" ToolTip.Tip="{Binding Id}">
                       <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
                     </Button>
+                    </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
